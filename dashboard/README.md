@@ -104,6 +104,9 @@ een keer is gestart.
 - Agenda en taken in één kaart: kleur per agenda of lijst (blauw Vincent, roze Carleen, paars samen); taken afvinken en
   toevoegen kan er direct in.
 - "Taak met plek": kies voor wie, wat, de plek en of er een WhatsApp-bericht moet komen als je daar aankomt.
+- Help via WhatsApp: stuur "help" (of "wat kan je?", "wat kan ik doen?", "menu") en je krijgt een overzicht van wat er via WhatsApp kan: het huis
+  bedienen en vragen stellen (ook met een spraakbericht), de boodschappenlijst, taken afvinken en een antwoord doorsturen. Alleen een bericht dat
+  helemaal een verzoek om hulp is telt; "help mij met de lamp" gaat naar de assistent. De tekst staat in `WhatsAppHelp` en moet kloppen als er iets bij komt.
 - Taken afvinken via WhatsApp: in het bericht met wat er nog moet staan de taken genummerd (bij één taak met een bolletje). Antwoord erop en NetDaemon
   vinkt af in de juiste lijst en stuurt terug wat is afgevinkt en wat nog openstaat. Bij één taak is "klaar", "gedaan", "done", "oke" of een duimpje
   genoeg (een tekst, of een reactie op het bericht). Bij meer taken geef je de nummers die gedaan zijn ("1 en 3", "1,3", "1 t/m 3"), "alles gedaan", of wat
