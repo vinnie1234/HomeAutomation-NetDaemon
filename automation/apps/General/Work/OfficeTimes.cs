@@ -22,9 +22,6 @@ public class OfficeTimes : BaseApp
     /// <summary>They leave the office this much after their end, while <c>reis_marge_na_{person}</c> has no value.</summary>
     public static readonly TimeSpan LeaveLater = TimeSpan.FromMinutes(10);
 
-    private static readonly TimeSpan DefaultStart = new(8, 30, 0);
-    private static readonly TimeSpan DefaultEnd = new(17, 0, 0);
-
     private readonly IDataRepository _storage;
 
     public OfficeTimes(
@@ -79,8 +76,7 @@ public class OfficeTimes : BaseApp
 
             // The work hours: of the calendar event of that day, or else the person's own (also the basis when the times are not set yet)
             var entry = fromCalendar ? store?.Entries.FirstOrDefault(e => e.Person == person && e.Date == date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) : null;
-            var start = Extensions.SchedulerExtensions.ParseTimeOfDay(entry?.Start) ?? Extensions.SchedulerExtensions.ParseTimeOfDay(schedule.WorkStart.State) ?? DefaultStart;
-            var end = Extensions.SchedulerExtensions.ParseTimeOfDay(entry?.End) ?? Extensions.SchedulerExtensions.ParseTimeOfDay(schedule.WorkEnd.State) ?? DefaultEnd;
+            var (start, end) = schedule.HoursOf(entry);
 
             // Taken from the calendar: ten minutes before the start and ten minutes after the end. Otherwise the times he or she set.
             var arriveAtOffice = date + start - Margin(person, "voor", ArriveEarlier);

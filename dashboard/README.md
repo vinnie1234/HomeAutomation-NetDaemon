@@ -104,6 +104,18 @@ een keer is gestart.
 - Agenda en taken in één kaart: kleur per agenda of lijst (blauw Vincent, roze Carleen, paars samen); taken afvinken en
   toevoegen kan er direct in.
 - "Taak met plek": kies voor wie, wat, de plek en of er een WhatsApp-bericht moet komen als je daar aankomt.
+- Verkeer via WhatsApp, in je eigen woorden (geen vaste zinnen): de AI (Gemini, dezelfde aanroep die ook "stuur door" herkent) leest wat je vraagt:
+  over wie het gaat (jezelf of de ander, "mijn vrouw" is Carleen als Vincent het vraagt), een richting (naar kantoor, naar huis), auto of OV, de naam van
+  een route ("naar hockey"), of dat je de routes wilt zien. De rest beslist `CommuteReport` (`CommuteReport.Ask.cs`, `TrafficRouteChooser`) uit waar die persoon
+  is: eerst een route die je noemt, dan een richting die je noemt, anders de routes die beginnen waar je nu bent (op afstand van de GPS, of door de naam "Thuis" of
+  "Werk"). Zijn dat er meer, dan wint de route naar waar de ander is, en op kantoor de weg naar huis of thuis op een kantoordag de weg naar kantoor. Is het dan nog niet één
+  route, dan vraagt de assistent welke je bedoelt (met de lijst) en begrijpt het volgende bericht ("hockey") dat als antwoord. Auto of OV volgt de vervoerskeuze van
+  vandaag op het dashboard (per weekdag per persoon), tenzij je er een noemt. Het antwoord is hetzelfde bericht als de geplande verkeersberichten (reistijd, files, flitsers,
+  of de OV-reis met alle stappen), en omdat het het laatste antwoord is werkt "stuur door". Een nieuwe route in de integratie ANWB File of 9292 OV met een eigenaar
+  (`person`) werkt zonder iets aan te passen.
+- Vragen over jezelf: aan het WhatsApp-nummer weet de assistent wie vraagt, dus "ik" en "mijn" zijn die persoon. De AI krijgt bij elk bericht de feiten mee (`AssistantContext`):
+  de datum en tijd, waar Vincent en Carleen nu zijn, en voor vandaag en morgen of ze werken, waar (kantoor of thuis) en van hoe laat tot hoe laat (de agenda, anders hun eigen
+  werktijden), plus de vaste week. Zo kan "Hoe laat moet ik morgen werken?" of "Waar is Carleen?" beantwoord worden. Wat er niet in zit, weet de AI niet.
 - Help via WhatsApp: stuur "help" (of "wat kan je?", "wat kan ik doen?", "menu") en je krijgt een overzicht van wat er via WhatsApp kan: het huis
   bedienen en vragen stellen (ook met een spraakbericht), de boodschappenlijst, taken afvinken en een antwoord doorsturen. Alleen een bericht dat
   helemaal een verzoek om hulp is telt; "help mij met de lamp" gaat naar de assistent. De tekst staat in `WhatsAppHelp` en moet kloppen als er iets bij komt.

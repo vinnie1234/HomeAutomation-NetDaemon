@@ -57,6 +57,7 @@ internal static class AppServicesExtension
                         provider.GetRequiredService<ILogger<AssistPipelineClient>>(),
                         provider.GetRequiredService<IOptions<HomeAssistantConnectionOptions>>()))
                 .AddSingleton<IWhatsAppVoiceNoteCache, WhatsAppVoiceNoteCache>()
+                .AddSingleton<ITrafficAnswers, TrafficAnswers>()
                 .AddScoped<ITextToSpeechClient>(provider =>
                     new TextToSpeechClient(
                         provider.GetRequiredService<IHomeAssistantRunner>(),

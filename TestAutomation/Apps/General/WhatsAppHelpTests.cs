@@ -59,9 +59,26 @@ public class WhatsAppHelpTests
     }
 
     [Fact]
+    public void TheOverview_ExplainsThatTheNumberTellsWhoYouAre_AndAsksAboutWorkAndTheOtherPerson()
+    {
+        var text = WhatsAppHelp.Text("Carleen");
+
+        text.Should().Contain("Aan je nummer weet ik wie je bent").And.Contain("Hoe laat moet ik morgen werken?").And.Contain("Waar is Carleen?");
+    }
+
+    [Fact]
+    public void TheOverview_ExplainsTheTrafficInYourOwnWords_TheChoiceOfRoute_AndHowToAskForAnother()
+    {
+        var text = WhatsAppHelp.Text("Carleen");
+
+        text.Should().Contain("Hoe is het verkeer?").And.Contain("En met de trein?").And.Contain("de weg naar huis").And.Contain("de weg naar kantoor")
+            .And.Contain("Hoe komt Carleen thuis?").And.Contain("met de auto").And.Contain("welke routes zijn er?").And.Contain("dan vraag ik het je");
+    }
+
+    [Fact]
     public void TheOverview_IsFitForAWhatsAppMessage()
     {
         // WhatsApp takes 4096 characters in a message, and the overview should be read in one go
-        WhatsAppHelp.Text("Vincent").Length.Should().BeLessThan(1500);
+        WhatsAppHelp.Text("Vincent").Length.Should().BeLessThan(3000);
     }
 }

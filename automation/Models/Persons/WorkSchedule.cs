@@ -59,6 +59,12 @@ public class WorkSchedule
     /// <summary>The wake-up time on an office day while <see cref="WakeUpOffice"/> has no value.</summary>
     public static readonly TimeSpan DefaultWakeUpOffice = new(7, 15, 0);
 
+    /// <summary>The start of the working day while <see cref="WorkStart"/> has no value.</summary>
+    public static readonly TimeSpan DefaultWorkStart = new(8, 30, 0);
+
+    /// <summary>The end of the working day while <see cref="WorkEnd"/> has no value.</summary>
+    public static readonly TimeSpan DefaultWorkEnd = new(17, 0, 0);
+
     private readonly IHaContext _haContext;
     private readonly string _person;
 
@@ -82,6 +88,16 @@ public class WorkSchedule
     public TimeSpan WakeUpOfficeTime => Extensions.SchedulerExtensions.ParseTimeOfDay(WakeUpOffice.State) ?? DefaultWakeUpOffice;
     public InputDatetimeEntity WorkStart => new(_haContext, $"input_datetime.werk_start_{_person}");
     public InputDatetimeEntity WorkEnd => new(_haContext, $"input_datetime.werk_eind_{_person}");
+
+    /// <summary>
+    /// The working hours of a day: those of the calendar event of that day when there is one with times, otherwise the person's own
+    /// (<see cref="WorkStart"/> and <see cref="WorkEnd"/>), otherwise the defaults.
+    /// </summary>
+    /// <param name="entry">The calendar entry of that day, or null.</param>
+    /// <returns>When the working day starts and ends.</returns>
+    public (TimeSpan Start, TimeSpan End) HoursOf(WorkCalendarEntry? entry) =>
+        (Extensions.SchedulerExtensions.ParseTimeOfDay(entry?.Start) ?? Extensions.SchedulerExtensions.ParseTimeOfDay(WorkStart.State) ?? DefaultWorkStart,
+            Extensions.SchedulerExtensions.ParseTimeOfDay(entry?.End) ?? Extensions.SchedulerExtensions.ParseTimeOfDay(WorkEnd.State) ?? DefaultWorkEnd);
 
     /// <summary>The setting of a day of the week.</summary>
     public InputSelectEntity WorkDaySetting(DayOfWeek day) => new(_haContext, $"input_select.werkdag_{_person}_{DayNames[day]}");

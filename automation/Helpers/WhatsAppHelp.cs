@@ -37,7 +37,15 @@ public static class WhatsAppHelp
         "*Wat kan ik via WhatsApp?*\n\n" +
         "🏠 *Het huis bedienen en vragen stellen*\n" +
         "Schrijf gewoon wat je wilt, bijvoorbeeld \"doe de woonkamerlamp aan\", of stel een vraag over het huis. " +
-        "Je kunt ook een spraakbericht sturen: dan antwoord ik met tekst en met een spraakbericht. Een vervolgvraag (\"zet hem weer uit\") begrijp ik ook.\n\n" +
+        "Je kunt ook een spraakbericht sturen: dan antwoord ik met tekst en met een spraakbericht. Een vervolgvraag (\"zet hem weer uit\") begrijp ik ook. " +
+        "Aan je nummer weet ik wie je bent: \"ik\" en \"mijn\" gaan over jou.\n\n" +
+        $"📅 *Over jou en {otherName}*\n" +
+        $"Ik ken jullie werkdagen en werktijden en weet waar jullie nu zijn. Vraag bijvoorbeeld: \"Hoe laat moet ik morgen werken?\", \"Werk ik donderdag op kantoor?\" of \"Waar is {otherName}?\"\n\n" +
+        "🚦 *Verkeer en reizen*\n" +
+        "Vraag in je eigen woorden naar het verkeer, een reistijd of de trein: \"Hoe is het verkeer?\", \"Hoe laat ben ik thuis?\", \"En met de trein?\". " +
+        "Ik kies de route die past bij waar je nu bent: op kantoor is dat de weg naar huis, thuis op een kantoordag de weg naar kantoor. " +
+        $"Over {otherName} vraag je net zo (\"Hoe komt {otherName} thuis?\"): dan kijk ik waar {otherName} is. " +
+        "Wil je een andere route, zeg het dan (\"met de auto\", \"naar hockey\"), of vraag \"welke routes zijn er?\". Weet ik niet welke je bedoelt, dan vraag ik het je.\n\n" +
         "🛒 *De boodschappenlijst*\n" +
         "Begin met \"Boodschappen\", \"AH\" of \"Albert Heijn\" en noem wat erop moet, gescheiden door komma's: \"Boodschappen melk, brood, kaas\".\n\n" +
         "✅ *Taken afvinken*\n" +
