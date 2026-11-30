@@ -2,6 +2,7 @@ using System.Reactive.Concurrency;
 using Automation.Configuration;
 using Automation.Helpers;
 using Automation.Models.Assist;
+using Automation.Models.Persons;
 using Automation.Models.WhatsApp;
 using Microsoft.Extensions.Options;
 
@@ -49,14 +50,13 @@ public class WhatsAppAssistant : BaseApp
     /// <summary>How many exchanges (user message + reply) are kept per sender, for context on follow-up questions.</summary>
     public const int MaxHistoryTurns = 5;
 
-    /// <summary>The word the classification prompt in <see cref="IsForwardRequestAsync"/> answers with for a forward request.</summary>
-    private const string ForwardKeyword = "DOORSTUREN";
-
     private readonly IWhatsAppMediaClient _mediaClient;
     private readonly IAssistPipelineClient _assistPipeline;
     private readonly ITextToSpeechClient _textToSpeech;
     private readonly IDataRepository _storage;
     private readonly TodoReplyHandler _todoReplies;
+    private readonly AssistantContext _context;
+    private readonly ITrafficAnswers _trafficAnswers;
 
     /// <summary>When each sender was last sent a reply: a short "ok" after that is a reaction to the reply, not to a reminder.</summary>
     private readonly Dictionary<string, DateTimeOffset> _lastReplyAt = [];
@@ -73,6 +73,7 @@ public class WhatsAppAssistant : BaseApp
     /// <param name="textToSpeech">Generates the voice note sent back when the person sent a voice note.</param>
     /// <param name="storage">The data repository holding the conversation history.</param>
     /// <param name="config">The app configuration.</param>
+    /// <param name="trafficAnswers">Answers questions about the traffic (the commute app).</param>
     public WhatsAppAssistant(
         IHaContext ha,
         ILogger<WhatsAppAssistant> logger,
@@ -82,7 +83,8 @@ public class WhatsAppAssistant : BaseApp
         IAssistPipelineClient assistPipeline,
         ITextToSpeechClient textToSpeech,
         IDataRepository storage,
-        IOptions<AppConfig> config)
+        IOptions<AppConfig> config,
+        ITrafficAnswers trafficAnswers)
         : base(ha, logger, notify, scheduler, config)
     {
         _mediaClient = mediaClient;
@@ -90,6 +92,8 @@ public class WhatsAppAssistant : BaseApp
         _textToSpeech = textToSpeech;
         _storage = storage;
         _todoReplies = new TodoReplyHandler(HaContext, storage);
+        _context = new AssistantContext(HaContext, storage);
+        _trafficAnswers = trafficAnswers;
 
         // Only Vincent and Carleen may use the assistant
         var allowedSenders = new[] { Vincent.Whatsapp, Carleen.Whatsapp };
@@ -168,9 +172,9 @@ public class WhatsAppAssistant : BaseApp
     }
 
     /// <summary>
-    /// Handles one user message, whether typed or transcribed from a voice note: forwards the last reply
-    /// if that is what was asked, otherwise asks the conversation agent (with recent history for context)
-    /// and replies, saving the exchange in that history. A voice note also gets a spoken reply.
+    /// Handles one user message, whether typed or transcribed from a voice note. The AI first reads what the message wants (so it needs no fixed
+    /// sentence): forward the last reply, or an answer about the traffic. Anything else goes to the conversation agent, with who is asking, the
+    /// situation and the recent history for context. The reply is saved in that history. A voice note also gets a spoken reply.
     /// </summary>
     private async Task ProcessUserMessageAsync(string sender, string userText, bool isVoice)
     {
@@ -195,10 +199,18 @@ public class WhatsAppAssistant : BaseApp
         }
 
         var history = GetHistory(sender);
+        var asker = AskerOf(sender);
 
-        if (await TryForwardLastReplyAsync(sender, userText, history)) return;
+        var intent = await ReadIntentAsync(userText, asker, history);
+        if (intent.Kind == MessageIntentKind.Forward)
+        {
+            ForwardLastReply(sender, history);
+            return;
+        }
 
-        var contextualText = BuildContextualText(userText, history);
+        if (intent.Traffic is { } question && await TryAnswerTrafficAsync(sender, userText, asker, question)) return;
+
+        var contextualText = BuildContextualText(BuildBackground(asker), userText, history);
         var speech = await TryProcessTextAsync(contextualText, PrimaryAgentId);
         if (speech is null)
         {
@@ -225,52 +237,80 @@ public class WhatsAppAssistant : BaseApp
     }
 
     /// <summary>
-    /// Checks (via the conversation agent, since the wording isn't fixed) whether the message asks to
-    /// forward the last reply to the other person, and does so if it does.
+    /// Lets the AI read what a message wants, since the wording is not fixed. "Stuur door" is clear on its own (and is what the travel messages say).
+    /// When the agent fails the message is a normal one.
     /// </summary>
-    /// <returns><c>true</c> when the message was handled as a forward request.</returns>
-    private async Task<bool> TryForwardLastReplyAsync(string sender, string userText, IReadOnlyList<WhatsAppConversationTurn> history)
+    private async Task<MessageIntent> ReadIntentAsync(string userText, AssistantPerson asker, IReadOnlyList<WhatsAppConversationTurn> history)
     {
-        // "Stuur door" is clear on its own (and is what the travel messages say); other wordings are left to the conversation agent
-        var plainRequest = global::System.Text.RegularExpressions.Regex.IsMatch(userText.Trim(), @"^stuur\s*door[.!]*$", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        if (!plainRequest && !await IsForwardRequestAsync(userText)) return false;
+        var plainForward = global::System.Text.RegularExpressions.Regex.IsMatch(userText.Trim(), @"^stuur\s*door[.!]*$", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (plainForward) return new MessageIntent(MessageIntentKind.Forward);
 
+        var reply = await TryProcessTextAsync(MessageIntentReader.Prompt(userText, asker.Name, history), PrimaryAgentId);
+        return MessageIntentReader.Read(reply);
+    }
+
+    /// <summary>Forwards the last reply to the other person.</summary>
+    private void ForwardLastReply(string sender, IReadOnlyList<WhatsAppConversationTurn> history)
+    {
         var lastReply = history.Count > 0 ? history[^1].AssistantReply : null;
         if (lastReply is null)
         {
             Reply(sender, "Er is nog geen eerder antwoord dat ik kan doorsturen.");
-            return true;
+            return;
         }
 
         var (senderName, otherName, otherJid) = GetPersons(sender);
         Services.Whatsapp.SendMessage(clientId: "default", to: otherJid, message: WhatsAppMessage.Text($"Doorgestuurd van {senderName}:\n\n{lastReply}"));
         Reply(sender, $"Ik heb het laatste antwoord doorgestuurd naar {otherName}.");
-        return true;
     }
 
-    /// <summary>Asks the conversation agent to classify whether a message is a request to forward the last reply.</summary>
-    private async Task<bool> IsForwardRequestAsync(string userText)
+    /// <summary>
+    /// Answers a question about the traffic: the message with the traffic of the route that fits where the person is, or a question about which
+    /// route is meant. The answer is also the last reply, so "stuur door" forwards it and a follow-up ("en met de trein?") is understood.
+    /// </summary>
+    /// <returns><c>false</c> when nothing can answer (the commute app is not there), so the message goes on as a normal one.</returns>
+    private async Task<bool> TryAnswerTrafficAsync(string sender, string userText, AssistantPerson asker, TrafficQuestion question)
     {
-        var prompt =
-            $"Antwoord ALLEEN met het woord {ForwardKeyword} als het volgende bericht vraagt om het vorige " +
-            "antwoord door te sturen of door te geven aan de partner. Antwoord in alle andere gevallen ALLEEN " +
-            $"met het woord NORMAAL. Bericht: \"{userText}\"";
+        var answer = await _trafficAnswers.AnswerAsync(TrafficRequests.From(question, asker));
+        if (answer is null) return false;
 
-        var speech = await TryProcessTextAsync(prompt, PrimaryAgentId);
-        return speech?.Contains(ForwardKeyword, StringComparison.OrdinalIgnoreCase) == true;
+        AddTurn(sender, userText, answer);
+        Reply(sender, answer);
+        return true;
     }
 
     /// <summary>Gets the sender's own name, and the other person's name and WhatsApp ID.</summary>
     private (string SenderName, string OtherName, string OtherJid) GetPersons(string sender) =>
         sender == Vincent.Whatsapp ? ("Vincent", "Carleen", Carleen.Whatsapp) : ("Carleen", "Vincent", Vincent.Whatsapp);
 
-    /// <summary>Prepends the recent conversation history, if any, so the agent has context for follow-up questions.</summary>
-    private static string BuildContextualText(string userText, IReadOnlyList<WhatsAppConversationTurn> history)
+    /// <summary>Gets who sent a message: the WhatsApp number says it.</summary>
+    private AssistantPerson AskerOf(string sender) => sender == Vincent.Whatsapp ? AssistantPeople.Vincent : AssistantPeople.Carleen;
+
+    /// <summary>
+    /// What the agent needs to know about the situation (who is asking, the time, where each of them is and when they work). Without it
+    /// the message is answered all the same.
+    /// </summary>
+    private string BuildBackground(AssistantPerson asker)
     {
-        if (history.Count == 0) return userText;
+        try
+        {
+            return _context.Build(asker, Scheduler.Now);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not build the background for {Person}", asker.Name);
+            return "";
+        }
+    }
+
+    /// <summary>Puts the background and the recent conversation history, if any, in front of the message, so the agent has context for follow-up questions.</summary>
+    private static string BuildContextualText(string background, string userText, IReadOnlyList<WhatsAppConversationTurn> history)
+    {
+        var intro = background.Length == 0 ? "" : $"{background}\n\n";
+        if (history.Count == 0) return background.Length == 0 ? userText : $"{intro}Nieuw bericht van jou: {userText}";
 
         var transcript = string.Join("\n", history.SelectMany(turn => new[] { $"Jij: {turn.UserMessage}", $"Assistent: {turn.AssistantReply}" }));
-        return $"Eerdere berichten in dit gesprek:\n{transcript}\n\nNieuw bericht van jou: {userText}";
+        return $"{intro}Eerdere berichten in dit gesprek:\n{transcript}\n\nNieuw bericht van jou: {userText}";
     }
 
     /// <summary>

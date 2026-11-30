@@ -5,8 +5,11 @@ using Automation.Configuration;
 using Automation.Helpers;
 using Automation.Interfaces;
 using Automation.Models.Assist;
+using Automation.Models.Persons;
 using Automation.Models.Todo;
+using Automation.Models.Traffic;
 using Automation.Repository;
+using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetDaemon.HassModel;
@@ -35,6 +38,7 @@ public class WhatsAppAssistantTests : IDisposable
     private readonly Subject<Event> _events = new();
     private readonly string _storagePath = Path.Combine(Path.GetTempPath(), $"WhatsAppAssistantTests_{Guid.NewGuid():N}");
     private readonly IDataRepository _storage;
+    private readonly ITrafficAnswers _traffic = Substitute.For<ITrafficAnswers>();
 
     public WhatsAppAssistantTests()
     {
@@ -48,7 +52,7 @@ public class WhatsAppAssistantTests : IDisposable
     {
         _ctx.HaContext.Events.Returns(_events);
         var config = Options.Create(new AppConfig { Whatsapp = new WhatsAppConfig { Vincent = Vincent, Carleen = Carleen } });
-        _ctx.InitApp<WhatsAppAssistant>(_mediaClient, _assistPipeline, _textToSpeech, _storage, config);
+        _ctx.InitApp<WhatsAppAssistant>(_mediaClient, _assistPipeline, _textToSpeech, _storage, config, _traffic);
     }
 
     private void SendEvent(string remoteJid, bool fromMe, string type, object message) =>
@@ -367,7 +371,7 @@ public class WhatsAppAssistantTests : IDisposable
         _ctx.HaContextMock.ProcessPendingOperations();
 
         _ctx.HaContext.Received(1).CallServiceWithResponseAsync("conversation", "process", null,
-            Arg.Is<object>(d => GetProperty(d, "agent_id") == GeminiAgentId &&
+            Arg.Is<object>(d => GetProperty(d, "agent_id") == GeminiAgentId && !IsClassificationPrompt(d) &&
                                  GetProperty(d, "text")!.Contains("doe de woonkamerlamp aan") &&
                                  GetProperty(d, "text")!.Contains("De woonkamerlamp staat aan") &&
                                  GetProperty(d, "text")!.Contains("wil je het nu weer uitzetten")));
@@ -626,6 +630,206 @@ public class WhatsAppAssistantTests : IDisposable
 
         _ctx.HaContext.DidNotReceive().CallService("whatsapp", "send_message", Arg.Any<ServiceTarget?>(), Arg.Any<object?>());
         VerifyAssistantNotAsked();
+    }
+
+    // ---- the traffic: the AI reads the message, the commute app answers
+
+    private static string TrafficJson(string who = "zelf", string direction = "onbekend", string mode = "onbekend", string route = "", bool show = false) =>
+        $$"""{"intent":"verkeer","wie":"{{who}}","richting":"{{direction}}","vervoer":"{{mode}}","route":"{{route}}","routes_tonen":{{(show ? "true" : "false")}}}""";
+
+    private void TheCommuteAppAnswers(string answer) =>
+        _traffic.AnswerAsync(Arg.Any<TrafficRequest>()).Returns(Task.FromResult<string?>(answer));
+
+    private TrafficRequest TheQuestionThatWasAsked() => (TrafficRequest)_traffic.ReceivedCalls().Single(c => c.GetMethodInfo().Name == "AnswerAsync").GetArguments()[0]!;
+
+    [Fact]
+    public void ATrafficQuestion_IsAnsweredWithTheMessageOfTheCommuteApp_AndNotSentToTheConversationAgent()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockClassification(TrafficJson());
+        TheCommuteAppAnswers("🏠 *Naar huis*\n⏱️ Reistijd: 31 min");
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "hoe is het verkeer?" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyReplied(Vincent, "Reistijd: 31 min");
+        _ctx.HaContext.DidNotReceive().CallServiceWithResponseAsync("conversation", "process", null,
+            Arg.Is<object>(d => !IsClassificationPrompt(d)));
+    }
+
+    [Fact]
+    public void TheQuestion_HasTheAskerFromTheNumber_AndWhatTheAiUnderstood()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockClassification(TrafficJson(who: "vincent", direction: "naar_huis", mode: "ov", route: "hockey"));
+        TheCommuteAppAnswers("antwoord");
+
+        SendEvent(Carleen, fromMe: false, type: "conversation", message: new { conversation = "hoe komt Vincent met de trein naar huis" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        var question = TheQuestionThatWasAsked();
+        question.Asker.Should().Be(AssistantPeople.Carleen);
+        question.Subject.Should().Be(AssistantPeople.Vincent);
+        question.Direction.Should().Be(CommuteDirection.ToHome);
+        question.Mode.Should().Be(TrafficMode.Transit);
+        question.Route.Should().Be("hockey");
+    }
+
+    [Fact]
+    public void WithoutSayingWho_TheQuestionIsAboutTheAsker()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockClassification(TrafficJson());
+        TheCommuteAppAnswers("antwoord");
+
+        SendEvent(Carleen, fromMe: false, type: "conversation", message: new { conversation = "hoe is het verkeer" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        var question = TheQuestionThatWasAsked();
+        question.Asker.Should().Be(AssistantPeople.Carleen);
+        question.Subject.Should().Be(AssistantPeople.Carleen);
+        question.Direction.Should().BeNull();
+        question.Mode.Should().Be(TrafficMode.Default);
+    }
+
+    [Fact]
+    public void AskingForTheRoutes_IsPassedOn()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockClassification(TrafficJson(show: true));
+        TheCommuteAppAnswers("Dit zijn de routes van Vincent");
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "welke routes kan ik opvragen?" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        TheQuestionThatWasAsked().ShowRoutes.Should().BeTrue();
+        VerifyReplied(Vincent, "Dit zijn de routes van Vincent");
+    }
+
+    [Fact]
+    public void TheClassificationPrompt_HasTheMessageAndWhoSentIt()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockClassification("NORMAAL");
+        MockConversationResponse(GeminiAgentId, "ok");
+
+        SendEvent(Carleen, fromMe: false, type: "conversation", message: new { conversation = "hoe laat ben ik thuis?" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _ctx.HaContext.Received(1).CallServiceWithResponseAsync("conversation", "process", null,
+            Arg.Is<object>(d => IsClassificationPrompt(d) && GetProperty(d, "text")!.Contains("Bericht van Carleen: \"hoe laat ben ik thuis?\"")));
+    }
+
+    [Fact]
+    public void ATrafficAnswer_IsTheLastReply_SoStuurDoorForwardsIt()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockClassification(TrafficJson());
+        TheCommuteAppAnswers("🏠 *Naar huis*\n⏱️ Reistijd: 31 min");
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "hoe is het verkeer?" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "stuur door" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _ctx.HaContext.Received(1).CallService("whatsapp", "send_message", null,
+            Arg.Is<object>(d => GetProperty(d, "to") == Carleen && GetProperty(GetValue(d, "message"), "Text")!.Contains("Doorgestuurd van Vincent") &&
+                                 GetProperty(GetValue(d, "message"), "Text")!.Contains("Reistijd: 31 min")));
+    }
+
+    [Fact]
+    public void WhenNothingAnswersTheTraffic_TheMessageGoesToTheConversationAgent()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockClassification(TrafficJson());
+        _traffic.AnswerAsync(Arg.Any<TrafficRequest>()).Returns(Task.FromResult<string?>(null));
+        MockConversationResponse(GeminiAgentId, "Ik weet het niet precies");
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "hoe is het verkeer?" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyReplied(Vincent, "Ik weet het niet precies");
+    }
+
+    [Fact]
+    public void WhenTheAiCannotBeReached_AMessageAboutTheTrafficIsAnAnswerOfTheNormalAgent()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockConversationThrows(GeminiAgentId);
+        MockConversationResponse(HomeAssistantCloudAgentId, "Daar kan ik niets mee");
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "hoe is het verkeer?" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _traffic.DidNotReceive().AnswerAsync(Arg.Any<TrafficRequest>());
+        VerifyReplied(Vincent, "Daar kan ik niets mee");
+    }
+
+    // ---- who is asking: the number tells, so "ik" is that person
+
+    private void WorkWeek(string person, string tomorrow)
+    {
+        // The test clock starts on Saturday 1 January 2000: tomorrow is a Sunday
+        _ctx.HaContext.GetState($"input_select.werkdag_{person}_zondag").Returns(new EntityState { State = tomorrow });
+        _ctx.HaContext.GetState($"input_select.werkdag_{person}_zaterdag").Returns(new EntityState { State = "Vrij" });
+    }
+
+    [Fact]
+    public void TheConversationAgentGetsToKnowWhoIsAsking_SoIkIsThatPerson()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        WorkWeek("vincent", "Thuis");
+        MockConversationResponse(GeminiAgentId, "Je werkt morgen van 08:30 tot 17:00.");
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "Hoe laat moet ik morgen werken?" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _ctx.HaContext.Received(1).CallServiceWithResponseAsync("conversation", "process", null,
+            Arg.Is<object>(d => GetProperty(d, "agent_id") == GeminiAgentId && !IsClassificationPrompt(d)
+                                 && GetProperty(d, "text")!.Contains("Je praat via WhatsApp met Vincent")
+                                 && GetProperty(d, "text")!.Contains("Morgen (zondag) werkt Vincent thuis van 08:30 tot 17:00.")
+                                 && GetProperty(d, "text")!.Contains("Hoe laat moet ik morgen werken?")));
+    }
+
+    [Fact]
+    public void ForCarleen_TheAgentIsToldThatIkIsCarleen()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        WorkWeek("carleen", "Vrij");
+        MockConversationResponse(GeminiAgentId, "Je hebt morgen vrij.");
+
+        SendEvent(Carleen, fromMe: false, type: "conversation", message: new { conversation = "Moet ik morgen werken?" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _ctx.HaContext.Received(1).CallServiceWithResponseAsync("conversation", "process", null,
+            Arg.Is<object>(d => GetProperty(d, "agent_id") == GeminiAgentId && !IsClassificationPrompt(d)
+                                 && GetProperty(d, "text")!.Contains("Je praat via WhatsApp met Carleen")
+                                 && GetProperty(d, "text")!.Contains("Morgen (zondag) is Carleen vrij.")));
+    }
+
+    [Fact]
+    public void TheFallbackAgent_StillGetsThePlainMessage()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockConversationThrows(GeminiAgentId);
+        MockConversationResponse(HomeAssistantCloudAgentId, "Het licht is uit");
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "doe het licht uit" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _ctx.HaContext.Received(1).CallServiceWithResponseAsync("conversation", "process", null,
+            Arg.Is<object>(d => GetProperty(d, "agent_id") == HomeAssistantCloudAgentId && GetProperty(d, "text") == "doe het licht uit"));
     }
 
     // ---- help: what can be done over WhatsApp

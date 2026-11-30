@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Automation.apps.General.Assistants;
 using Automation.Configuration;
 using Automation.Helpers;
+using Automation.Interfaces;
 using Automation.Models.Persons;
 using Automation.Models.Traffic;
 using Automation.Models.WhatsApp;
@@ -74,7 +75,8 @@ public partial class CommuteReport : BaseApp
         IScheduler scheduler,
         IOptions<AppConfig> config,
         IDataRepository storage,
-        IHomeAssistantRunner runner)
+        IHomeAssistantRunner runner,
+        ITrafficAnswers trafficAnswers)
         : base(ha, logger, notify, scheduler, config)
     {
         _storage = storage;
@@ -98,6 +100,9 @@ public partial class CommuteReport : BaseApp
         Scheduler.SchedulePeriodic(TimeSpan.FromMinutes(1), SendWhenItIsTime);
         SetUpTrainTracking();
         SetUpDepartureTracking();
+
+        // Questions about the traffic from WhatsApp ("hoe is het verkeer?") are answered here, where the routes are known
+        trafficAnswers.Register(AnswerAsync);
 
         // The work laptop goes off while Vincent is at the office: the message about the way home comes now, besides the fixed time
         Entities.Sensor.WerkLaptopUptime.StateChanges()
@@ -268,23 +273,8 @@ public partial class CommuteReport : BaseApp
                 return;
             }
 
-            var parts = new List<string>();
-            if (carPrefix != null)
-                parts.Add(ReadRouteForMessage(commuter, direction, carPrefix, title) is { } route
-                    ? CommuteMessage.Build(direction, route, Incidents("jams"), Incidents("radars"), Scheduler.Now, target, title)
-                    : "⚠️ Ik kan de verkeersinformatie nu niet ophalen (de ANWB-route is niet beschikbaar).");
-            if (carPrefix != null) parts[^1] += DashboardLink(commuter, side, "car");
             var otherName = commuter.Id == "vincent" ? "Carleen" : "Vincent";
-            if (transitPrefix != null)
-            {
-                var transit = ReadTransit(transitPrefix, commuter, direction);
-                // With the id of the first trip the integration tells every step; without it (or when asking fails) the short version
-                var journey = transit is { Trips.Count: > 0 } ? await GetJourneyAsync(transit) : null;
-                parts.Add(transit == null ? "⚠️ Ik kan de OV-reis nu niet ophalen (9292 is niet beschikbaar)."
-                    : journey != null ? CommuteMessage.BuildJourney(direction, transit, journey, target, forward || toSelf ? null : otherName, title)
-                    : CommuteMessage.BuildTransit(direction, transit, target, title) + (forward || toSelf ? "" : $"\n↪️ Antwoord *Stuur door* om dit naar {otherName} te sturen"));
-                parts[^1] += DashboardLink(commuter, side, "ov");
-            }
+            var parts = await BuildPartsAsync(commuter, direction, carPrefix, transitPrefix, title, target, side, forward || toSelf ? null : otherName);
             var name = commuter.Id == "vincent" ? "Vincent" : "Carleen";
             var text = (test ? "🧪 Test\n" : "") + (forward ? $"↪️ Doorgestuurd door {name}: dit zijn de tijden die verwacht worden voor {name}\n\n" : toSelf ? $"↪️ Dit zijn de tijden die verwacht worden voor {name}\n\n" : "") + string.Join("\n\n", parts);
             Services.Whatsapp.SendMessage(clientId: "default", to: recipient, message: WhatsAppMessage.Text(text));
@@ -296,6 +286,40 @@ public partial class CommuteReport : BaseApp
         {
             Logger.LogError(ex, "Could not send the {Direction} commute message to {Person}", direction, commuter.Id);
         }
+    }
+
+    /// <summary>
+    /// The messages of one trip: the one for the car route and/or the one for the public transport route, each with the link to its details.
+    /// </summary>
+    /// <param name="commuter">Whose trip it is.</param>
+    /// <param name="direction">To the office or home.</param>
+    /// <param name="carPrefix">The car route, or null.</param>
+    /// <param name="transitPrefix">The public transport route, or null.</param>
+    /// <param name="title">The name of the route when it is neither to the office nor home, otherwise null.</param>
+    /// <param name="target">When the person wants to be somewhere or leaves, if known.</param>
+    /// <param name="side">Which trip it is for the link: <c>work</c>, <c>home</c> or <c>other</c>.</param>
+    /// <param name="forwardTo">The name of the person the message can be forwarded to ("Stuur door"), or null for no such line.</param>
+    private async Task<List<string>> BuildPartsAsync(Commuter commuter, CommuteDirection direction, string? carPrefix, string? transitPrefix,
+        string? title, CommuteTarget? target, string side, string? forwardTo)
+    {
+        var parts = new List<string>();
+        if (carPrefix != null)
+            parts.Add(ReadRouteForMessage(commuter, direction, carPrefix, title) is { } route
+                ? CommuteMessage.Build(direction, route, Incidents("jams"), Incidents("radars"), Scheduler.Now, target, title)
+                : "⚠️ Ik kan de verkeersinformatie nu niet ophalen (de ANWB-route is niet beschikbaar).");
+        if (carPrefix != null) parts[^1] += DashboardLink(commuter, side, "car");
+        if (transitPrefix != null)
+        {
+            var transit = ReadTransit(transitPrefix, commuter, direction);
+            // With the id of the first trip the integration tells every step; without it (or when asking fails) the short version
+            var journey = transit is { Trips.Count: > 0 } ? await GetJourneyAsync(transit) : null;
+            parts.Add(transit == null ? "⚠️ Ik kan de OV-reis nu niet ophalen (9292 is niet beschikbaar)."
+                : journey != null ? CommuteMessage.BuildJourney(direction, transit, journey, target, forwardTo, title)
+                : CommuteMessage.BuildTransit(direction, transit, target, title) + (forwardTo == null ? "" : $"\n↪️ Antwoord *Stuur door* om dit naar {forwardTo} te sturen"));
+            parts[^1] += DashboardLink(commuter, side, "ov");
+        }
+
+        return parts;
     }
 
     /// <summary>
@@ -316,8 +340,7 @@ public partial class CommuteReport : BaseApp
         title = null;
         var state = HaContext.GetState(entityId);
         if (state?.AttributesJson is not { ValueKind: JsonValueKind.Object } a || Text(a, "person") != commuter.PersonId) return (null, null);
-        var name = Text(a, "friendly_name") ?? entityId;
-        title = TitleRegex().Replace(MyRegex().Replace(MyRegex1().Replace(name, ""), " "), "").Trim();
+        title = RouteTitle(Text(a, "friendly_name") ?? entityId);
         if (entityId.StartsWith("sensor.9292_", StringComparison.Ordinal) && entityId.EndsWith("_lijnen", StringComparison.Ordinal)) return (null, entityId[..^"_lijnen".Length]);
         if (entityId.StartsWith("sensor.anwb_route_", StringComparison.Ordinal) && entityId.EndsWith("_route", StringComparison.Ordinal)) return (entityId[..^"_route".Length], null);
         return (null, null);
@@ -526,6 +549,10 @@ public partial class CommuteReport : BaseApp
 
     private static double? Number(JsonElement? element, string name) =>
         element is { ValueKind: JsonValueKind.Object } e && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+    /// <summary>The name of a route without the integration, the owner and "Route" or "Lijnen": "Thuis -> Carleen".</summary>
+    private static string RouteTitle(string friendlyName) =>
+        TitleRegex().Replace(MyRegex().Replace(MyRegex1().Replace(friendlyName, ""), " "), "").Trim();
+
     private static Regex? TitleRegexInstance;
     private static Regex TitleRegex() => TitleRegexInstance ??= new(@"\s+(Lijnen|Route)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static Regex? MyRegexInstance;

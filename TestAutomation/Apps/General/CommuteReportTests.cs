@@ -2,7 +2,9 @@ using System.Text.Json;
 using Automation.apps.General.Assistants;
 using Automation.apps.General.Work;
 using Automation.Configuration;
+using Automation.Helpers;
 using Automation.Interfaces;
+using Automation.Models.Persons;
 using Automation.Models.Traffic;
 using Automation.Models.WhatsApp;
 using FluentAssertions;
@@ -25,6 +27,7 @@ public class CommuteReportTests
     private readonly IDataRepository _storage = Substitute.For<IDataRepository>();
     private readonly IHomeAssistantRunner _runner = Substitute.For<IHomeAssistantRunner>();
     private readonly IHomeAssistantConnection _connection = Substitute.For<IHomeAssistantConnection>();
+    private readonly TrafficAnswers _answers = new();
     private static readonly string[] StringArray = ["A12"];
     private static readonly double[] doubleArray = new[] { 52.2, 5.2 };
     private static readonly double[] doubleArray0 = new[] { 52.2, 5.2 };
@@ -70,7 +73,7 @@ public class CommuteReportTests
         _ctx.HaContext.GetAllEntities().Returns(entities);
         _ctx.SetCurrentTime(new DateTime(2026, 10, 28, 23, 0, 0, DateTimeKind.Utc));
         _runner.CurrentConnection.Returns(_connection);
-        _ctx.InitApp<CommuteReport>(Options.Create(new AppConfig { BaseUrlHomeAssistant = "https://ha.example", Whatsapp = new WhatsAppConfig { Vincent = whatsapp, Carleen = CarleenWhatsapp } }), _storage, _runner);
+        _ctx.InitApp<CommuteReport>(Options.Create(new AppConfig { BaseUrlHomeAssistant = "https://ha.example", Whatsapp = new WhatsAppConfig { Vincent = whatsapp, Carleen = CarleenWhatsapp } }), _storage, _runner, _answers);
     }
 
     private List<(string To, string Text)> Messages() =>
@@ -861,5 +864,130 @@ public class CommuteReportTests
         var message = Messages().Should().ContainSingle().Which;
         message.To.Should().Be(VincentWhatsapp);
         message.Text.Should().Contain("Doorgestuurd door Carleen").And.NotContain("Antwoord *Stuur door*");
+    }
+
+    // ---- questions about the traffic from WhatsApp
+
+    private static TrafficRequest Question(AssistantPerson asker, AssistantPerson? subject = null, CommuteDirection? direction = null,
+        TrafficMode mode = TrafficMode.Default, string? route = null, bool show = false) =>
+        new(asker, subject ?? asker, direction, mode, route, show);
+
+    /// <summary>Gives the two routes of Vincent the names the integration gives them, with where they start.</summary>
+    private void NameVincentsRoutes()
+    {
+        foreach (var (prefix, name, from, to) in new (string, string, double[], double[])[]
+                 {
+                     ("sensor.anwb_route_huis_werk", "ANWB Route Huis => Werk (Vincent Maarschalkerweerd) Route", [52.028, 5.528], [52.063, 5.088]),
+                     ("sensor.anwb_route_werk_huis", "ANWB Route Werk => Huis (Vincent Maarschalkerweerd) Route", [52.063, 5.088], [52.028, 5.528])
+                 })
+            SetState($"{prefix}_route", "A12", new { friendly_name = name, person = "person.vincent_maarschalkerweerd", via = StringArray, origin = from, destination = to, alternatives = Array.Empty<object>() });
+    }
+
+    /// <summary>Says where Vincent is: the state of his person entity, his position, and whether that is the zone of the work.</summary>
+    private void VincentIs(string state, double lat, double lon)
+    {
+        SetState("person.vincent_maarschalkerweerd", state, new { latitude = lat, longitude = lon });
+        SetState("zone.werk", "1", new { persons = state == "Werk" ? new[] { "person.vincent_maarschalkerweerd" } : Array.Empty<string>() });
+    }
+
+    private static readonly AssistantPerson Vincent = AssistantPeople.Vincent;
+    private static readonly AssistantPerson Carleen = AssistantPeople.Carleen;
+
+    [Fact]
+    public async Task AskingAboutTheTraffic_AtTheOffice_GivesTheWayHome()
+    {
+        Start("Kantoor", vincentHome: false, configure: () => { NameVincentsRoutes(); VincentIs("Werk", 52.0635, 5.0876); });
+
+        var answer = await _answers.AnswerAsync(Question(Vincent));
+
+        answer.Should().Contain("Naar huis").And.Contain("Reistijd: 31 min").And.Contain("Een andere route?").And.NotContain("Naar kantoor");
+    }
+
+    [Fact]
+    public async Task AskingAboutTheTraffic_AtHome_OnAnOfficeDay_GivesTheWayToTheOffice()
+    {
+        Start("Kantoor", configure: () => { NameVincentsRoutes(); VincentIs("home", 52.0281, 5.5277); });
+
+        var answer = await _answers.AnswerAsync(Question(Vincent));
+
+        answer.Should().Contain("Naar kantoor").And.Contain("Reistijd: 31 min").And.NotContain("Naar huis");
+    }
+
+    [Fact]
+    public async Task ADirectionThatWasSaid_BeatsWhereHeIs()
+    {
+        Start("Kantoor", configure: () => { NameVincentsRoutes(); VincentIs("home", 52.0281, 5.5277); });
+
+        var answer = await _answers.AnswerAsync(Question(Vincent, direction: CommuteDirection.ToHome));
+
+        answer.Should().Contain("Naar huis").And.NotContain("Naar kantoor");
+    }
+
+    [Fact]
+    public async Task AskingAboutTheOtherPerson_SaysWhoseTripItIs_AndGivesHerRoute()
+    {
+        Start("Vrij", configure: () =>
+        {
+            CarleenGoesByTrain();
+            VincentIs("Werk", 52.0635, 5.0876);
+            SetState("person.carleen", "home", new { latitude = 52.2, longitude = 5.2 });
+        });
+
+        var answer = await _answers.AnswerAsync(Question(Vincent, Carleen, route: "thuis werk"));
+
+        answer.Should().Contain("Verkeer voor Carleen").And.Contain("Naar kantoor met het OV").And.Contain("Een andere route?");
+    }
+
+    [Fact]
+    public async Task ANamedRoute_IsAnsweredUnderItsName()
+    {
+        Start("Vrij", configure: () =>
+        {
+            NameVincentsRoutes();
+            SetState("sensor.anwb_route_thuis_hockey_reistijd", "22", new { normal_duration_min = 20 });
+            SetState("sensor.anwb_route_thuis_hockey_vertraging", "2");
+            SetState("sensor.anwb_route_thuis_hockey_aankomsttijd", "2026-10-29T06:21:00+00:00");
+            SetState("sensor.anwb_route_thuis_hockey_route", "N233", new
+            {
+                friendly_name = "ANWB Route Thuis -> Hockey (Vincent Maarschalkerweerd) Route", person = "person.vincent_maarschalkerweerd", via = StringArray,
+                origin = new[] { 52.028, 5.528 }, destination = new[] { 51.84, 5.85 }, alternatives = Array.Empty<object>()
+            });
+            _entities.Add(new Entity(_ctx.HaContext, "sensor.anwb_route_thuis_hockey_route"));
+        });
+
+        var answer = await _answers.AnswerAsync(Question(Vincent, route: "naar hockey"));
+
+        answer.Should().Contain("Thuis -> Hockey").And.Contain("Reistijd: 22 min").And.Contain("?reis=vincent-other-car").And.NotContain("Naar kantoor");
+    }
+
+    [Fact]
+    public async Task AskingWhichRoutesThereAre_ListsThem()
+    {
+        Start("Kantoor", configure: NameVincentsRoutes);
+
+        var answer = await _answers.AnswerAsync(Question(Vincent, show: true));
+
+        answer.Should().Contain("Dit zijn de routes van Vincent:").And.Contain("Huis => Werk").And.Contain("Werk => Huis").And.Contain("Vraag bijvoorbeeld");
+    }
+
+    [Fact]
+    public async Task WhenItIsNotClearWhichRoute_TheAskerIsAskedAndNothingIsGuessed()
+    {
+        Start("Kantoor", configure: () => { NameVincentsRoutes(); VincentIs("not_home", 52.37, 4.90); });
+
+        var answer = await _answers.AnswerAsync(Question(Vincent));
+
+        answer.Should().StartWith("Welke route van Vincent bedoel je?").And.Contain("Huis => Werk").And.Contain("Werk => Huis").And.NotContain("Reistijd");
+    }
+
+    [Fact]
+    public async Task AnAnswer_IsNotSentToAnyoneByTheApp_ItIsReturnedForTheAssistantToSend()
+    {
+        Start("Kantoor", configure: () => { NameVincentsRoutes(); VincentIs("Werk", 52.0635, 5.0876); });
+        _ctx.HaContext.ClearReceivedCalls();
+
+        await _answers.AnswerAsync(Question(Vincent));
+
+        Messages().Should().BeEmpty();
     }
 }
