@@ -10,4 +10,8 @@ public record WhatsAppMessageContent
 
     [JsonPropertyName("audioMessage")]
     public WhatsAppAudioMessage? AudioMessage { get; init; }
+
+    /// <summary>The emoji reaction of a reaction message (a thumbs up on a message, for example).</summary>
+    [JsonPropertyName("reactionMessage")]
+    public WhatsAppReactionMessage? ReactionMessage { get; init; }
 }

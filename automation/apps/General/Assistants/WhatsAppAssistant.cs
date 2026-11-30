@@ -18,6 +18,9 @@ namespace Automation.apps.General.Assistants;
 /// <see cref="MaxHistoryTurns"/> exchanges per sender are kept, so follow-up questions ("wat vroeg ik net",
 /// "zet 'm nu weer uit") have context. A message can also ask to forward the last reply to the other
 /// person; a reply to a voice note is sent back as both text (with the transcript) and a voice note.
+///
+/// A reply to a reminder with open tasks ("klaar", "1 en 3", "alles behalve 2", a thumbs up as text or as a reaction) ticks the tasks off
+/// instead of going to a conversation agent (<see cref="TodoReplyHandler"/>).
 /// </summary>
 [NetDaemonApp(Id = nameof(WhatsAppAssistant))]
 public class WhatsAppAssistant : BaseApp
@@ -53,6 +56,10 @@ public class WhatsAppAssistant : BaseApp
     private readonly IAssistPipelineClient _assistPipeline;
     private readonly ITextToSpeechClient _textToSpeech;
     private readonly IDataRepository _storage;
+    private readonly TodoReplyHandler _todoReplies;
+
+    /// <summary>When each sender was last sent a reply: a short "ok" after that is a reaction to the reply, not to a reminder.</summary>
+    private readonly Dictionary<string, DateTimeOffset> _lastReplyAt = [];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WhatsAppAssistant"/> class.
@@ -82,6 +89,7 @@ public class WhatsAppAssistant : BaseApp
         _assistPipeline = assistPipeline;
         _textToSpeech = textToSpeech;
         _storage = storage;
+        _todoReplies = new TodoReplyHandler(HaContext, storage);
 
         // Only Vincent and Carleen may use the assistant
         var allowedSenders = new[] { Vincent.Whatsapp, Carleen.Whatsapp };
@@ -104,6 +112,10 @@ public class WhatsAppAssistant : BaseApp
 
                 case { Type: "audioMessage", Message.AudioMessage: { } audio }:
                     await HandleAudioMessageAsync(message.Key.RemoteJid, audio);
+                    break;
+
+                case { Type: "reactionMessage", Message.ReactionMessage.Text: { Length: > 0 } emoji }:
+                    TryReplyToTodoReminder(message.Key.RemoteJid, emoji);
                     break;
 
                 default:
@@ -162,6 +174,9 @@ public class WhatsAppAssistant : BaseApp
     /// </summary>
     private async Task ProcessUserMessageAsync(string sender, string userText, bool isVoice)
     {
+        // "Klaar" or "1 en 3" after a reminder with open tasks ticks them off
+        if (TryReplyToTodoReminder(sender, userText)) return;
+
         // "Boodschappen melk" or "AH melk, brood" goes straight onto the shopping list
         if (Household.GroceryList.ParseMessage(userText) is { } groceries)
         {
@@ -302,8 +317,23 @@ public class WhatsAppAssistant : BaseApp
         }
     }
 
-    private void Reply(string to, string text) =>
+    /// <summary>Answers a message that is a reply to the last reminder of its sender (ticking off the tasks it names).</summary>
+    /// <returns><c>true</c> when the message was a reply to a reminder and has been answered.</returns>
+    private bool TryReplyToTodoReminder(string sender, string text)
+    {
+        DateTimeOffset? lastReplyAt = _lastReplyAt.TryGetValue(sender, out var at) ? at : null;
+        var answer = _todoReplies.Handle(sender, text, Scheduler.Now, lastReplyAt);
+        if (answer is null) return false;
+
+        Reply(sender, answer);
+        return true;
+    }
+
+    private void Reply(string to, string text)
+    {
+        _lastReplyAt[to] = Scheduler.Now;
         Services.Whatsapp.SendMessage(clientId: "default", to: to, message: WhatsAppMessage.Text(text));
+    }
 
     /// <summary>Extracts the plain-text reply from a <c>conversation.process</c> response, and whether the agent reported an error.</summary>
     private static (string? Speech, bool IsError) ExtractResult(JsonElement? response)
