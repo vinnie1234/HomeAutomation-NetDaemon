@@ -2,8 +2,10 @@ using System.Reactive.Subjects;
 using System.Text.Json;
 using Automation.apps.General.Assistants;
 using Automation.Configuration;
+using Automation.Helpers;
 using Automation.Interfaces;
 using Automation.Models.Assist;
+using Automation.Models.Todo;
 using Automation.Repository;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -515,6 +517,196 @@ public class WhatsAppAssistantTests : IDisposable
         var pcm = OggOpusTestFile.Silence(sampleRate: 16000, durationSeconds: 0.1);
         var ogg = OggOpusTestFile.Encode(pcm, sampleRate: 16000);
         return WhatsAppMediaTestEncryptor.Encrypt(ogg, mediaKey, Automation.Helpers.WhatsAppMediaDecryptor.MediaKind.Audio);
+    }
+
+    // ---- a reply to a reminder with open tasks ticks them off
+
+    /// <summary>The reminder a person got, as TodoZoneReminders keeps it: these tasks (list, name), numbered from 1, sent just now.</summary>
+    private void ReminderFor(string person, params (string List, string Summary)[] tasks) =>
+        PendingTodoReminders.Keep(_storage, person, new TodoReminder
+        {
+            SentAt = _ctx.Scheduler.Now,
+            Items = [.. tasks.Select((t, i) => new TodoReminderItem { Number = i + 1, List = t.List, Summary = t.Summary, Uid = $"uid-{t.Summary.ToLowerInvariant()}" })]
+        }, _ctx.Scheduler.Now);
+
+    private void VerifyTickedOff(string list, string uid, int times = 1) =>
+        _ctx.HaContext.Received(times).CallService("todo", "update_item", Arg.Is<ServiceTarget?>(t => t!.EntityIds!.Single() == list),
+            Arg.Is<object?>(d => GetProperty(d, "item") == uid && GetProperty(d, "status") == "completed"));
+
+    private void VerifyReplied(string to, string textPart) =>
+        _ctx.HaContext.Received(1).CallService("whatsapp", "send_message", null,
+            Arg.Is<object>(d => GetProperty(d, "to") == to && GetProperty(GetValue(d, "message"), "Text")!.Contains(textPart)));
+
+    private void VerifyAssistantNotAsked() =>
+        _ctx.HaContext.DidNotReceive().CallServiceWithResponseAsync("conversation", "process", Arg.Any<ServiceTarget?>(), Arg.Any<object?>());
+
+    [Theory]
+    [InlineData("klaar")]
+    [InlineData("Done")]
+    [InlineData("Oke")]
+    [InlineData("gedaan")]
+    [InlineData("👍")]
+    public void ReplyingToAReminderWithOneTask_TicksItOff_AndIsNotSentToTheAssistant(string text)
+    {
+        CreateApp();
+        ReminderFor(Vincent, ("todo.boodschappen", "Melk"));
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = text });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyTickedOff("todo.boodschappen", "uid-melk");
+        VerifyReplied(Vincent, "✅ Afgevinkt: Melk");
+        VerifyAssistantNotAsked();
+    }
+
+    [Fact]
+    public void ReplyingWithTheNumbersThatAreDone_TicksOffThoseTasks()
+    {
+        CreateApp();
+        ReminderFor(Carleen, ("todo.boodschappen", "Melk"), ("todo.boodschappen", "Brood"), ("todo.carleen", "Wasmand"));
+
+        SendEvent(Carleen, fromMe: false, type: "conversation", message: new { conversation = "1 en 3" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyTickedOff("todo.boodschappen", "uid-melk");
+        VerifyTickedOff("todo.carleen", "uid-wasmand");
+        VerifyTickedOff("todo.boodschappen", "uid-brood", times: 0);
+        VerifyReplied(Carleen, "Nog open:\n2. Brood");
+    }
+
+    [Fact]
+    public void ReplyingWithWhatIsNotDone_TicksOffTheOthers()
+    {
+        CreateApp();
+        ReminderFor(Vincent, ("todo.boodschappen", "Melk"), ("todo.boodschappen", "Brood"), ("todo.boodschappen", "Kaas"));
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "alles behalve 2" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyTickedOff("todo.boodschappen", "uid-melk");
+        VerifyTickedOff("todo.boodschappen", "uid-kaas");
+        VerifyTickedOff("todo.boodschappen", "uid-brood", times: 0);
+    }
+
+    [Fact]
+    public void AThumbsUpAsAReaction_TicksOffTheOnlyTask()
+    {
+        CreateApp();
+        ReminderFor(Vincent, ("todo.vincent", "Printer ophalen"));
+
+        SendEvent(Vincent, fromMe: false, type: "reactionMessage",
+            message: new { reactionMessage = new { key = new { remoteJid = Vincent, fromMe = true, id = "XYZ" }, text = "👍" } });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyTickedOff("todo.vincent", "uid-printer ophalen");
+        VerifyReplied(Vincent, "✅ Afgevinkt: Printer ophalen");
+    }
+
+    [Fact]
+    public void AThumbsUpAsAReaction_WithSeveralTasksOpen_AsksWhichOnes()
+    {
+        CreateApp();
+        ReminderFor(Vincent, ("todo.vincent", "Printer ophalen"), ("todo.vincent", "Bellen"));
+
+        SendEvent(Vincent, fromMe: false, type: "reactionMessage",
+            message: new { reactionMessage = new { key = new { remoteJid = Vincent, fromMe = true, id = "XYZ" }, text = "👍" } });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyReplied(Vincent, "Welke zijn gedaan?");
+        _ctx.HaContext.DidNotReceive().CallService("todo", "update_item", Arg.Any<ServiceTarget?>(), Arg.Any<object?>());
+    }
+
+    [Fact]
+    public void AReactionWithoutAReminder_IsIgnored()
+    {
+        CreateApp();
+
+        SendEvent(Vincent, fromMe: false, type: "reactionMessage", message: new { reactionMessage = new { text = "👍" } });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _ctx.HaContext.DidNotReceive().CallService("whatsapp", "send_message", Arg.Any<ServiceTarget?>(), Arg.Any<object?>());
+        VerifyAssistantNotAsked();
+    }
+
+    [Fact]
+    public void WithoutAReminder_KlaarGoesToTheAssistantAsBefore()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockConversationResponse(GeminiAgentId, "Waar ben je klaar mee?");
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "klaar" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyReplied(Vincent, "Waar ben je klaar mee?");
+        _ctx.HaContext.DidNotReceive().CallService("todo", "update_item", Arg.Any<ServiceTarget?>(), Arg.Any<object?>());
+    }
+
+    [Fact]
+    public void ANormalMessage_WhileAReminderIsOpen_GoesToTheAssistant()
+    {
+        CreateApp();
+        ReminderFor(Vincent, ("todo.boodschappen", "Melk"));
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockConversationResponse(GeminiAgentId, "Het is half drie");
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "hoe laat is het" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyReplied(Vincent, "Het is half drie");
+        _ctx.HaContext.DidNotReceive().CallService("todo", "update_item", Arg.Any<ServiceTarget?>(), Arg.Any<object?>());
+    }
+
+    [Fact]
+    public void TheReminderOfVincent_CannotBeAnsweredByCarleen()
+    {
+        CreateApp();
+        ReminderFor(Vincent, ("todo.boodschappen", "Melk"));
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockConversationResponse(GeminiAgentId, "Waar ben je klaar mee?");
+
+        SendEvent(Carleen, fromMe: false, type: "conversation", message: new { conversation = "klaar" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _ctx.HaContext.DidNotReceive().CallService("todo", "update_item", Arg.Any<ServiceTarget?>(), Arg.Any<object?>());
+        VerifyReplied(Carleen, "Waar ben je klaar mee?");
+    }
+
+    [Fact]
+    public void AShortOk_AfterAnAnswerOfTheAssistant_IsAnAnswerToThatAnswer_NotToTheReminder()
+    {
+        CreateApp();
+        ReminderFor(Vincent, ("todo.boodschappen", "Melk"));
+        _ctx.AdvanceTimeBy(TimeSpan.FromMinutes(5).Ticks);
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockConversationResponse(GeminiAgentId, "De woonkamerlamp staat aan");
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "doe de woonkamerlamp aan" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+        _ctx.AdvanceTimeBy(TimeSpan.FromMinutes(1).Ticks);
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "ok" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _ctx.HaContext.DidNotReceive().CallService("todo", "update_item", Arg.Any<ServiceTarget?>(), Arg.Any<object?>());
+    }
+
+    [Fact]
+    public void AClearReply_AfterAnAnswerOfTheAssistant_StillTicksOff()
+    {
+        CreateApp();
+        ReminderFor(Vincent, ("todo.boodschappen", "Melk"), ("todo.boodschappen", "Brood"));
+        _ctx.AdvanceTimeBy(TimeSpan.FromMinutes(5).Ticks);
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockConversationResponse(GeminiAgentId, "De woonkamerlamp staat aan");
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "doe de woonkamerlamp aan" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+        _ctx.AdvanceTimeBy(TimeSpan.FromMinutes(1).Ticks);
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "1 en 2" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyTickedOff("todo.boodschappen", "uid-melk");
+        VerifyTickedOff("todo.boodschappen", "uid-brood");
     }
 
     private static string? GetProperty(object? obj, string name)

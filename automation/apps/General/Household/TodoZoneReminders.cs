@@ -1,6 +1,8 @@
 using System.Reactive.Concurrency;
 using System.Text.RegularExpressions;
 using Automation.Configuration;
+using Automation.Helpers;
+using Automation.Models.Todo;
 using Automation.Models.WhatsApp;
 using Microsoft.Extensions.Options;
 
@@ -16,6 +18,10 @@ namespace Automation.apps.General.Household;
 /// <c>input_text.todo_tekst</c>, <c>input_select.todo_zone</c> and <c>input_boolean.todo_stuur_bericht</c> and presses
 /// <c>input_button.todo_toevoegen</c>. This app turns that into <c>todo.add_item</c> with the description above, and keeps the
 /// zone choices in sync with the zones in Home Assistant.
+/// </para>
+/// <para>
+/// The tasks in the message are numbered when there are several, and the message is kept per person (<see cref="PendingTodoReminders"/>): a
+/// reply such as "klaar", "1 en 3" or a thumbs up ticks them off (<see cref="TodoReplyHandler"/>, called by the WhatsApp assistant).
 /// </para>
 /// </summary>
 [NetDaemonApp(Id = nameof(TodoZoneReminders))]
@@ -57,15 +63,24 @@ public partial class TodoZoneReminders : BaseApp
     };
 
     private readonly Dictionary<(string Person, string Zone), DateTimeOffset> _lastReminder = [];
+    private readonly IDataRepository _storage;
+
+    /// <summary>A task of an open list: its name, its description (with the place) and its id.</summary>
+    private sealed record OpenItem(string Summary, string? Description, string? Uid);
+
+    /// <summary>A task in the message: how it is written there (with "(samen)" for the shared list) and the task itself.</summary>
+    private sealed record Listed(string Label, TodoReminderItem Item);
 
     public TodoZoneReminders(
         IHaContext ha,
         ILogger<TodoZoneReminders> logger,
         INotify notify,
         IScheduler scheduler,
-        IOptions<AppConfig> config)
+        IOptions<AppConfig> config,
+        IDataRepository storage)
         : base(ha, logger, notify, scheduler, config)
     {
+        _storage = storage;
         SyncZoneOptions();
         // The helpers can be created a moment after startup, and zones come and go
         Scheduler.SchedulePeriodic(TimeSpan.FromMinutes(15), SyncZoneOptions);
@@ -178,16 +193,9 @@ public partial class TodoZoneReminders : BaseApp
 
             if (_lastReminder.TryGetValue((person, zone), out var last) && Scheduler.Now - last < Cooldown) return;
 
-            var tasks = new List<string>();
-            foreach (var list in new[] { ownList, SharedList })
-            foreach (var (summary, description) in await OpenItemsAsync(list))
-                if (ParsePlace(description) is { Message: true } place && SameZone(place.Zone, zone))
-                    tasks.Add(list == SharedList ? $"{summary} (samen)" : summary);
-
+            var tasks = await TasksAtAsync(zone, ownList);
             // At the supermarket the whole shopping list is sent, whether or not the items have a place or a bell
-            var groceries = SameZone(zone, GroceryZone)
-                ? (await OpenItemsAsync(GroceryList)).Select(i => i.Summary).ToList()
-                : [];
+            var groceries = SameZone(zone, GroceryZone) ? await GroceriesAsync() : [];
             if (tasks.Count == 0 && groceries.Count == 0) return;
 
             if (string.IsNullOrEmpty(whatsapp))
@@ -197,14 +205,9 @@ public partial class TodoZoneReminders : BaseApp
             }
 
             _lastReminder[(person, zone)] = Scheduler.Now;
-            var parts = new List<string>();
-            if (groceries.Count > 0)
-                parts.Add(
-                    $"{Cart} Je bent bij {zone}. Dit staat op de boodschappenlijst:\n{string.Join("\n", groceries.Select(t => $"• {t}"))}");
-            if (tasks.Count > 0)
-                parts.Add($"{Pin} Je bent bij {zone}. Dit moet nog:\n{string.Join("\n", tasks.Select(t => $"• {t}"))}");
-            var text = string.Join("\n\n", parts);
+            var (text, reminder) = BuildReminder(zone, groceries, tasks, Scheduler.Now);
             Services.Whatsapp.SendMessage(clientId: "default", to: whatsapp, message: WhatsAppMessage.Text(text));
+            PendingTodoReminders.Keep(_storage, whatsapp, reminder, Scheduler.Now);
             Logger.LogInformation("Reminded {Person} at {Zone} of {Count} task(s) and {Groceries} grocery item(s)",
                 person, zone, tasks.Count, groceries.Count);
         }
@@ -214,16 +217,57 @@ public partial class TodoZoneReminders : BaseApp
         }
     }
 
-    /// <summary>The tasks of a list that are not done yet, as summary and description.</summary>
-    private async Task<List<(string Summary, string? Description)>> OpenItemsAsync(string list)
+    /// <summary>The open tasks of a person's own list and of the shared list that have this zone and a bell.</summary>
+    private async Task<List<Listed>> TasksAtAsync(string zone, string ownList)
+    {
+        var tasks = new List<Listed>();
+        foreach (var list in new[] { ownList, SharedList })
+        foreach (var item in await OpenItemsAsync(list))
+            if (ParsePlace(item.Description) is { Message: true } place && SameZone(place.Zone, zone))
+                tasks.Add(new Listed(list == SharedList ? $"{item.Summary} (samen)" : item.Summary, ToReminderItem(list, item)));
+        return tasks;
+    }
+
+    private async Task<List<Listed>> GroceriesAsync() =>
+        [.. (await OpenItemsAsync(GroceryList)).Select(item => new Listed(item.Summary, ToReminderItem(GroceryList, item)))];
+
+    private static TodoReminderItem ToReminderItem(string list, OpenItem item) =>
+        new() { List = list, Summary = item.Summary, Uid = item.Uid };
+
+    /// <summary>
+    /// The message and the reminder to keep for it. The tasks are numbered from 1 over the whole message (the shopping list first) when there
+    /// are several, so a reply can name them; with one task a bullet is enough, and "klaar" is.
+    /// </summary>
+    private static (string Text, TodoReminder Reminder) BuildReminder(string zone, List<Listed> groceries, List<Listed> tasks, DateTimeOffset now)
+    {
+        var numbered = groceries.Concat(tasks).Select((listed, index) => listed with { Item = listed.Item with { Number = index + 1 } }).ToList();
+        var many = numbered.Count > 1;
+
+        var parts = new List<string>();
+        if (groceries.Count > 0)
+            parts.Add(Section(Cart, $"Je bent bij {zone}. Dit staat op de boodschappenlijst:", numbered.Take(groceries.Count), many));
+        if (tasks.Count > 0)
+            parts.Add(Section(Pin, $"Je bent bij {zone}. Dit moet nog:", numbered.Skip(groceries.Count), many));
+        parts.Add(TodoReminderTexts.Hint(numbered.Count));
+
+        return (string.Join("\n\n", parts), new TodoReminder { SentAt = now, Items = [.. numbered.Select(listed => listed.Item)] });
+    }
+
+    private static string Section(string icon, string heading, IEnumerable<Listed> listed, bool numbered) =>
+        $"{icon} {heading}\n{string.Join("\n", listed.Select(task => TodoReminderTexts.Line(task.Label, task.Item.Number, numbered)))}";
+
+    /// <summary>The tasks of a list that are not done yet.</summary>
+    private async Task<List<OpenItem>> OpenItemsAsync(string list)
     {
         var response = await HaContext.CallServiceWithResponseAsync("todo", "get_items", ServiceTarget.FromEntity(list),
             new Dictionary<string, object> { ["status"] = "needs_action" });
-        var items = new List<(string, string?)>();
+        var items = new List<OpenItem>();
         if (response is { } root && root.TryGetProperty(list, out var entity) &&
             entity.TryGetProperty("items", out var array))
-            items.AddRange(array.EnumerateArray().Select(item => (item.GetProperty("summary").GetString() ?? "",
-                item.TryGetProperty("description", out var d) ? d.GetString() : null)));
+            items.AddRange(array.EnumerateArray().Select(item => new OpenItem(
+                item.GetProperty("summary").GetString() ?? "",
+                item.TryGetProperty("description", out var d) ? d.GetString() : null,
+                item.TryGetProperty("uid", out var uid) ? uid.GetString() : null)));
         return items;
     }
 

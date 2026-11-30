@@ -1,7 +1,11 @@
 using System.Text.Json;
 using Automation.apps.General.Household;
 using Automation.Configuration;
+using Automation.Helpers;
+using Automation.Interfaces;
+using Automation.Repository;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetDaemon.HassModel.Entities;
 using NSubstitute;
@@ -10,14 +14,24 @@ using Xunit;
 
 namespace TestAutomation.Apps.General;
 
-public class TodoZoneRemindersTests
+public class TodoZoneRemindersTests : IDisposable
 {
     private const string VincentId = "person.vincent_maarschalkerweerd";
     private const string VincentWhatsapp = "111@lid";
     private const string CarleenWhatsapp = "222@lid";
 
     private readonly AppTestContext _ctx = AppTestContext.NewWithScheduler();
+    private readonly string _storagePath = Path.Combine(Path.GetTempPath(), $"TodoZoneRemindersTests_{Guid.NewGuid():N}");
+    private readonly IDataRepository _storage;
     private static readonly string[] Second = ["Geen plek", "Boodschappen COOP", "Ouders", "Werk"];
+
+    public TodoZoneRemindersTests()
+    {
+        Directory.CreateDirectory(_storagePath);
+        _storage = new DataRepository(_storagePath, Substitute.For<ILogger>());
+    }
+
+    public void Dispose() => Directory.Delete(_storagePath, recursive: true);
 
     private void SetState(string entityId, string state, object? attributes = null) =>
         _ctx.HaContext.GetState(entityId).Returns(new EntityState
@@ -40,7 +54,7 @@ public class TodoZoneRemindersTests
 
         _ctx.HaContext.GetAllEntities().Returns(entities);
         var config = Options.Create(new AppConfig { Whatsapp = new WhatsAppConfig { Vincent = VincentWhatsapp, Carleen = CarleenWhatsapp } });
-        _ctx.InitApp<TodoZoneReminders>(config);
+        _ctx.InitApp<TodoZoneReminders>(config, _storage);
     }
 
     /// <summary>Makes the list return these open items (summary, description) for <c>todo.get_items</c>.</summary>
@@ -52,8 +66,8 @@ public class TodoZoneRemindersTests
                 [list] = new
                 {
                     items = items.Select(i => i.Description == null
-                        ? (object)new { summary = i.Summary, status = "needs_action" }
-                        : new { summary = i.Summary, status = "needs_action", description = i.Description })
+                        ? (object)new { summary = i.Summary, uid = $"uid-{i.Summary}", status = "needs_action" }
+                        : new { summary = i.Summary, uid = $"uid-{i.Summary}", status = "needs_action", description = i.Description })
                 }
             })));
 
@@ -207,7 +221,7 @@ public class TodoZoneRemindersTests
         var messages = await MessagesAsync();
         messages.Should().ContainSingle();
         messages[0].To.Should().Be(VincentWhatsapp);
-        messages[0].Text.Should().Be("📍 Je bent bij Boodschappen AH. Dit moet nog:\n• Melk\n• Brood (samen)");
+        messages[0].Text.Should().Be($"📍 Je bent bij Boodschappen AH. Dit moet nog:\n1. Melk\n2. Brood (samen)\n\n{TodoReminderTexts.HintMany}");
     }
 
     [Fact]
@@ -223,7 +237,7 @@ public class TodoZoneRemindersTests
         var messages = await MessagesAsync();
         messages.Should().ContainSingle();
         messages[0].To.Should().Be(CarleenWhatsapp);
-        messages[0].Text.Should().Be("🛒 Je bent bij Boodschappen AH. Dit staat op de boodschappenlijst:\n• Melk\n• Brood");
+        messages[0].Text.Should().Be($"🛒 Je bent bij Boodschappen AH. Dit staat op de boodschappenlijst:\n1. Melk\n2. Brood\n\n{TodoReminderTexts.HintMany}");
     }
 
     [Fact]
@@ -237,8 +251,8 @@ public class TodoZoneRemindersTests
         Enter(VincentId, "not_home", "Boodschappen AH");
 
         (await MessagesAsync()).Should().ContainSingle().Which.Text.Should()
-            .Contain("🛒 Je bent bij Boodschappen AH. Dit staat op de boodschappenlijst:\n• Melk")
-            .And.Contain("📍 Je bent bij Boodschappen AH. Dit moet nog:\n• Pinpas ophalen");
+            .Contain("🛒 Je bent bij Boodschappen AH. Dit staat op de boodschappenlijst:\n1. Melk")
+            .And.Contain("📍 Je bent bij Boodschappen AH. Dit moet nog:\n2. Pinpas ophalen");
     }
 
     [Fact]
@@ -335,5 +349,102 @@ public class TodoZoneRemindersTests
         _ctx.AdvanceTimeBy(TimeSpan.FromMinutes(40).Ticks);
         Enter(VincentId, "not_home", "Boodschappen AH");
         (await MessagesAsync()).Should().HaveCount(2);
+    }
+
+    // ---- the numbers in the message, and the reminder that is kept for the reply
+
+    [Fact]
+    public async Task OneTask_HasABullet_AndAsksForAKlaar()
+    {
+        Start("Werk");
+        OpenItems("todo.vincent", ("Printer ophalen", "📍 Werk 🔔"));
+        OpenItems("todo.dagelijks");
+
+        Enter(VincentId, "not_home", "Werk");
+
+        (await MessagesAsync()).Should().ContainSingle().Which.Text.Should()
+            .Be($"📍 Je bent bij Werk. Dit moet nog:\n• Printer ophalen\n\n{TodoReminderTexts.HintOne}");
+    }
+
+    [Fact]
+    public async Task TheNumbersRunOverTheWholeMessage_TheShoppingListFirst()
+    {
+        Start("Boodschappen AH");
+        OpenItems("todo.vincent", ("Pinpas ophalen", "📍 Boodschappen AH 🔔"));
+        OpenItems("todo.dagelijks", ("Kaartjes", "📍 Boodschappen AH 🔔"));
+        OpenItems("todo.boodschappen", ("Melk", null), ("Brood", null));
+
+        Enter(VincentId, "not_home", "Boodschappen AH");
+
+        (await MessagesAsync()).Should().ContainSingle().Which.Text.Should().Be(
+            "🛒 Je bent bij Boodschappen AH. Dit staat op de boodschappenlijst:\n1. Melk\n2. Brood\n\n" +
+            "📍 Je bent bij Boodschappen AH. Dit moet nog:\n3. Pinpas ophalen\n4. Kaartjes (samen)\n\n" +
+            TodoReminderTexts.HintMany);
+    }
+
+    [Fact]
+    public async Task TheReminderIsKept_WithTheListsTheIdsAndTheNumbersOfTheMessage()
+    {
+        Start("Boodschappen AH");
+        OpenItems("todo.vincent", ("Pinpas ophalen", "📍 Boodschappen AH 🔔"));
+        OpenItems("todo.dagelijks", ("Kaartjes", "📍 Boodschappen AH 🔔"));
+        OpenItems("todo.boodschappen", ("Melk", null));
+
+        Enter(VincentId, "not_home", "Boodschappen AH");
+        await MessagesAsync();
+
+        var reminder = PendingTodoReminders.Find(_storage, VincentWhatsapp, _ctx.Scheduler.Now);
+        reminder.Should().NotBeNull();
+        reminder!.SentAt.Should().BeCloseTo(_ctx.Scheduler.Now, TimeSpan.FromSeconds(1));
+        reminder.Items.Select(i => (i.Number, i.List, i.Summary, i.Uid, i.Done)).Should().Equal(
+            (1, "todo.boodschappen", "Melk", "uid-Melk", false),
+            (2, "todo.vincent", "Pinpas ophalen", "uid-Pinpas ophalen", false),
+            (3, "todo.dagelijks", "Kaartjes", "uid-Kaartjes", false));
+        PendingTodoReminders.Find(_storage, CarleenWhatsapp, _ctx.Scheduler.Now).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task TheReminderIsKeptForThePersonItWasSentTo()
+    {
+        Start("Boodschappen AH");
+        OpenItems("todo.carleen", ("Melk", "📍 Boodschappen AH 🔔"));
+        OpenItems("todo.dagelijks");
+
+        Enter("person.carleen", "not_home", "Boodschappen AH");
+        await MessagesAsync();
+
+        PendingTodoReminders.Find(_storage, CarleenWhatsapp, _ctx.Scheduler.Now)!.Items.Should().ContainSingle().Which.List.Should().Be("todo.carleen");
+        PendingTodoReminders.Find(_storage, VincentWhatsapp, _ctx.Scheduler.Now).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task WhenNothingIsSent_NothingIsKept()
+    {
+        Start("Boodschappen AH");
+        OpenItems("todo.vincent");
+        OpenItems("todo.dagelijks");
+        OpenItems("todo.boodschappen");
+
+        Enter(VincentId, "not_home", "Boodschappen AH");
+        await MessagesAsync();
+
+        PendingTodoReminders.Find(_storage, VincentWhatsapp, _ctx.Scheduler.Now).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ANewReminder_ReplacesTheOneBefore()
+    {
+        Start("Boodschappen AH", "Werk");
+        OpenItems("todo.vincent", ("Printer ophalen", "📍 Werk 🔔"), ("Melk", "📍 Boodschappen AH 🔔"), ("Brood", "📍 Boodschappen AH 🔔"));
+        OpenItems("todo.dagelijks");
+        Enter(VincentId, "not_home", "Boodschappen AH");
+        await MessagesAsync();
+        Enter(VincentId, "Boodschappen AH", "not_home");
+        _ctx.AdvanceTimeBy(TimeSpan.FromHours(1).Ticks);
+
+        Enter(VincentId, "not_home", "Werk");
+        await MessagesAsync();
+
+        PendingTodoReminders.Find(_storage, VincentWhatsapp, _ctx.Scheduler.Now)!.Items.Select(i => i.Summary).Should().Equal("Printer ophalen");
     }
 }

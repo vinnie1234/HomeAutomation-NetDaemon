@@ -132,7 +132,7 @@ public static class WindowAdvice
     /// </summary>
     /// <param name="c">The weather and the air in the house.</param>
     /// <returns>The reasons, none when the windows may be opened.</returns>
-    public static IReadOnlyList<WindowRisk> Risks(WindowConditions c)
+    public static List<WindowRisk> Risks(WindowConditions c)
     {
         var risks = new List<WindowRisk>();
         if (c.NobodyHome) risks.Add(new WindowRisk("weg", "Er is niemand thuis"));

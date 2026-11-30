@@ -104,6 +104,13 @@ een keer is gestart.
 - Agenda en taken in één kaart: kleur per agenda of lijst (blauw Vincent, roze Carleen, paars samen); taken afvinken en
   toevoegen kan er direct in.
 - "Taak met plek": kies voor wie, wat, de plek en of er een WhatsApp-bericht moet komen als je daar aankomt.
+- Taken afvinken via WhatsApp: in het bericht met wat er nog moet staan de taken genummerd (bij één taak met een bolletje). Antwoord erop en NetDaemon
+  vinkt af in de juiste lijst en stuurt terug wat is afgevinkt en wat nog openstaat. Bij één taak is "klaar", "gedaan", "done", "oke" of een duimpje
+  genoeg (een tekst, of een reactie op het bericht). Bij meer taken geef je de nummers die gedaan zijn ("1 en 3", "1,3", "1 t/m 3"), "alles gedaan", of wat
+  niet gedaan is ("alles behalve 2", "2 niet", "nog niet 2 en 4"); een kaal "klaar" of duimpje vraagt dan welke. Alleen wie het bericht kreeg kan
+  afvinken, alleen het laatste bericht telt (12 uur lang, ook na een herstart), een nummer dat er niet is vinkt niets af, en een zin als "klaar met werken"
+  of "ik ben om 5 uur thuis" is geen antwoord en gaat gewoon naar de assistent. Een kort "ok" of duimpje na een antwoord van de assistent telt ook niet
+  als antwoord op de taken. Dit zit in `TodoZoneReminders` (het bericht) en `WhatsAppAssistant` met `TodoReplyHandler` en `TodoReplyParser` (het antwoord).
 - Autokaart: status, tank, locatie en beurt; knoppen om te vergrendelen, ontgrendelen (met bevestiging) en de lichten.
 - Luchtontvochtiger (heeft geen vaste ruimte, dus bij Huis onder Wasmachine): ring met de luchtvochtigheid, tik opent de bediening
   (aan of uit, doel, stand Continu, Auto of Slaap, snelheid, timer, ionisator en kinderslot). Op Home staat een chip zolang hij aan staat.
