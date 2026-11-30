@@ -20,7 +20,7 @@ namespace Automation.apps.General.Assistants;
 /// person; a reply to a voice note is sent back as both text (with the transcript) and a voice note.
 ///
 /// A reply to a reminder with open tasks ("klaar", "1 en 3", "alles behalve 2", a thumbs up as text or as a reaction) ticks the tasks off
-/// instead of going to a conversation agent (<see cref="TodoReplyHandler"/>).
+/// instead of going to a conversation agent (<see cref="TodoReplyHandler"/>), and "help" answers with what can be done (<see cref="WhatsAppHelp"/>).
 /// </summary>
 [NetDaemonApp(Id = nameof(WhatsAppAssistant))]
 public class WhatsAppAssistant : BaseApp
@@ -176,6 +176,13 @@ public class WhatsAppAssistant : BaseApp
     {
         // "Klaar" or "1 en 3" after a reminder with open tasks ticks them off
         if (TryReplyToTodoReminder(sender, userText)) return;
+
+        // "Help" gives the overview of what can be done over WhatsApp
+        if (WhatsAppHelp.IsRequest(userText))
+        {
+            Reply(sender, WhatsAppHelp.Text(GetPersons(sender).OtherName));
+            return;
+        }
 
         // "Boodschappen melk" or "AH melk, brood" goes straight onto the shopping list
         if (Household.GroceryList.ParseMessage(userText) is { } groceries)

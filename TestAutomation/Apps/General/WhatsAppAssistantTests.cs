@@ -628,6 +628,63 @@ public class WhatsAppAssistantTests : IDisposable
         VerifyAssistantNotAsked();
     }
 
+    // ---- help: what can be done over WhatsApp
+
+    [Theory]
+    [InlineData("help")]
+    [InlineData("Wat kan je?")]
+    public void AskingForHelp_AnswersWithTheOverview_AndIsNotSentToTheAssistant(string text)
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = text });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyReplied(Vincent, "*Wat kan ik via WhatsApp?*");
+        VerifyReplied(Vincent, "naar Carleen");
+        VerifyAssistantNotAsked();
+    }
+
+    [Fact]
+    public void TheOverviewForCarleen_NamesVincentForForwarding()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        SendEvent(Carleen, fromMe: false, type: "conversation", message: new { conversation = "help" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyReplied(Carleen, "naar Vincent");
+    }
+
+    [Fact]
+    public void AskingForHelp_WhileAReminderIsOpen_StillAnswersWithTheOverview_AndTicksNothingOff()
+    {
+        CreateApp();
+        ReminderFor(Vincent, ("todo.boodschappen", "Melk"));
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "help" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyReplied(Vincent, "*Wat kan ik via WhatsApp?*");
+        _ctx.HaContext.DidNotReceive().CallService("todo", "update_item", Arg.Any<ServiceTarget?>(), Arg.Any<object?>());
+    }
+
+    [Fact]
+    public void HelpWithAQuestion_IsAskedToTheAssistant()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockConversationResponse(GeminiAgentId, "Natuurlijk, wat wil je weten?");
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "help mij met de lamp" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        VerifyReplied(Vincent, "Natuurlijk, wat wil je weten?");
+    }
+
     [Fact]
     public void WithoutAReminder_KlaarGoesToTheAssistantAsBefore()
     {
