@@ -100,13 +100,15 @@ public static class AdventPlan
     /// Gets the name of a calendar: what was typed, otherwise the site it is on ("https://www.lego.com/advent" is "Lego").
     /// </summary>
     /// <param name="typed">The name that was typed, if any.</param>
-    /// <param name="url">The link.</param>
+    /// <param name="url">The link, if there is one.</param>
     /// <returns>The name.</returns>
-    public static string NameOf(string? typed, Uri url)
+    /// <exception cref="ArgumentException">Neither a name nor a link was given: a calendar needs one of them.</exception>
+    public static string NameOf(string? typed, Uri? url)
     {
         var name = typed?.Trim();
         if (string.IsNullOrEmpty(name))
         {
+            if (url is null) throw new ArgumentException("A calendar needs a name or a link", nameof(typed));
             var labels = url.Host.Split('.');
             var site = labels.Length >= 2 ? labels[^2] : labels[0];
             name = CultureInfo.GetCultureInfo("nl-NL").TextInfo.ToTitleCase(site);
@@ -123,4 +125,16 @@ public static class AdventPlan
     /// <returns>True when they point to the same page.</returns>
     public static bool SameUrl(string first, string second) =>
         string.Equals(first.TrimEnd('/'), second.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether a calendar is already in the list: one with the same link, or, for a calendar without a link, one without a link and with the same name.
+    /// </summary>
+    /// <param name="calendars">The calendars in the list.</param>
+    /// <param name="name">The name of the new calendar.</param>
+    /// <param name="url">The link of the new calendar, if it has one.</param>
+    /// <returns>True when it is already there.</returns>
+    public static bool IsAlreadyThere(IEnumerable<AdventCalendar> calendars, string name, Uri? url) =>
+        url is not null
+            ? calendars.Any(calendar => calendar.Url is not null && SameUrl(calendar.Url, url.AbsoluteUri))
+            : calendars.Any(calendar => calendar.Url is null && string.Equals(calendar.Name, name, StringComparison.OrdinalIgnoreCase));
 }

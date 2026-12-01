@@ -1,9 +1,10 @@
-// Advent: de lijst met adventskalenders van 1 tot en met 24 december. Per kalender een link, een vinkje voor "vandaag geopend" en onderaan een
-// formulier om er snel een bij te zetten (plak de link, Enter). De lijst staat in NetDaemon (AdventCalendars); die publiceert sensor.advent_kalenders.
+// Advent: de lijst met adventskalenders van 1 tot en met 24 december. Per kalender (meestal) een link, een vinkje voor "vandaag geopend" en onderaan een
+// formulier om er snel een bij te zetten (plak de link, Enter; een kalender zonder link krijgt alleen een naam). De lijst staat in NetDaemon
+// (AdventCalendars); die publiceert sensor.advent_kalenders.
 //
 // Het element <huis-advent> leest die sensor en stuurt wat je doet terug via de helpers (een dashboard kan NetDaemon geen gebeurtenis sturen):
 //   afvinken, uitvinken, verwijderen   input_text.advent_opdracht krijgt "werkwoord|id|nonce" (de nonce zorgt dat dezelfde opdracht twee keer telt)
-//   toevoegen                          input_text.advent_url (en advent_naam) invullen en input_button.advent_toevoegen indrukken
+//   toevoegen                          input_text.advent_url en advent_naam invullen (een van beide is genoeg) en input_button.advent_toevoegen indrukken
 // Een vinkje verschijnt direct, en wordt weer teruggedraaid als NetDaemon niet bevestigt. Na het middernachtelijk uur begint de lijst vanzelf opnieuw:
 // een kalender telt als geopend als hij vandaag is afgevinkt.
 //
@@ -23,6 +24,8 @@ const MAX_URL = 255;
 const OPTIMISTIC_MS = 5000;
 const ANSWER_MS = 6000;
 const POLL_MS = 700;
+// Zo lang blijft de vraag "weghalen?" staan voordat hij vanzelf verdwijnt
+const ASK_MS = 6000;
 
 const GREEN = '#4ade80';
 const ORANGE = '#ffb060';
@@ -47,7 +50,7 @@ export function summaryOf(model) {
   const day = model.dag ? `Dag ${model.dag} van ${model.dagen}` : '';
   const from = model.vanaf ?? '21:00';
   if (model.status === 'uit') return { tone: 'idle', icon: 'mdi:calendar-star', title: 'De advent is voorbij', sub: 'De lijst staat klaar voor volgend jaar', done, total };
-  if (total === 0) return { tone: 'idle', icon: 'mdi:calendar-plus', title: 'Nog geen kalenders', sub: 'Plak hieronder de link van je eerste kalender', done, total };
+  if (total === 0) return { tone: 'idle', icon: 'mdi:calendar-plus', title: 'Nog geen kalenders', sub: 'Voeg hieronder je eerste kalender toe', done, total };
   if (model.status === 'wacht') return { tone: 'idle', icon: 'mdi:calendar-clock', title: 'De advent begint op 1 december', sub: `${total} ${total === 1 ? 'kalender' : 'kalenders'} staan klaar`, done, total };
   if (open === 0) return { tone: 'done', icon: 'mdi:calendar-check', title: 'Alles geopend voor vandaag', sub: day, done, total };
   const left = `Nog ${open} te openen`;
@@ -58,7 +61,8 @@ export function summaryOf(model) {
 
 const STYLE = `
   /* button-card geeft nowrap en gecentreerde tekst door aan zijn velden: hier niet */
-  :host { display: block; color: var(--primary-text-color, #fff); text-align: left; white-space: normal; }
+  /* pointer-events: een button-card zonder eigen tik-actie is 'disabled' en zet klikken uit voor alles erin; de knoppen en velden moeten werken */
+  :host { display: block; pointer-events: auto; color: var(--primary-text-color, #fff); text-align: left; white-space: normal; }
   * { box-sizing: border-box; }
   .wrap { display: flex; flex-direction: column; gap: 16px; }
   .summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: center; padding: 14px 16px; border-radius: 16px;
@@ -69,7 +73,7 @@ const STYLE = `
   .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin-top: 8px; }
   .bar > div { height: 100%; border-radius: 3px; background: var(--tone); transition: width 0.3s ease; }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  li { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; min-height: 60px; padding: 4px 6px 4px 8px; border-radius: 16px;
+  li { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 8px; min-height: 60px; padding: 4px 6px 4px 8px; border-radius: 16px;
     background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.10); }
   li.done { background: color-mix(in srgb, ${GREEN} 8%, transparent); border-color: color-mix(in srgb, ${GREEN} 35%, transparent); }
   button { font: inherit; color: inherit; cursor: pointer; }
@@ -86,6 +90,10 @@ const STYLE = `
   li.done .n { text-decoration: line-through; opacity: 0.75; }
   .del { width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; padding: 0; opacity: 0.55; }
   .del:hover, .del:focus-visible { opacity: 1; background: rgba(255, 107, 107, 0.18); }
+  .confirm { display: flex; gap: 6px; }
+  .confirm button { min-width: 52px; min-height: 44px; padding: 0 12px; border-radius: 12px; font-weight: 700; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); }
+  .confirm .yes { background: ${RED}; border-color: ${RED}; color: #1a0608; }
+  li.asking { border-color: color-mix(in srgb, ${RED} 55%, transparent); }
   .hint { font-size: 12px; opacity: 0.65; margin: 0; text-align: center; }
   form { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.04);
     border: 1px dashed rgba(255, 255, 255, 0.25); }
@@ -111,6 +119,8 @@ export class HuisAdvent extends HTMLElement {
     this._pending = new Map();
     /** Een kalender die net is toegevoegd: waar we op wachten. */
     this._adding = null;
+    /** De kalender waarvoor "weghalen?" gevraagd is (en wanneer), want een bevestigingsvenster van de browser werkt niet in elke app. */
+    this._asking = null;
     this._signature = '';
     this.attachShadow({ mode: 'open' });
   }
@@ -129,12 +139,12 @@ export class HuisAdvent extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="wrap">
       <div class="summary" role="status" aria-live="polite"></div>
       <ul aria-label="Adventskalenders"></ul>
-      <p class="hint">Tik op de naam om de kalender te openen, daarna op het rondje om af te vinken.</p>
+      <p class="hint">Tik op het rondje om af te vinken. Tik op een naam met een link om de kalender te openen.</p>
       <form novalidate>
         <h3><ha-icon icon="mdi:plus-circle-outline"></ha-icon>Kalender toevoegen</h3>
-        <label for="url">Link naar de kalender</label>
+        <label for="url">Link naar de kalender <span>(mag leeg als er geen is)</span></label>
         <input id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="${MAX_URL}" placeholder="Plak hier de link">
-        <label for="name">Naam <span>(mag leeg: dan de naam van de site)</span></label>
+        <label for="name">Naam <span>(mag leeg bij een link: dan de naam van de site)</span></label>
         <input id="name" name="name" type="text" autocomplete="off" enterkeyhint="done" maxlength="100" placeholder="Bijvoorbeeld Lego">
         <button class="primary" type="submit"><ha-icon icon="mdi:plus"></ha-icon><span>Toevoegen</span></button>
         <div class="msg" role="status" aria-live="polite"></div>
@@ -176,7 +186,8 @@ export class HuisAdvent extends HTMLElement {
       return;
     }
     this._followAdding(model);
-    const signature = JSON.stringify([model.status, model.list, model.dag]);
+    if (this._asking && Date.now() - this._asking.at > ASK_MS) this._asking = null;
+    const signature = JSON.stringify([model.status, model.list, model.dag, this._asking?.id]);
     if (signature === this._signature) return;
     this._signature = signature;
     this._draw(model);
@@ -189,19 +200,37 @@ export class HuisAdvent extends HTMLElement {
     this._summary.style.setProperty('--tone', tone);
     this._summary.innerHTML = `<ha-icon icon="${summary.icon}"></ha-icon><div class="title">${esc(summary.title)}</div><div class="sub">${esc(summary.sub)}</div>
       ${summary.total ? `<div class="bar" role="progressbar" aria-label="Geopend vandaag" aria-valuemin="0" aria-valuemax="${summary.total}" aria-valuenow="${summary.done}"><div style="width:${percent}%"></div></div>` : ''}`;
-    this._list.innerHTML = model.list.length ? model.list.map(c => `
-      <li class="${c.geopend ? 'done' : ''}">
-        <button class="check" type="button" role="checkbox" aria-checked="${c.geopend}" aria-label="${esc(c.naam)}: ${c.geopend ? 'geopend, tik om terug te zetten' : 'nog niet geopend, tik als geopend'}" data-id="${esc(c.id)}"><ha-icon icon="mdi:check"></ha-icon></button>
-        <a class="link" href="${esc(safeLink(c.link))}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(c.naam)} in een nieuw tabblad"><span class="n">${esc(c.naam)}</span><span class="h">${esc(hostOf(c.link))}<ha-icon icon="mdi:open-in-new"></ha-icon></span></a>
-        <button class="del" type="button" aria-label="${esc(c.naam)} van de lijst halen" data-id="${esc(c.id)}" data-name="${esc(c.naam)}"><ha-icon icon="mdi:close"></ha-icon></button>
-      </li>`).join('') : '';
+    this._list.innerHTML = model.list.map(c => this._row(c)).join('');
+  }
+
+  /** Een regel: het rondje, de naam (met een link als die er is) en het kruisje, of de vraag of hij weg mag. */
+  _row(c) {
+    const check = `<button class="check" type="button" role="checkbox" aria-checked="${c.geopend}" aria-label="${esc(c.naam)}: ${c.geopend ? 'geopend, tik om terug te zetten' : 'nog niet geopend, tik als geopend'}" data-id="${esc(c.id)}"><ha-icon icon="mdi:check"></ha-icon></button>`;
+    if (this._asking?.id === c.id) {
+      return `<li class="asking ${c.geopend ? 'done' : ''}">${check}
+        <div class="link plain"><span class="n">${esc(c.naam)}</span><span class="h">Van de lijst halen?</span></div>
+        <div class="confirm"><button class="yes" type="button" data-id="${esc(c.id)}">Ja</button><button class="no" type="button">Nee</button></div></li>`;
+    }
+    const link = c.link
+      ? `<a class="link" href="${esc(safeLink(c.link))}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(c.naam)} in een nieuw tabblad"><span class="n">${esc(c.naam)}</span><span class="h">${esc(hostOf(c.link))}<ha-icon icon="mdi:open-in-new"></ha-icon></span></a>`
+      : `<div class="link plain"><span class="n">${esc(c.naam)}</span><span class="h">zonder link</span></div>`;
+    return `<li class="${c.geopend ? 'done' : ''}">${check}${link}
+      <button class="del" type="button" aria-label="${esc(c.naam)} van de lijst halen" data-id="${esc(c.id)}"><ha-icon icon="mdi:close"></ha-icon></button></li>`;
   }
 
   _onList(e) {
-    const check = e.target.closest('.check');
-    const del = e.target.closest('.del');
-    if (check) this._toggle(check.dataset.id);
-    else if (del) this._remove(del.dataset.id, del.dataset.name);
+    const button = e.target.closest('button');
+    if (!button) return;
+    if (button.classList.contains('check')) this._toggle(button.dataset.id);
+    else if (button.classList.contains('del')) this._ask(button.dataset.id);
+    else if (button.classList.contains('yes')) this._remove(button.dataset.id);
+    else if (button.classList.contains('no')) this._ask(null);
+  }
+
+  /** Vraagt of een kalender weg mag (id), of laat de vraag los (null). */
+  _ask(id) {
+    this._asking = id ? { id, at: Date.now() } : null;
+    this._update();
   }
 
   async _toggle(id) {
@@ -219,8 +248,8 @@ export class HuisAdvent extends HTMLElement {
     }
   }
 
-  async _remove(id, name) {
-    if (!window.confirm(`"${name}" van de lijst halen?`)) return;
+  async _remove(id) {
+    this._asking = null;
     this._pending.set(id, { removed: true, at: Date.now() });
     this._update();
     try {
@@ -240,7 +269,7 @@ export class HuisAdvent extends HTMLElement {
     if (this._adding) return;
     const url = this._form.elements.url.value.trim();
     const name = this._form.elements.name.value.trim();
-    if (!url) { this._say('Plak eerst de link van de kalender.', 'error'); this._form.elements.url.focus(); return; }
+    if (!url && !name) { this._say('Vul een naam in of plak een link.', 'error'); this._form.elements.url.focus(); return; }
     if (url.length > MAX_URL) { this._say(`Die link is te lang (meer dan ${MAX_URL} tekens).`, 'error'); return; }
     const model = this._model();
     this._adding = { at: Date.now(), total: model?.totaal ?? 0, error: model?.fout?.tijd ?? null };

@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace Automation.apps.General.Fun;
 
 /// <summary>
-/// The list of advent calendars on the internet that have a door to open every day (1 to 24 December), with a link to each,
+/// The list of advent calendars that have a door to open every day (1 to 24 December), most with a link to the site,
 /// the tick that tells it was opened today, and an alert on the dashboard from 21:00 until midnight while one is still not opened.
 /// <para>
 /// The list is kept here and published as <c>sensor.advent_kalenders</c> (state: <c>uit</c>, <c>leeg</c>, <c>wacht</c>, <c>klaar</c>, <c>open</c> or
@@ -16,7 +16,7 @@ namespace Automation.apps.General.Fun;
 /// </para>
 /// <para>
 /// The dashboard (<c>www/advent.js</c>) cannot send an event, so it uses helpers, like the other forms. To add a calendar it sets
-/// <c>input_text.advent_url</c> (and optionally <c>input_text.advent_naam</c>) and presses <c>input_button.advent_toevoegen</c>. For the rest it writes
+/// <c>input_text.advent_url</c> (and <c>input_text.advent_naam</c>; one of the two is needed, a calendar without a link is fine) and presses <c>input_button.advent_toevoegen</c>. For the rest it writes
 /// <c>verb|id|nonce</c> to <c>input_text.advent_opdracht</c>: <c>afvinken</c>, <c>uitvinken</c> or <c>verwijderen</c> (the nonce makes the same command
 /// twice a change of state). When a link cannot be used the reason is published in the attribute <c>fout</c>.
 /// </para>
@@ -94,22 +94,30 @@ public class AdventCalendars : BaseApp
         ClearHelper(UrlHelper);
         ClearHelper(NameHelper);
 
+        // The link is optional: a calendar can be a paper one, or a reminder. Without a link it needs a name.
         var url = AdventPlan.ParseUrl(typedUrl);
-        if (url is null)
+        if (!string.IsNullOrWhiteSpace(typedUrl) && url is null)
         {
-            Fail("Dat is geen geldige link. Plak het webadres van de kalender.");
+            Fail("Dat is geen geldige link. Plak het webadres van de kalender, of laat het veld leeg als er geen link is.");
+            return;
+        }
+
+        if (url is null && string.IsNullOrWhiteSpace(typedName))
+        {
+            Fail("Vul een naam in of plak een link.");
             return;
         }
 
         lock (_lock)
         {
-            if (_calendars.Any(calendar => AdventPlan.SameUrl(calendar.Url, url.AbsoluteUri)))
+            var name = AdventPlan.NameOf(typedName, url);
+            if (AdventPlan.IsAlreadyThere(_calendars, name, url))
             {
                 Fail("Die kalender staat er al in.");
                 return;
             }
 
-            var calendar = new AdventCalendar(Guid.NewGuid().ToString("N")[..8], AdventPlan.NameOf(typedName, url), url.AbsoluteUri);
+            var calendar = new AdventCalendar(Guid.NewGuid().ToString("N")[..8], name, url?.AbsoluteUri);
             Save([.. _calendars, calendar]);
             Logger.LogInformation("Adventskalender {Name} toegevoegd ({Url})", calendar.Name, calendar.Url);
         }

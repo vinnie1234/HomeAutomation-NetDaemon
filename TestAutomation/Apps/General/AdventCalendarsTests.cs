@@ -112,7 +112,6 @@ public class AdventCalendarsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("geen link")]
     [InlineData("javascript:alert(1)")]
     public void ThingsThatAreNotALink_AreNotAdded_AndTheReasonIsPublished(string typed)
@@ -124,6 +123,68 @@ public class AdventCalendarsTests : IDisposable
         Saved().Should().BeEmpty();
         Published().GetProperty("fout").GetProperty("tekst").GetString().Should().Contain("geen geldige link");
         Cleared(AdventCalendars.UrlHelper).Should().BeTrue();
+    }
+
+    [Fact]
+    public void ABadLinkWithAName_IsNotAddedWithoutALink_SoAMistakeIsNotHidden()
+    {
+        StartAt(1, 12);
+
+        Add("lego advent", "Lego");
+
+        Saved().Should().BeEmpty();
+        Published().GetProperty("fout").GetProperty("tekst").GetString().Should().Contain("geen geldige link");
+    }
+
+    [Fact]
+    public void ACalendarWithoutALink_IsAddedByItsName()
+    {
+        StartAt(1, 12);
+
+        Add("", "Papieren kalender van oma");
+
+        var calendar = Saved().Should().ContainSingle().Subject;
+        calendar.Name.Should().Be("Papieren kalender van oma");
+        calendar.Url.Should().BeNull();
+        PublishedState().Should().Be("open");
+        Published().GetProperty("kalenders").EnumerateArray().Single().GetProperty("link").ValueKind.Should().Be(JsonValueKind.Null);
+        Published().GetProperty("fout").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void WithoutALinkAndWithoutAName_NothingIsAdded_AndTheReasonIsPublished()
+    {
+        StartAt(1, 12);
+
+        Add("", "");
+
+        Saved().Should().BeEmpty();
+        Published().GetProperty("fout").GetProperty("tekst").GetString().Should().Contain("naam");
+    }
+
+    [Fact]
+    public void TheSameCalendarWithoutALinkTwice_IsAddedOnce_ButOneWithALinkAndTheSameNameIsAnotherCalendar()
+    {
+        StartAt(1, 12);
+        Add("", "Oma");
+
+        Add("", "oma");
+        Saved().Should().ContainSingle();
+        Published().GetProperty("fout").GetProperty("tekst").GetString().Should().Contain("staat er al in");
+
+        Add("https://oma.nl/advent", "Oma");
+        Saved().Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void ACalendarWithoutALink_CanBeTickedOffLikeTheOthers()
+    {
+        StartAt(3, 12);
+        Add("", "Oma");
+
+        Command(AdventCalendars.TickCommand, AddedId("Oma"));
+
+        PublishedState().Should().Be("klaar");
     }
 
     [Fact]
