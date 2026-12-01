@@ -134,6 +134,41 @@ public class AdventPlanTests
         AdventPlan.NameOf(new string('x', 200), new Uri("https://lego.com")).Should().HaveLength(60);
     }
 
+    [Fact]
+    public void WithoutALink_TheTypedNameIsTheName()
+    {
+        AdventPlan.NameOf("Papieren kalender van oma", null).Should().Be("Papieren kalender van oma");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public void WithoutALinkAndWithoutAName_ThereIsNoName(string? typed)
+    {
+        var act = () => AdventPlan.NameOf(typed, null);
+
+        act.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void ACalendarWithTheSameLink_IsAlreadyThere_WhateverItIsCalled()
+    {
+        AdventCalendar[] list = [new("a", "Lego", "https://lego.com/advent")];
+
+        AdventPlan.IsAlreadyThere(list, "Iets anders", new Uri("https://LEGO.com/advent/")).Should().BeTrue();
+        AdventPlan.IsAlreadyThere(list, "Lego", new Uri("https://lego.com/andere")).Should().BeFalse("the same name with another link is another calendar");
+    }
+
+    [Fact]
+    public void WithoutALink_OnlyACalendarWithoutALinkAndTheSameName_IsAlreadyThere()
+    {
+        AdventCalendar[] list = [new("a", "Oma", null), new("b", "Lego", "https://lego.com/advent")];
+
+        AdventPlan.IsAlreadyThere(list, "oma", null).Should().BeTrue();
+        AdventPlan.IsAlreadyThere(list, "Lego", null).Should().BeFalse("the one called Lego has a link");
+        AdventPlan.IsAlreadyThere(list, "Tante", null).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("https://lego.com/advent", "https://lego.com/advent/", true)]
     [InlineData("https://lego.com/advent", "HTTPS://LEGO.COM/ADVENT", true)]

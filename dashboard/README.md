@@ -129,7 +129,7 @@ een keer is gestart.
 - Advent (de tegel "Advent" op Home, van 1 november tot en met 24 december; daarna verdwijnt hij vanzelf): de pagina met je adventskalenders van internet. Per
   kalender een link (tik op de naam: opent in een nieuw tabblad) en een rondje om af te vinken als je het deurtje van vandaag open hebt gedaan; een kalender
   telt als geopend als hij vandaag is afgevinkt, dus de lijst begint elke dag vanzelf opnieuw. Een kalender toevoegen: plak de link onderaan (de naam mag leeg, dan
-  wordt het de naam van de site) en tik op Toevoegen of Enter; het veld is dan weer leeg voor de volgende. Het kruisje haalt een kalender van de lijst. Is er om 21:00 nog een
+  wordt het de naam van de site) en tik op Toevoegen of Enter; het veld is dan weer leeg voor de volgende. Een kalender zonder link (een papieren, of iets om aan te denken) kan ook: vul alleen een naam in. Het kruisje haalt een kalender van de lijst, na de vraag "Van de lijst halen?" (Ja of Nee). Is er om 21:00 nog een
   kalender niet geopend, dan staat er op Home een oranje melding "Nog N adventskalenders niet geopend" tot middernacht; tik opent de lijst. De lijst staat in NetDaemon
   (`AdventCalendars`, in `.storage`) en komt als `sensor.advent_kalenders` naar Home Assistant (status `uit`, `leeg`, `wacht`, `open`, `melding` of `klaar`, met de kalenders in het
   attribuut `kalenders`). Het element `huis-advent` staat in `www/advent.js` (kopieer het naar `/config/www/huis/`; `?v=` in de template `advent_lijst` ophogen na een wijziging) en

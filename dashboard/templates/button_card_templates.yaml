@@ -5551,7 +5551,7 @@ advent_lijst:
     lijst: |
       [[[
         // De module definieert het element; tot hij geladen is staat er een lege plek
-        if (!window.huisAdvent) window.huisAdvent = import('/local/huis/advent.js?v=3').catch(() => { window.huisAdvent = null; });
+        if (!window.huisAdvent) window.huisAdvent = import('/local/huis/advent.js?v=4').catch(() => { window.huisAdvent = null; });
         return '<huis-advent></huis-advent>';
       ]]]
   styles:
