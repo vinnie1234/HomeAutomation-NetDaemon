@@ -146,7 +146,7 @@ export class HuisAdvent extends HTMLElement {
         <input id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="${MAX_URL}" placeholder="Plak hier de link">
         <label for="name">Naam <span>(mag leeg bij een link: dan de naam van de site)</span></label>
         <input id="name" name="name" type="text" autocomplete="off" enterkeyhint="done" maxlength="100" placeholder="Bijvoorbeeld Lego">
-        <button class="primary" type="submit"><ha-icon icon="mdi:plus"></ha-icon><span>Toevoegen</span></button>
+        <button class="primary" type="button"><ha-icon icon="mdi:plus"></ha-icon><span>Toevoegen</span></button>
         <div class="msg" role="status" aria-live="polite"></div>
       </form></div>`;
     const root = this.shadowRoot;
@@ -156,7 +156,11 @@ export class HuisAdvent extends HTMLElement {
     this._msg = root.querySelector('.msg');
     this._submit = root.querySelector('.primary');
     this._list.addEventListener('click', e => this._onList(e));
-    this._form.addEventListener('submit', e => { e.preventDefault(); this._add(); });
+    // Niet via het versturen van het formulier: Home Assistant zet preventDefault op een klik die door de kaart omhoog gaat, en dan wordt het
+    // formulier nooit verstuurd. De knop en Enter roepen het toevoegen daarom zelf aan.
+    this._form.addEventListener('submit', e => e.preventDefault());
+    this._submit.addEventListener('click', () => this._add());
+    this._form.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target.tagName === 'INPUT') { e.preventDefault(); this._add(); } });
   }
 
   /** De sensor, met wat jij net deed er al in verwerkt. */
