@@ -101,7 +101,6 @@ const STYLE = `
   .msg { min-height: 20px; font-size: 13px; margin-top: 6px; }
   .msg.error { color: ${RED}; }
   .msg.ok { color: ${GREEN}; }
-  .empty { text-align: center; padding: 18px; opacity: 0.75; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;
 
@@ -195,7 +194,7 @@ export class HuisAdvent extends HTMLElement {
         <button class="check" type="button" role="checkbox" aria-checked="${c.geopend}" aria-label="${esc(c.naam)}: ${c.geopend ? 'geopend, tik om terug te zetten' : 'nog niet geopend, tik als geopend'}" data-id="${esc(c.id)}"><ha-icon icon="mdi:check"></ha-icon></button>
         <a class="link" href="${esc(safeLink(c.link))}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(c.naam)} in een nieuw tabblad"><span class="n">${esc(c.naam)}</span><span class="h">${esc(hostOf(c.link))}<ha-icon icon="mdi:open-in-new"></ha-icon></span></a>
         <button class="del" type="button" aria-label="${esc(c.naam)} van de lijst halen" data-id="${esc(c.id)}" data-name="${esc(c.naam)}"><ha-icon icon="mdi:close"></ha-icon></button>
-      </li>`).join('') : '<li class="empty" style="display:block">De lijst is nog leeg.</li>';
+      </li>`).join('') : '';
   }
 
   _onList(e) {
