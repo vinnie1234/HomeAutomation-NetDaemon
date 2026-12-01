@@ -1,0 +1,25 @@
+# Advent: de lijst met adventskalenders (1 t/m 24 december), met een link naar elke kalender, een vinkje voor "vandaag geopend" en een formulier om er snel
+# een bij te zetten. NetDaemon AdventCalendars houdt de lijst bij (sensor.advent_kalenders) en zet vanaf 21:00 tot middernacht een melding op Home als er
+# nog een niet is geopend. De tegel op Home (cards/advent_knop.yaml) opent deze pagina.
+title: Advent
+path: advent
+icon: mdi:calendar-star
+theme: Glass Home
+type: sections
+subview: true
+back_path: /dashboard-huis/home
+max_columns: 3
+dense_section_placement: true
+sections:
+  - type: grid
+    column_span: 3
+    cards:
+      - !include ../navbar.yaml
+  - type: grid
+    cards:
+      - type: heading
+        heading: Adventskalenders
+        heading_style: title
+        icon: mdi:calendar-star
+      - type: custom:button-card
+        template: advent_lijst

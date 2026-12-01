@@ -200,6 +200,11 @@ public static class HelperDefinitions
         Text("todo_tekst", "todo_tekst", min: 0, max: 255, icon: "mdi:checkbox-marked-circle-outline"),
         Boolean("todo_stuur_bericht", "todo_stuur_bericht", icon: "mdi:whatsapp"),
         Button("todo_toevoegen", "todo_toevoegen", icon: "mdi:plus"),
+        // Adventskalenders (AdventCalendars): het formulier om er een toe te voegen, en de opdracht (afvinken, uitvinken, verwijderen) van de pagina Advent
+        Text("advent_url", "advent_url", min: 0, max: 255, mode: "text", icon: "mdi:link-variant"),
+        Text("advent_naam", "advent_naam", min: 0, max: 100, mode: "text", icon: "mdi:calendar-star"),
+        Text("advent_opdracht", "advent_opdracht", min: 0, max: 255, mode: "text", icon: "mdi:console"),
+        Button("advent_toevoegen", "advent_toevoegen", icon: "mdi:plus"),
         // Boodschappenlijst (GroceryList): alles afvinken, en of de knop daarvoor op Home staat
         Button("boodschappen_alles_gehaald", "boodschappen_alles_gehaald", icon: "mdi:cart-check"),
         Boolean("boodschappen_afvinken", "boodschappen_afvinken", icon: "mdi:cart-check"),
