@@ -5510,6 +5510,62 @@ window_alert:
     action: navigate
     navigation_path: /dashboard-huis/huishouden#ramen
 
+# Een adventskalender is om 21:00 nog niet geopend: sensor.advent_kalenders van NetDaemon (AdventCalendars) staat dan tot middernacht op "melding".
+# Tik opent de lijst (pagina Advent). Oranje, en pulserend, omdat er nog iets te doen is voor het einde van de dag.
+advent_alert:
+  template: alert
+  entity: sensor.advent_kalenders
+  icon: mdi:calendar-alert
+  variables:
+    color: 255, 176, 96
+    pulse: true
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/advent
+  name: |
+    [[[
+      const open = entity?.attributes?.open ?? 0;
+      return open === 1 ? 'Nog 1 adventskalender niet geopend' : `Nog ${open} adventskalenders niet geopend`;
+    ]]]
+  label: |
+    [[[
+      const names = (entity?.attributes?.kalenders ?? []).filter(c => !c.geopend).map(c => c.naam);
+      return `${names.join(', ')} · open ze vandaag nog, tik voor de lijst`;
+    ]]]
+
+# De lijst met adventskalenders (www/advent.js, het element huis-advent): leest sensor.advent_kalenders van NetDaemon (AdventCalendars) en stuurt
+# afvinken, toevoegen en verwijderen terug via de helpers input_text.advent_opdracht, advent_url, advent_naam en input_button.advent_toevoegen.
+# Het element houdt zelf zijn gegevens bij, dus de kaart hoeft nergens op te reageren. ?v= ophogen na een wijziging van advent.js.
+advent_lijst:
+  template: glass
+  show_icon: false
+  show_name: false
+  show_label: false
+  variables:
+    accent: '#ffc83d'
+  tap_action:
+    action: none
+  hold_action:
+    action: none
+  custom_fields:
+    lijst: |
+      [[[
+        // De module definieert het element; tot hij geladen is staat er een lege plek
+        if (!window.huisAdvent) window.huisAdvent = import('/local/huis/advent.js?v=2').catch(() => { window.huisAdvent = null; });
+        return '<huis-advent></huis-advent>';
+      ]]]
+  styles:
+    card:
+      - padding: 14px
+      - cursor: default
+    grid:
+      - grid-template-areas: '"lijst"'
+      - grid-template-columns: 1fr
+    custom_fields:
+      lijst:
+        - width: 100%
+        - min-width: 0
+
 # Er staan open issues of pull requests in een van de GitHub-repositories (sensor.git_open_items, zie ha/template.yaml). Eén melding voor alle
 # repositories; tik opent het overzicht op de pagina Vincent. Oranje bij open issues, paars als er alleen pull requests wachten.
 git_alert:

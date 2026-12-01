@@ -673,6 +673,17 @@ sections:
           template: window_alert
         grid_options:
           columns: 12
+      # Adventskalenders: vanaf 21:00 tot middernacht is er nog een niet geopend (sensor.advent_kalenders van NetDaemon AdventCalendars); tik opent de lijst
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.advent_kalenders
+            state: melding
+        card:
+          type: custom:button-card
+          template: advent_alert
+        grid_options:
+          columns: 12
       # Open issues of pull requests in een van de GitHub-repositories (sensor.git_open_items); alleen voor Vincent, tik opent het overzicht op zijn pagina
       - type: conditional
         conditions:
@@ -1117,6 +1128,7 @@ sections:
       - !include ../cards/taak_knop.yaml
       - !include ../cards/boodschappen_gedaan_knop.yaml
       - !include ../cards/kerstmuziek_knop.yaml
+      - !include ../cards/advent_knop.yaml
 
   # Agenda en taken: een kolom breed
   - type: grid

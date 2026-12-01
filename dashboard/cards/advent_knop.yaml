@@ -1,0 +1,33 @@
+# Knop op Home: Advent (de lijst met adventskalenders, NetDaemon AdventCalendars). Alleen zichtbaar van 1 november tot en met 24 december
+# (daarbuiten is sensor.advent_kalenders "uit"), zodat je de kalenders al kunt klaarzetten. Toont hoeveel er vandaag nog open moeten.
+type: conditional
+conditions:
+  - condition: state
+    entity: sensor.advent_kalenders
+    state:
+      - leeg
+      - wacht
+      - klaar
+      - open
+      - melding
+card:
+  type: custom:button-card
+  template: action
+  entity: sensor.advent_kalenders
+  icon: mdi:calendar-star
+  name: |
+    [[[
+      const open = entity?.attributes?.open ?? 0;
+      return ['open', 'melding'].includes(entity?.state) ? `Advent: nog ${open}` : entity?.state === 'klaar' ? 'Advent: klaar' : 'Advent';
+    ]]]
+  styles:
+    icon:
+      - color: |
+          [[[ return { melding: '#ff6b6b', open: '#ffb060', klaar: '#4ade80' }[entity?.state] ?? '#ffc83d'; ]]]
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/advent
+  grid_options:
+    columns: 6
+grid_options:
+  columns: 6
