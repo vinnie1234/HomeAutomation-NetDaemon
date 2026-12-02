@@ -158,7 +158,10 @@ class HuisEnergiestroom extends HTMLElement {
         .mid .dag b { font-weight:700; }
         .mid ha-icon { --mdc-icon-size:30px; color:${COLOR_HOME}; margin-bottom:6px; }
         .kamers { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:16px; position:relative; }
-        .kamer { padding:14px 14px 12px; }
+        .kamer { padding:14px 14px 12px; cursor:pointer; pointer-events:auto; }
+        .kamer:hover { border-color:var(--c); }
+        .kamer:focus-visible { outline:2px solid ${COLOR_PRICE}; outline-offset:2px; }
+        .kamer .meer { --mdc-icon-size:20px; margin-left:auto; opacity:.5; flex:none; }
         .kamer .kk { margin-bottom:6px; }
         .kamer .gr { font-size:30px; margin-bottom:8px; }
         .kamer .gr small { font-size:15px; }
@@ -221,6 +224,11 @@ class HuisEnergiestroom extends HTMLElement {
     });
     this._roomPeriod = 'dag';
     this._roomStats = {};
+    this._el('kamers').addEventListener('click', (e) => { const k = e.target.closest('.kamer'); if (k) this._openRoom(Number(k.dataset.kamer)); });
+    this._el('kamers').addEventListener('keydown', (e) => {
+      const k = e.target.closest?.('.kamer');
+      if (k && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this._openRoom(Number(k.dataset.kamer)); }
+    });
     this._el('kamerbalk').innerHTML =
       `<span id="kamerlabel">Verbruik per kamer</span><div class="seg" role="group" aria-label="Periode van het verbruik per kamer">${ROOM_PERIODS.map(([key, label]) =>
         `<button type="button" data-p="${key}" aria-pressed="${key === this._roomPeriod}">${label}</button>`).join('')}</div>`;
@@ -354,15 +362,17 @@ class HuisEnergiestroom extends HTMLElement {
     this._el('kamerlabel').textContent = gemeten
       ? `Verbruik per kamer · samen ${fmtKwh(alleKwh)}${huisDag !== null ? ` van de ${fmtKwh(huisDag)} van het huis` : ''}`
       : 'Verbruik per kamer';
-    this._el('kamers').innerHTML = this._rooms.map(({ room, items, totaal, kwh }) => {
+    const kamersHtml = this._rooms.map(({ room, items, totaal, kwh }) => {
       const regels = items.slice(0, 4).map(([n, v]) =>
         `<div class="reg${v < 0.5 ? ' nul' : ''}"><i></i><span>${n}</span><b>${v < 10 ? v.toFixed(v < 0.5 ? 0 : 1).replace('.', ',') + ' W' : fmtW(v)}</b></div>`).join('');
-      return `<div class="kaart kamer" style="--c:${room.color}">
-        <div class="kk"><span class="ic"><ha-icon icon="${room.icon}"></ha-icon></span><span class="lb">${room.name}</span></div>
+      return `<div class="kaart kamer" style="--c:${room.color}" data-kamer="${ROOMS.indexOf(room)}" role="button" tabindex="0" aria-label="Details van ${room.name}">
+        <div class="kk"><span class="ic"><ha-icon icon="${room.icon}"></ha-icon></span><span class="lb">${room.name}</span><ha-icon class="meer" icon="mdi:chevron-right"></ha-icon></div>
         <div class="gr">${big(totaal)}</div>
         <div class="kwh">${kwh === undefined ? '<span>verbruik laden…</span>' : kwh === null ? '<span>geen gegevens</span>' : `<b>${fmtKwh(kwh)}</b> <span>${periodeNaam}${alleKwh > 0 ? ` · ${Math.round((kwh / alleKwh) * 100)}%` : ''}</span>`}</div>
         ${regels || '<div class="reg nul">Geen metingen</div>'}</div>`;
     }).join('');
+    // Alleen opnieuw tekenen als er iets anders staat: een kaart die de focus heeft (toetsenbord) moet die houden
+    if (kamersHtml !== this._kamersHtml) { this._kamersHtml = kamersHtml; this._el('kamers').innerHTML = kamersHtml; }
 
     this._renderTiles();
     this._drawLines();
@@ -431,6 +441,21 @@ class HuisEnergiestroom extends HTMLElement {
       t(COLOR_PRICE, 'Kosten vandaag', fmtEur(this._num(COST_DAY)), '/dashboard-huis/energie-kosten') +
       t(COLOR_PRICE, 'Kosten maand', fmtEur(this._num(COST_MONTH)), '/dashboard-huis/energie-kosten') +
       t('#94a3b8', 'Sluipverbruik', standby === null ? '–' : `${Math.round(standby)}<small>W</small>`, '/dashboard-huis/energie-verbruik');
+  }
+
+  /** Opent het detail van een kamer (per apparaat verbruik en kosten, met een periode om te kiezen en te vergelijken): www/kamer.js, pas geladen bij de eerste keer. */
+  async _openRoom(i) {
+    const room = ROOMS[i];
+    if (!room || document.querySelector('huis-kamer')) return;
+    try {
+      const module = await import('/local/huis/kamer.js?v=2');
+      const el = document.createElement('huis-kamer');
+      el.room = { name: room.name, icon: room.icon, color: room.color, devices: room.devices };
+      el.value = module.specFor(this._roomPeriod);
+      document.body.append(el);
+    } catch (e) {
+      console.warn('huis-energiestroom: het detail van de kamer is niet te laden', e);
+    }
   }
 
   /** Het verbruik van een kamer over de gekozen periode (kWh): undefined zolang dat geladen wordt, null als er geen gegevens van zijn. */

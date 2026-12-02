@@ -178,43 +178,115 @@ export function washSummary(hours, now = Date.now()) {
   };
 }
 
+// ---- vergelijken
+
+/**
+ * Het verschil tussen twee waarden en of dat goed of slecht is.
+ * @param {number|null} a de periode die je bekijkt
+ * @param {number|null} b de periode waarmee je vergelijkt
+ * @param {'higher'|'lower'|null} good wat beter is: hoger, lager, of geen oordeel
+ * @returns {{diff: number, pct: number|null, tone: 'good'|'bad'|'neutral'}|null} null als een van beide ontbreekt
+ */
+export function delta(a, b, good = null) {
+  if (a === null || a === undefined || b === null || b === undefined || Number.isNaN(a) || Number.isNaN(b)) return null;
+  const diff = a - b;
+  const pct = Math.abs(b) > 1e-9 ? diff / Math.abs(b) : null;
+  const tone = Math.abs(diff) < 1e-9 || !good ? 'neutral' : (diff > 0) === (good === 'higher') ? 'good' : 'bad';
+  return { diff, pct, tone };
+}
+
+/** Een waarde per dag: de periodes hoeven niet even lang te zijn. Null zonder uren met gegevens. */
+export const perDay = (value, hours) => (hours > 0 && value !== null && value !== undefined ? value / (hours / 24) : null);
+
+/** Of twee periodes zo verschillend van lengte zijn dat de totalen niet direct te vergelijken zijn (meer dan 5%). */
+export const unequalLength = (hoursA, hoursB) => Math.max(hoursA, hoursB) > 0 && Math.abs(hoursA - hoursB) / Math.max(hoursA, hoursB) > 0.05;
+
+/** Alles wat de kaarten laten zien over een reeks uren. */
+export function metricsOf(hours, now = Date.now()) {
+  return { hours: hours.length, solar: solarSummary(hours), usage: priceUsage(hours), wash: washSummary(hours, now) };
+}
+
 // ---- het element
 
-const PERIODS = [['dag', 'Vandaag'], ['week', 'Week'], ['maand', 'Maand'], ['alles', 'Alles']];
+import './perioden.js?v=2';
+
 const GOLD = '#ffc83d';
 const GREEN = '#4ade80';
-const ORANGE = '#ffb060';
+const RED = '#ff6b6b';
 const BLUE = '#5b9dff';
 
 const euro = value => `€ ${value.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const kwh = value => `${value.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kWh`;
 const cents = value => `${(value * 100).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ct`;
 const percent = value => `${Math.round(value * 100)}%`;
+const count = value => String(Math.round(value));
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dayLabel = ts => new Date(ts).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
 const timeLabel = ts => new Date(ts).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+const shortLabel = range => range.label.replace(/ \(.*\)$/, '');
+
+/** Een verschil als tekst met teken: "+ € 3,20 (+12%)". */
+export function deltaText(d, fmt, points = false) {
+  if (!d) return '–';
+  const sign = d.diff > 0 ? '+' : d.diff < 0 ? '−' : '';
+  const amount = points ? `${Math.round(Math.abs(d.diff) * 100)} pp` : fmt(Math.abs(d.diff));
+  const pct = !points && d.pct !== null && Math.abs(d.diff) >= 1e-9 ? ` (${d.pct > 0 ? '+' : '−'}${Math.round(Math.abs(d.pct) * 100)}%)` : '';
+  return `${sign}${sign ? ' ' : ''}${amount}${pct}`;
+}
+
+// De regels van de kaarten: wat er staat, waar het vandaan komt, hoe het getoond wordt en wat beter is (om het verschil groen of rood te kleuren).
+const SOLAR_ROWS = [
+  { label: 'Opgewekt', get: m => m.solar.pv, fmt: kwh },
+  { label: 'Zelf gebruikt', get: m => m.solar.selfUsed, fmt: kwh, good: 'higher' },
+  { label: 'Aandeel zelf gebruikt', get: m => m.solar.selfShare, fmt: percent, good: 'higher', points: true },
+  { label: 'Teruggeleverd', get: m => m.solar.exported, fmt: kwh },
+  { label: 'Teruglevering (schatting)', get: m => m.solar.exportValue, fmt: euro },
+  { label: 'Van het net afgenomen', get: m => m.solar.imported, fmt: kwh, good: 'lower' },
+  { label: 'Kosten van de afname', get: m => m.solar.cost, fmt: euro, good: 'lower' },
+  { label: 'Zonder zonnepanelen betaald', get: m => m.solar.withoutSolar, fmt: euro },
+  { label: 'Bespaard per dag', get: m => perDay(m.solar.saved, m.hours), fmt: euro, good: 'higher', onlyUnequal: true },
+  { label: 'Kosten afname per dag', get: m => perDay(m.solar.cost, m.hours), fmt: euro, good: 'lower', onlyUnequal: true }
+];
+const USAGE_ROWS = [
+  { label: 'Betaald per kWh afname', get: m => m.usage?.paid ?? null, fmt: cents, good: 'lower' },
+  { label: 'Gemiddeld uurtarief', get: m => m.usage?.average ?? null, fmt: cents },
+  { label: 'Verschil met het gemiddelde', get: m => (m.usage ? m.usage.paid - m.usage.average : null), fmt: cents, good: 'lower' }
+];
+const WASH_ROWS = [
+  { label: 'Wasbeurten', get: m => m.wash.runs.length, fmt: count },
+  { label: 'Verbruik', get: m => m.wash.kwh, fmt: kwh },
+  { label: 'Kostte', get: m => m.wash.actual, fmt: euro },
+  { label: 'Had te besparen', get: m => m.wash.saving, fmt: euro, good: 'lower' }
+];
 
 const STYLE = `
   /* pointer-events: een button-card zonder eigen tik-actie is 'disabled' en zet klikken uit voor alles erin; de knoppen moeten werken */
   :host { display: block; pointer-events: auto; color: var(--primary-text-color, #fff); text-align: left; white-space: normal; }
   * { box-sizing: border-box; }
   .wrap { display: flex; flex-direction: column; gap: 16px; }
-  /* De kaarten naast elkaar zolang er plek is (minstens 340px breed), anders onder elkaar; altijd met ruimte ertussen */
+  .keuze { border-radius: 16px; padding: 12px 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); }
+  /* De kaarten naast elkaar zolang er plek is (minstens 340px breed, bij vergelijken 440px), anders onder elkaar; altijd met ruimte ertussen */
   .body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 16px; align-items: start; }
-  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
-  .seg button { flex: 1 1 70px; min-height: 40px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.05); color: inherit; font: inherit; cursor: pointer; }
-  .seg button[aria-pressed="true"] { background: ${BLUE}; border-color: ${BLUE}; color: #07101f; font-weight: 700; }
-  button:focus-visible { outline: 2px solid ${BLUE}; outline-offset: 2px; }
+  .body.vergelijk { grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); }
   .card { border-radius: 16px; padding: 14px 16px; background: color-mix(in srgb, var(--c) 9%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
   .card h3 { margin: 0 0 6px; font-size: 12.5px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; display: flex; align-items: center; gap: 8px; }
   .card h3 ha-icon { --mdc-icon-size: 18px; color: var(--c); }
   .big { font-size: 30px; font-weight: 700; color: var(--c); line-height: 1.15; }
+  .big small { font-size: 13px; font-weight: 400; opacity: 0.75; margin-left: 8px; color: var(--primary-text-color, #fff); }
   .sub { font-size: 13px; opacity: 0.8; margin-top: 2px; }
   .rows { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
-  .rows div { display: flex; justify-content: space-between; gap: 12px; }
+  .rows > div { display: flex; justify-content: space-between; gap: 12px; }
   .rows b { font-variant-numeric: tabular-nums; }
+  .rows.cmp > div { display: grid; grid-template-columns: minmax(0, 1fr) 92px 92px minmax(96px, auto); gap: 8px; align-items: baseline; }
+  .rows.cmp b, .rows.cmp .kop span { text-align: right; }
+  .rows.cmp .kop { font-size: 12px; opacity: 0.7; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 4px; }
+  .rows.cmp .kop span { font-weight: 600; }
+  .rows.cmp b.b { font-weight: 500; opacity: 0.85; }
+  .rows.cmp b.d { font-size: 13px; }
+  .good { color: ${GREEN}; } .bad { color: ${RED}; } .neutral { opacity: 0.8; }
   .note { font-size: 12px; opacity: 0.65; margin-top: 10px; line-height: 1.4; }
   .body > .note { grid-column: 1 / -1; margin: 0; }
+  .waarschuwing { grid-column: 1 / -1; font-size: 13px; padding: 10px 12px; border-radius: 12px; background: rgba(255,176,96,0.12); border: 1px solid rgba(255,176,96,0.4); }
   .runs { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
   .run { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,0.05); font-size: 13px; }
   .run .when { font-weight: 600; }
@@ -228,7 +300,6 @@ if (typeof HTMLElement !== 'undefined') {
   class HuisBesparing extends HTMLElement {
     constructor() {
       super();
-      this._period = 'maand';
       this._cache = new Map();
       this._request = 0;
       this.attachShadow({ mode: 'open' });
@@ -238,87 +309,112 @@ if (typeof HTMLElement !== 'undefined') {
 
     connectedCallback() {
       this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="wrap">
-        <div class="seg" role="group" aria-label="Periode">${PERIODS.map(([key, label]) => `<button type="button" data-p="${key}" aria-pressed="${key === this._period}">${label}</button>`).join('')}</div>
+        <div class="keuze"><huis-periode standaard="maand"></huis-periode></div>
         <div class="body" role="status" aria-live="polite"></div></div>`;
       this._body = this.shadowRoot.querySelector('.body');
-      this.shadowRoot.querySelector('.seg').addEventListener('click', e => {
-        const button = e.target.closest('button');
-        if (!button) return;
-        this._period = button.dataset.p;
-        this.shadowRoot.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
-        this._load();
+      // De kiezer geeft de eerste keuze door zodra hij er is; dat start het laden
+      this.shadowRoot.querySelector('huis-periode').addEventListener('periode', e => this._choose(e.detail));
+    }
+
+    /** Het begin van een periode als tijdstip; bij "alles" het begin van de prijzen. */
+    async _startOf(range) {
+      if (range.start !== null) return range.start;
+      const first = await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: '2024-01-01T00:00:00Z', statistic_ids: [IDS.price], period: 'month', types: ['mean'] });
+      const start = first[IDS.price]?.[0]?.start;
+      return start ? toMs(start) : Date.now() - 30 * 24 * HOUR;
+    }
+
+    /** De uren van een periode (met prijs en metingen), een paar minuten onthouden. */
+    async _hoursOf(range) {
+      const start = await this._startOf(range);
+      const key = `${start}-${range.until}`;
+      const hit = this._cache.get(key);
+      if (hit && Date.now() - hit.at < 5 * 60000) return hit.hours;
+      const stats = await this._hass.callWS({
+        type: 'recorder/statistics_during_period', start_time: new Date(start).toISOString(), end_time: new Date(range.until).toISOString(),
+        statistic_ids: Object.values(IDS), period: 'hour', types: ['change', 'mean']
       });
-      this._load();
+      const hours = hoursFrom(stats);
+      this._cache.set(key, { at: Date.now(), hours });
+      return hours;
     }
 
-    /** Het begin van de periode (een tijdstip), of null als alles wat er aan prijzen is gevraagd wordt. */
-    async _start() {
-      if (this._period === 'alles') {
-        const first = await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: '2024-01-01T00:00:00Z', statistic_ids: [IDS.price], period: 'month', types: ['mean'] });
-        const start = first[IDS.price]?.[0]?.start;
-        return start ? new Date(toMs(start)) : new Date(Date.now() - 30 * 24 * HOUR);
-      }
-      const day = new Date();
-      day.setHours(0, 0, 0, 0);
-      if (this._period === 'week') day.setDate(day.getDate() - 6);
-      if (this._period === 'maand') day.setDate(day.getDate() - 29);
-      return day;
-    }
-
-    async _load() {
+    async _choose({ a, b }) {
       const request = ++this._request;
-      const hit = this._cache.get(this._period);
-      if (hit && Date.now() - hit.at < 5 * 60000) { this._draw(hit.hours); return; }
+      if (!a || (!b && this.shadowRoot.querySelector('huis-periode').current().compare.mode !== 'uit')) {
+        this._body.className = 'body';
+        this._body.innerHTML = '<div class="state">Kies een begin- en einddatum.</div>';
+        return;
+      }
       this._body.innerHTML = '<div class="state">Laden…</div>';
       try {
-        const start = await this._start();
-        const stats = await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: start.toISOString(), statistic_ids: Object.values(IDS), period: 'hour', types: ['change', 'mean'] });
+        const [hoursA, hoursB] = await Promise.all([this._hoursOf(a), b ? this._hoursOf(b) : Promise.resolve(null)]);
         if (request !== this._request) return;
-        const hours = hoursFrom(stats);
-        this._cache.set(this._period, { at: Date.now(), hours });
-        this._draw(hours);
+        this._draw({ range: a, hours: hoursA }, b ? { range: b, hours: hoursB } : null);
       } catch (error) {
         if (request === this._request) this._body.innerHTML = `<div class="state">De statistieken zijn niet op te halen: ${esc(error?.message ?? 'onbekende fout')}</div>`;
       }
     }
 
-    _draw(hours) {
-      if (!hours.length) { this._body.innerHTML = '<div class="state">Er zijn nog geen uren met prijs en meting in deze periode.</div>'; return; }
-      const solar = solarSummary(hours);
-      const usage = priceUsage(hours);
-      const wash = washSummary(hours);
-      this._body.innerHTML = [this._solarCard(solar), this._usageCard(usage), this._washCard(wash), `<p class="note">${hours.length} uur aan metingen en prijzen, van ${dayLabel(hours[0].t)} tot ${dayLabel(hours[hours.length - 1].t)}.</p>`].join('');
+    _draw(a, b) {
+      this._body.className = b ? 'body vergelijk' : 'body';
+      if (!a.hours.length) { this._body.innerHTML = `<div class="state">Er zijn geen uren met prijs en meting in ${esc(shortLabel(a.range))}.</div>`; return; }
+      const ma = metricsOf(a.hours);
+      const mb = b?.hours.length ? metricsOf(b.hours) : null;
+      const labels = { a: shortLabel(a.range), b: b ? shortLabel(b.range) : '' };
+      const warnings = [];
+      if (b && !mb) warnings.push(`Er zijn geen uren met prijs en meting in ${esc(labels.b)}, dus er valt niets mee te vergelijken.`);
+      if (mb && unequalLength(ma.hours, mb.hours)) {
+        warnings.push(`${esc(labels.a)} beslaat ${(ma.hours / 24).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} dagen en ${esc(labels.b)} ${(mb.hours / 24).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} dagen aan gegevens: kijk naar de regels per dag.`);
+      }
+      this._body.innerHTML = [
+        ...warnings.map(text => `<div class="waarschuwing">${text}</div>`),
+        this._solarCard(ma, mb, labels),
+        this._usageCard(ma, mb, labels),
+        this._washCard(ma, mb, labels),
+        `<p class="note">${ma.hours} uur aan metingen en prijzen in ${esc(labels.a)}, van ${dayLabel(a.hours[0].t)} tot ${dayLabel(a.hours[a.hours.length - 1].t)}${mb ? `; ${mb.hours} uur in ${esc(labels.b)}` : ''}.</p>`
+      ].join('');
     }
 
-    _solarCard(s) {
+    /** De regels van een kaart: één kolom, of bij vergelijken de periode, de andere periode en het verschil. */
+    _rows(defs, ma, mb, labels) {
+      const used = defs.filter(def => !def.onlyUnequal || (mb && unequalLength(ma.hours, mb.hours)));
+      const value = (def, m) => { const v = def.get(m); return v === null || v === undefined || Number.isNaN(v) ? null : v; };
+      if (!mb) {
+        return `<div class="rows">${used.map(def => { const v = value(def, ma); return `<div><span>${def.label}</span><b>${v === null ? '–' : def.fmt(v)}</b></div>`; }).join('')}</div>`;
+      }
+      const head = `<div class="kop"><span></span><span>${esc(labels.a)}</span><span>${esc(labels.b)}</span><span>Verschil</span></div>`;
+      return `<div class="rows cmp">${head}${used.map(def => {
+        const va = value(def, ma), vb = value(def, mb), d = delta(va, vb, def.good);
+        return `<div><span>${def.label}</span><b>${va === null ? '–' : def.fmt(va)}</b><b class="b">${vb === null ? '–' : def.fmt(vb)}</b><b class="d ${d?.tone ?? 'neutral'}">${deltaText(d, def.fmt, def.points)}</b></div>`;
+      }).join('')}</div>`;
+    }
+
+    _solarCard(ma, mb, labels) {
+      const s = ma.solar;
+      const d = mb ? delta(s.saved, mb.solar.saved, 'higher') : null;
       return `<div class="card" style="--c:${GOLD}"><h3><ha-icon icon="mdi:solar-power-variant"></ha-icon>Zonnepanelen</h3>
-        <div class="big">${euro(s.saved)}</div><div class="sub">bespaard doordat je eigen zonnestroom gebruikte</div>
-        <div class="rows">
-          <div><span>Opgewekt</span><b>${kwh(s.pv)}</b></div>
-          <div><span>Zelf gebruikt</span><b>${kwh(s.selfUsed)}${s.selfShare === null ? '' : ` (${percent(s.selfShare)})`}</b></div>
-          <div><span>Teruggeleverd</span><b>${kwh(s.exported)} ≈ ${euro(s.exportValue)}</b></div>
-          <div><span>Van het net afgenomen</span><b>${kwh(s.imported)} · ${euro(s.cost)}</b></div>
-          <div><span>Zonder zonnepanelen had je betaald</span><b>${euro(s.withoutSolar)}</b></div>
-        </div>
+        <div class="big">${euro(s.saved)}${mb ? `<small>${esc(labels.b)}: ${euro(mb.solar.saved)}</small>` : ''}</div>
+        <div class="sub">bespaard doordat je eigen zonnestroom gebruikte${mb ? ` · <span class="${d?.tone ?? 'neutral'}">${deltaText(d, euro)}</span> ten opzichte van ${esc(labels.b)}` : ''}</div>
+        ${this._rows(SOLAR_ROWS, ma, mb, labels)}
         <div class="note">Bespaard is de zelf gebruikte zonnestroom maal de stroomprijs van dat uur, alles inbegrepen. Teruglevering is gerekend tegen de marktprijs; wat je er echt voor krijgt hangt van je contract af.</div></div>`;
     }
 
-    _usageCard(u) {
+    _usageCard(ma, mb, labels) {
+      const u = ma.usage;
       if (!u) return '';
       const difference = u.paid - u.average; // positief: je afname was gemiddeld duurder dan het gemiddelde uurtarief
       const cheaper = difference <= 0;
       return `<div class="card" style="--c:${cheaper ? GREEN : BLUE}"><h3><ha-icon icon="mdi:clock-check-outline"></ha-icon>Wanneer je stroom afneemt</h3>
-        <div class="big">${cheaper ? '−' : '+'} ${cents(Math.abs(difference))}</div>
+        <div class="big">${cheaper ? '−' : '+'} ${cents(Math.abs(difference))}${mb?.usage ? `<small>${esc(labels.b)}: ${mb.usage.paid - mb.usage.average <= 0 ? '−' : '+'} ${cents(Math.abs(mb.usage.paid - mb.usage.average))}</small>` : ''}</div>
         <div class="sub">per kWh ${cheaper ? 'goedkoper' : 'duurder'} dan het gemiddelde uurtarief${Math.abs(u.effect) >= 0.005 ? `, dat is ${euro(Math.abs(u.effect))} ${cheaper ? 'voordeel' : 'extra'} in deze periode` : ''}</div>
-        <div class="rows">
-          <div><span>Gemiddeld betaald per kWh afname</span><b>${cents(u.paid)}</b></div>
-          <div><span>Gemiddeld uurtarief (elk uur even zwaar)</span><b>${cents(u.average)}</b></div>
-        </div>
+        ${this._rows(USAGE_ROWS, ma, mb, labels)}
         <div class="note">Zo vergeleken met stroom die gelijkmatig over alle uren is afgenomen. Een klein plusje is gewoon normaal: de avond is duur en dan gebruikt iedereen het meest. Wat je overdag zelf opwekt en gebruikt telt hier niet mee.</div></div>`;
     }
 
-    _washCard(w) {
-      const runs = [...w.runs].sort((a, b) => b.first - a.first).slice(0, 8);
+    _washCard(ma, mb, labels) {
+      const w = ma.wash;
+      const runs = [...w.runs].sort((x, y) => y.first - x.first).slice(0, 8);
       const list = runs.map(r => {
         const better = r.saving >= 0.005;
         return `<div class="run"><span class="when">${dayLabel(r.first)} · ${timeLabel(r.first)} · ${r.length} uur</span>
@@ -326,7 +422,8 @@ if (typeof HTMLElement !== 'undefined') {
           <span class="detail">${kwh(r.kwh)} kostte ${euro(r.actual)}${better ? `; om ${timeLabel(r.bestStart)} starten had ${euro(r.best)} gekost` : ', het goedkoopste moment van die dag'}</span></div>`;
       }).join('');
       return `<div class="card" style="--c:${BLUE}"><h3><ha-icon icon="mdi:washing-machine"></ha-icon>Wasmachine op een ander moment</h3>
-        ${w.runs.length ? `<div class="big">${euro(w.saving)}</div><div class="sub">had je kunnen besparen over ${w.runs.length} ${w.runs.length === 1 ? 'beurt' : 'beurten'} die samen ${euro(w.actual)} kostten (${kwh(w.kwh)})${w.actual > 0 && w.saving / w.actual < 0.1 ? '. Je draait al op goede momenten.' : ''}</div>
+        ${w.runs.length ? `<div class="big">${euro(w.saving)}${mb ? `<small>${esc(labels.b)}: ${euro(mb.wash.saving)}</small>` : ''}</div><div class="sub">had je kunnen besparen over ${w.runs.length} ${w.runs.length === 1 ? 'beurt' : 'beurten'} die samen ${euro(w.actual)} kostten (${kwh(w.kwh)})${w.actual > 0 && w.saving / w.actual < 0.1 ? '. Je draait al op goede momenten.' : ''}</div>
+        ${this._rows(WASH_ROWS, ma, mb, labels)}
         <div class="runs">${list}</div>` : '<div class="sub">Geen volledige wasbeurten in deze periode. De beurten van vandaag tellen morgen mee, als de hele dag gemeten is.</div>'}
         <div class="note">Per beurt is gekeken naar elk moment van dezelfde dag waarop hij helemaal had kunnen draaien: niet voor ${EARLIEST_START}:00 beginnen, klaar voor middernacht, en in één stuk, want de machine staat aan of uit. Het stroomverbruik per uur blijft hetzelfde. Een uur met zonnestroom over kost alleen de gemiste teruglevering.</div></div>`;
     }
