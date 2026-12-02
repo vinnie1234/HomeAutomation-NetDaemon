@@ -213,7 +213,7 @@ public class WorkLaptopTests
     // ---- work mode, leaving, sleeping
 
     [Fact]
-    public void WhenTheLaptopStartsOnAWorkingDay_TheDeskLightGoesOn_OncePerDay()
+    public void WhenTheLaptopStartsOnAWorkingDay_TheBedroomGoesToWorkMode_OncePerDay()
     {
         Start(8, 0, laptopOn: false);
 
@@ -221,8 +221,9 @@ public class WorkLaptopTests
         Laptop("10", "unavailable");
         Laptop("unavailable", "10");
 
-        Calls("light", "turn_on", "light.bureau").Should().Be(1);
         Calls("light", "turn_off", "light.nachtkastje").Should().Be(1);
+        Calls("light", "turn_on", "light.plafondslaapkamer").Should().Be(1);
+        Calls("light", "turn_on", "light.bureau").Should().Be(0, "the desk is the business of WorkDesk");
     }
 
     [Fact]
@@ -232,7 +233,7 @@ public class WorkLaptopTests
 
         Laptop("unavailable", "10");
 
-        Calls("light", "turn_on", "light.bureau").Should().Be(0);
+        Calls("light", "turn_off", "light.nachtkastje").Should().Be(0);
     }
 
     [Fact]
