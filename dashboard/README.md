@@ -166,7 +166,15 @@ een keer is gestart.
   Kies onder de kamers Vandaag, 7 dagen, 30 dagen of Dit jaar. Het komt uit de tellers (kWh) van de apparaten in de kamer, per uur of per dag uit de langetermijnstatistieken.
   De kamers meten samen maar een deel van het huis (alleen wat aan een gemeten stopcontact of lamp hangt); daarom staat er bij Vandaag ook hoeveel van het hele huis
   dat is. De apparaten en hun tellers staan in `ROOMS` in `www/energiestroom.js`; een nieuw apparaat is een regel met de vermogenssensor en de energiesensor.
-- Besparing (Energie → Besparing): drie kaarten over Vandaag, Week, Maand of Alles (vanaf de eerste ANWB-prijs, nu 2 augustus 2026), uitgerekend uit de uurstatistieken
+  Tik op een kamer voor het detail (`www/kamer.js`, het venster `huis-kamer`): per apparaat het verbruik, de kosten (het verbruik van elk uur maal de stroomprijs van dat uur,
+  alles inbegrepen; alleen over de uren met een bekende prijs, dus sinds augustus 2026), het aandeel van de kamer, het gemiddelde vermogen en de piek. Bovenin kies je de periode en
+  kun je vergelijken, zoals bij Besparing. Het detail opent met de periode van de kamerkaart.
+- Periode kiezen en vergelijken (de pagina Besparing en het kamerdetail, `www/perioden.js`, het element `huis-periode`): Dag, Week, Maand, Jaar, Alles of Eigen (begin- en einddatum),
+  met de pijltjes naar eerdere periodes (vorige week, de week daarvoor, ...). Onder Vergelijken met kies je Niet, Vorige periode of Andere periode (eigen datums). Een periode die nog loopt
+  (deze week) wordt vergeleken met de vorige periode tot dezelfde tijd, dus een halve week tegen een halve week; bij periodes van ongelijke lengte staat er een melding en komen er regels per dag.
+  De weken beginnen op maandag. De regels staan los van het element en hebben tests: `node --test dashboard/www/perioden.test.mjs`. Na een wijziging van `perioden.js` het `?v=` ophogen
+  in `besparing.js` en `kamer.js` (waar het geladen wordt).
+- Besparing (Energie → Besparing): drie kaarten over de periode die je kiest (zie Periode kiezen en vergelijken; Alles begint bij de eerste ANWB-prijs, nu 2 augustus 2026), uitgerekend uit de uurstatistieken
   van Home Assistant (`www/besparing.js`, het element `huis-besparing`; kopieer het naar `/config/www/huis/`, `?v=` in de template `besparing_pagina` ophogen na een wijziging).
   *Zonnepanelen*: wat je bespaarde doordat je zonnestroom zelf gebruikte (opgewekt min teruggeleverd, maal de stroomprijs inclusief alles van dat uur), wat er aan het net
   werd afgenomen, en wat je zonder panelen had betaald; teruglevering is een schatting tegen de marktprijs, want je vergoeding hangt van je contract af. *Wanneer je stroom
@@ -174,8 +182,9 @@ een keer is gestart.
   *Wasmachine op een ander moment*: per wasbeurt (uren achter elkaar met verbruik van de wasmachine, ten hoogste een uur pauze) wat hij kostte en wat hij op het
   goedkoopste moment van dezelfde dag had gekost. Een beurt gaat als één blok met hetzelfde verloop per uur, niet voor 08:00 beginnen en klaar voor middernacht (zoals het
   wasadvies), want de machine staat aan of uit en kan niet over meerdere dagen verdeeld worden. Een uur waarin de zon meer opwekte dan het huis nodig had kost alleen de
-  gemiste teruglevering. De beurten van vandaag tellen pas morgen mee, als de hele dag gemeten is. De rekenregels staan los van het element en hebben tests:
-  `node --test dashboard/www/besparing.test.mjs`. Een nieuwe statistiek is een nieuwe functie daar en een kaart in het element.
+  gemiste teruglevering. De beurten van vandaag tellen pas morgen mee, als de hele dag gemeten is. Bij vergelijken staan de twee periodes en het verschil naast elkaar
+  (groen is gunstig, rood ongunstig; meer afname is slechter, meer zonbesparing beter). De rekenregels staan los van het element en hebben tests:
+  `node --test dashboard/www/besparing.test.mjs`. Een nieuwe statistiek is een nieuwe functie daar en een regel of kaart in het element.
 - Git (pagina Vincent, onder "Waar is..."): per GitHub-repository de open issues en pull requests, de samengevoegde pull requests, sterren, forks, kijkers,
   de laatste release en de laatste commit, met bovenaan de totalen. Groen als er niets openstaat, oranje bij open issues, paars bij open pull requests;
   elk getal is een link naar die lijst op GitHub. Staat er in een repository iets open, dan is er een melding op Home (alleen voor Vincent; tik opent dit

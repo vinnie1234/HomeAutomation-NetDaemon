@@ -1,7 +1,7 @@
 // Tests voor de rekenregels in besparing.js. Draaien met: node --test dashboard/www/besparing.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { IDS, HOUR, EARLIEST_START, LATEST_END, hoursFrom, solarSummary, priceUsage, washRuns, analyseRun, washSummary, dutch } from './besparing.js';
+import { IDS, HOUR, EARLIEST_START, LATEST_END, hoursFrom, solarSummary, priceUsage, washRuns, analyseRun, washSummary, dutch, delta, deltaText, perDay, unequalLength, metricsOf } from './besparing.js';
 
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message ?? ''} ${actual} is niet ${expected}`);
 
@@ -245,4 +245,59 @@ test('washSummary: de beurten van vandaag tellen nog niet mee, die van eerdere d
   near(summary.actual, 0.8);
   near(summary.best, 0.2);
   near(summary.saving, 0.6);
+});
+
+// ---- vergelijken
+
+test('delta: hoger is beter bij een besparing, lager bij kosten, en zonder oordeel blijft het neutraal', () => {
+  assert.equal(delta(12, 10, 'higher').tone, 'good');
+  assert.equal(delta(8, 10, 'higher').tone, 'bad');
+  assert.equal(delta(8, 10, 'lower').tone, 'good');
+  assert.equal(delta(12, 10, 'lower').tone, 'bad');
+  assert.equal(delta(12, 10, null).tone, 'neutral');
+  assert.equal(delta(10, 10, 'higher').tone, 'neutral');
+});
+
+test('delta: het verschil en het percentage, en niets als een kant ontbreekt of de ander nul is', () => {
+  const d = delta(12, 10, 'higher');
+  near(d.diff, 2);
+  near(d.pct, 0.2);
+  assert.equal(delta(5, 0, 'higher').pct, null);
+  assert.equal(delta(null, 3), null);
+  assert.equal(delta(3, undefined), null);
+  assert.equal(delta(NaN, 3), null);
+  near(delta(8, 10, 'lower').pct, -0.2);
+});
+
+test('deltaText: een teken, het bedrag en het percentage; procentpunten voor een aandeel', () => {
+  const euro = v => `€ ${v.toFixed(2)}`;
+  assert.equal(deltaText(delta(12, 10, 'higher'), euro), '+ € 2.00 (+20%)');
+  assert.equal(deltaText(delta(8, 10, 'higher'), euro), '− € 2.00 (−20%)');
+  assert.equal(deltaText(delta(10, 10, 'higher'), euro), '€ 0.00');
+  assert.equal(deltaText(delta(0.6, 0.5, 'higher'), v => `${Math.round(v * 100)}%`, true), '+ 10 pp');
+  assert.equal(deltaText(null, euro), '–');
+});
+
+test('perDay: een waarde per dag uit het aantal uur met gegevens', () => {
+  near(perDay(12, 48), 6);
+  assert.equal(perDay(12, 0), null);
+  assert.equal(perDay(null, 48), null);
+});
+
+test('unequalLength: periodes die meer dan 5% in lengte verschillen zijn niet direct te vergelijken', () => {
+  assert.equal(unequalLength(168, 168), false);
+  assert.equal(unequalLength(168, 160), false);
+  assert.equal(unequalLength(168, 100), true);
+  assert.equal(unequalLength(0, 0), false);
+});
+
+test('metricsOf: de kaarten van een periode uit de uren, met het aantal uren', () => {
+  const hours = [hour(12, { pv: 1, exp: 0.4 }), hour(19, { imp: 2, price: 0.4 })];
+
+  const m = metricsOf(hours, at(12, 20));
+
+  assert.equal(m.hours, 2);
+  near(m.solar.saved, 0.6 * 0.3);
+  assert.ok(m.usage.paid > 0);
+  assert.equal(m.wash.runs.length, 0);
 });
