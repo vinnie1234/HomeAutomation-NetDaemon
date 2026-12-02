@@ -77,9 +77,18 @@ sections:
           columns: 6
       - type: custom:button-card
         template: price
-        entity: sensor.energyzero_today_energy_next_hour_price
+        # De prijs van het uur dat zo begint, uit hourly_prices van de ANWB-sensor (zoals Goedkoopste uur hieronder); "–" als dat uur nog niet bekend is
+        entity: sensor.anwb_electricity_all_in_price_current
         name: Volgend uur
         icon: mdi:clock-fast
+        state_display: |
+          [[[
+            const next = new Date();
+            next.setHours(next.getHours() + 1, 0, 0, 0);
+            const hour = Object.entries(entity.attributes.hourly_prices ?? {}).find(([time]) => new Date(time).getTime() === next.getTime());
+            const price = hour ? parseFloat(hour[1].all_in_price) : NaN;
+            return isNaN(price) ? '–' : `€ ${price.toFixed(2).replace('.', ',')}`;
+          ]]]
         grid_options:
           columns: 6
       # Prijs per uur vandaag (eigen staafgrafiek, zie template price_bars)
