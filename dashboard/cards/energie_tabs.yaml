@@ -1,6 +1,6 @@
-# Menubalk bovenaan alle Energie-pagina's: Overzicht, Prijs, Verbruik & zon, Kosten en Water.
+# Menubalk bovenaan alle Energie-pagina's: Overzicht, Prijs, Verbruik & zon, Kosten, Besparing en Water.
 type: grid
-columns: 5
+columns: 6
 square: false
 grid_options:
   columns: full
@@ -41,6 +41,15 @@ cards:
     tap_action:
       action: navigate
       navigation_path: /dashboard-huis/energie-kosten
+  - type: custom:button-card
+    template: tab
+    name: Besparing
+    icon: mdi:piggy-bank-outline
+    variables:
+      path: /dashboard-huis/energie-besparing
+    tap_action:
+      action: navigate
+      navigation_path: /dashboard-huis/energie-besparing
   - type: custom:button-card
     template: tab
     name: Water

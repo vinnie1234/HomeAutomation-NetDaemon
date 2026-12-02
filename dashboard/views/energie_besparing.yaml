@@ -1,0 +1,33 @@
+# Energie → Besparing: wat de zonnepanelen opleveren, wanneer je stroom afneemt en wat de wasmachine op een ander moment had gescheeld.
+# Alles wordt in het dashboard zelf uitgerekend uit de uurstatistieken van Home Assistant (www/besparing.js); het begin van "Alles" is het begin van de
+# ANWB-prijzen. Meer statistieken komen als extra kaart in dat element.
+title: Besparing
+path: energie-besparing
+icon: mdi:piggy-bank-outline
+theme: Glass Home
+type: sections
+subview: true
+back_path: /dashboard-huis/energie
+max_columns: 3
+dense_section_placement: true
+sections:
+  # Navigatie en Energie-menu
+  - type: grid
+    column_span: 3
+    cards:
+      - !include ../navbar.yaml
+      - !include ../cards/energie_samenvatting.yaml
+      - !include ../cards/energie_tabs.yaml
+
+  # De statistieken, over de volle breedte
+  - type: grid
+    column_span: 3
+    cards:
+      - type: heading
+        heading: Besparing
+        heading_style: title
+        icon: mdi:piggy-bank-outline
+      - type: custom:button-card
+        template: besparing_pagina
+        grid_options:
+          columns: full

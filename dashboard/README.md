@@ -162,6 +162,20 @@ een keer is gestart.
   langetermijnstatistieken van `sensor.anwb_electricity_all_in_price_current`, dus een jaar toont alleen wat Home Assistant sinds het begin heeft bewaard; het
   element `huis-prijs-historie` staat in `www/prijs-historie.js` (kopieer het naar `/config/www/huis/`; het wordt door de kaart zelf geladen, `?v=` in de
   template `price_history` ophogen na een wijziging).
+- Verbruik per kamer (Energie → Overzicht, de kaart Energiestroom): onder het vermogen van nu staat per kamer wat het verbruikt heeft, met het aandeel van alle kamers.
+  Kies onder de kamers Vandaag, 7 dagen, 30 dagen of Dit jaar. Het komt uit de tellers (kWh) van de apparaten in de kamer, per uur of per dag uit de langetermijnstatistieken.
+  De kamers meten samen maar een deel van het huis (alleen wat aan een gemeten stopcontact of lamp hangt); daarom staat er bij Vandaag ook hoeveel van het hele huis
+  dat is. De apparaten en hun tellers staan in `ROOMS` in `www/energiestroom.js`; een nieuw apparaat is een regel met de vermogenssensor en de energiesensor.
+- Besparing (Energie → Besparing): drie kaarten over Vandaag, Week, Maand of Alles (vanaf de eerste ANWB-prijs, nu 2 augustus 2026), uitgerekend uit de uurstatistieken
+  van Home Assistant (`www/besparing.js`, het element `huis-besparing`; kopieer het naar `/config/www/huis/`, `?v=` in de template `besparing_pagina` ophogen na een wijziging).
+  *Zonnepanelen*: wat je bespaarde doordat je zonnestroom zelf gebruikte (opgewekt min teruggeleverd, maal de stroomprijs inclusief alles van dat uur), wat er aan het net
+  werd afgenomen, en wat je zonder panelen had betaald; teruglevering is een schatting tegen de marktprijs, want je vergoeding hangt van je contract af. *Wanneer je stroom
+  afneemt*: wat je gemiddeld per kWh afname betaalde tegenover het gemiddelde uurtarief (elk uur even zwaar); een klein plusje is normaal, want de avond is duur.
+  *Wasmachine op een ander moment*: per wasbeurt (uren achter elkaar met verbruik van de wasmachine, ten hoogste een uur pauze) wat hij kostte en wat hij op het
+  goedkoopste moment van dezelfde dag had gekost. Een beurt gaat als één blok met hetzelfde verloop per uur, niet voor 08:00 beginnen en klaar voor middernacht (zoals het
+  wasadvies), want de machine staat aan of uit en kan niet over meerdere dagen verdeeld worden. Een uur waarin de zon meer opwekte dan het huis nodig had kost alleen de
+  gemiste teruglevering. De beurten van vandaag tellen pas morgen mee, als de hele dag gemeten is. De rekenregels staan los van het element en hebben tests:
+  `node --test dashboard/www/besparing.test.mjs`. Een nieuwe statistiek is een nieuwe functie daar en een kaart in het element.
 - Git (pagina Vincent, onder "Waar is..."): per GitHub-repository de open issues en pull requests, de samengevoegde pull requests, sterren, forks, kijkers,
   de laatste release en de laatste commit, met bovenaan de totalen. Groen als er niets openstaat, oranje bij open issues, paars bij open pull requests;
   elk getal is een link naar die lijst op GitHub. Staat er in een repository iets open, dan is er een melding op Home (alleen voor Vincent; tik opent dit
