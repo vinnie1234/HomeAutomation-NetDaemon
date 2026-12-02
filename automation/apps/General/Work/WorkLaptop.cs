@@ -14,7 +14,8 @@ namespace Automation.apps.General.Work;
 /// goes off later or earlier than the end, he stops then. Never further away from the hours than <see cref="Margin"/>, so a laptop that
 /// is left on all night is not hours of work. This is for every working day: also an office day that starts at home (a traffic jam) counts
 /// for as long as he is home. The energy of working at home (<see cref="HomeWorkEnergyTracker"/>) follows it.</item>
-/// <item>The laptop starts on a working day: the desk light goes on, like when the PC starts (<see cref="PcManager"/>).</item>
+/// <item>The laptop starts on a working day: the bedroom goes to work mode (night stand off, ceiling light on, TV off), like when the PC starts
+/// (<see cref="PcManager"/>). The desk itself follows the laptop in <see cref="WorkDesk"/>.</item>
 /// <item>Vincent leaves: the laptop is locked. Vincent goes to sleep: it is shut down.</item>
 /// <item>At the end of the working day, while the laptop is on: a reminder to close it.</item>
 /// <item>The battery is low and the laptop is not charging: a message.</item>
@@ -137,11 +138,10 @@ public class WorkLaptop : BaseApp
         var today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         CheckWork();
 
-        // The laptop starts on a working day while Vincent is home and awake: the desk light, once a day
+        // The laptop starts on a working day while Vincent is home and awake: work mode, once a day
         if (VincentSchedule.IsDayOff(now.DayOfWeek) || !Vincent.IsHome || Vincent.IsSleeping || _workModeDay == today) return;
         _workModeDay = today;
         Logger.LogDebug("The work laptop started: work mode");
-        Entities.Light.Bureau.TurnOn();
         Entities.Light.Nachtkastje.TurnOff();
         Entities.Light.Plafondslaapkamer.TurnOn();
         if (Entities.MediaPlayer.Tv.IsOn()) Entities.MediaPlayer.Tv.TurnOff();
