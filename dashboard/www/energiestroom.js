@@ -1,5 +1,5 @@
 // Energiestroom: overzicht van het huidige verbruik als energiefluskaart.
-// Zon en net links, in het midden een ring met het verbruik van het huis, rechts de stroomprijs, daaronder de kamers met hun apparaten
+// Zon en net links, in het midden een ring met het verbruik van het huis, rechts de stroomprijs, daaronder de kamers met hun apparaten en hun verbruik over een periode
 // (met stippellijnen van de ring naar elke kamer) en onderaan de totalen van vandaag.
 // Gebruik: `type: custom:huis-energiestroom` (geladen vanuit de tab-template, ?v= daar ophogen na een wijziging van dit bestand).
 
@@ -27,27 +27,44 @@ const COLOR_NET = '#ff5d73';
 const COLOR_PRICE = '#5b9dff';
 const COLOR_HOME = '#22d3ee';
 
-// Kamers en hun vermogenssensoren: [naam, sensor]
+// Kamers en hun apparaten: [naam, vermogenssensor (W, nu), energiesensor (kWh, teller; voor het verbruik over een periode)]
 const ROOMS = [
   { name: 'Woonkamer', icon: 'mdi:sofa', color: '#8b8cff', devices: [
-    ['Plafond', 'sensor.plafond_woonkamer_power'], ['Hue Play links', 'sensor.hue_play_links_power'],
-    ['Hue Play midden', 'sensor.hue_play_midden_power'], ['Hue Play rechts', 'sensor.hue_play_rechts_power'],
-    ['TV kast', 'sensor.tv_kast_power'], ['Woonkamer', 'sensor.woonkamer_power'], ['Soundbar', 'sensor.soundbar_power_meter'],
-    ['Gamehoek', 'sensor.energysocket_5c2faf0d8364_active_power'], ['Koelkast (lamp)', 'sensor.koelkast_power'],
-    ['Buiten deur (lamp)', 'sensor.buiten_deur_power']] },
+    ['Plafond', 'sensor.plafond_woonkamer_power', 'sensor.plafond_woonkamer_energy'],
+    ['Hue Play links', 'sensor.hue_play_links_power', 'sensor.hue_play_links_energy'],
+    ['Hue Play midden', 'sensor.hue_play_midden_power', 'sensor.hue_play_midden_energy'],
+    ['Hue Play rechts', 'sensor.hue_play_rechts_power', 'sensor.hue_play_rechts_energy'],
+    ['TV kast', 'sensor.tv_kast_power', 'sensor.tv_kast_energy'],
+    ['Woonkamer', 'sensor.woonkamer_power', 'sensor.woonkamer_energy'],
+    ['Soundbar', 'sensor.soundbar_power_meter', 'sensor.soundbar_energy_meter'],
+    ['Gamehoek', 'sensor.energysocket_5c2faf0d8364_active_power', 'sensor.energysocket_5c2faf0d8364_totale_energie_import'],
+    ['Koelkast (lamp)', 'sensor.koelkast_power', 'sensor.koelkast_energy'],
+    ['Buiten deur (lamp)', 'sensor.buiten_deur_power', 'sensor.buiten_deur_energy']] },
   { name: 'Keuken', icon: 'mdi:silverware-fork-knife', color: '#4fd1c5', devices: [
-    ['Keuken', 'sensor.keuken_power'], ['Bureau', 'sensor.plug_bureau_device_power'], ['Nest Mini', 'sensor.nestmini9818_power']] },
+    ['Keuken', 'sensor.keuken_power', 'sensor.keuken_energy'],
+    ['Bureau', 'sensor.plug_bureau_device_power', 'sensor.plug_bureau_device_energy'],
+    ['Nest Mini', 'sensor.nestmini9818_power', 'sensor.nestmini9818_energy']] },
   { name: 'Slaapkamer', icon: 'mdi:bed-outline', color: '#f6ad55', devices: [
-    ['Plafond', 'sensor.plafond_slaapkamer_power'], ['Nachtkastje', 'sensor.nachtkastje_power']] },
+    ['Plafond', 'sensor.plafond_slaapkamer_power', 'sensor.plafond_slaapkamer_energy'],
+    ['Nachtkastje', 'sensor.nachtkastje_power', 'sensor.nachtkastje_energy']] },
   { name: 'Badkamer', icon: 'mdi:shower-head', color: '#38bdf8', devices: [
-    ['Plafond', 'sensor.plafond_badkamer_power'], ['Wasmachine', 'sensor.wasmachine_vermogen']] },
+    ['Plafond', 'sensor.plafond_badkamer_power', 'sensor.plafond_badkamer_energy'],
+    ['Wasmachine', 'sensor.wasmachine_vermogen', 'sensor.badkamer_wasmachine_energie']] },
   { name: 'Gang en berging', icon: 'mdi:door-open', color: '#f472b6', devices: [
-    ['Hal', 'sensor.hal_power'], ['Hal (2)', 'sensor.hal_device_power'], ['Berging', 'sensor.berging_power'],
-    ['Sigaret', 'sensor.sigaret_device_power'], ['Ventilatie', 'sensor.energysocket_5c2faf0c7564_active_power'],
-    ['Warmtepomp', 'sensor.energysocket_5c2faf02a546_active_power']] },
+    ['Hal', 'sensor.hal_power', 'sensor.hal_energy'],
+    ['Hal (2)', 'sensor.hal_device_power', 'sensor.hal_device_energy'],
+    ['Berging', 'sensor.berging_power', 'sensor.berging_energy'],
+    ['Sigaret', 'sensor.sigaret_device_power', 'sensor.sigaret_device_energy'],
+    ['Ventilatie', 'sensor.energysocket_5c2faf0c7564_active_power', 'sensor.energysocket_5c2faf0c7564_totale_energie_import'],
+    ['Warmtepomp', 'sensor.energysocket_5c2faf02a546_active_power', 'sensor.energysocket_5c2faf02a546_totale_energie_import']] },
 ];
 
+/** De periodes waarover het verbruik per kamer getoond kan worden: [sleutel, knop, naam in de kaart]. */
+const ROOM_PERIODS = [['dag', 'Vandaag', 'vandaag'], ['week', '7 dagen', 'laatste 7 dagen'], ['maand', '30 dagen', 'laatste 30 dagen'], ['jaar', 'Dit jaar', 'dit jaar']];
+const ROOM_STATS_MAX_AGE = 300000;
+
 const fmtW = (w) => (w === null ? '–' : Math.abs(w) >= 1000 ? `${(w / 1000).toFixed(2).replace('.', ',')} kW` : `${Math.round(w)} W`);
+const fmtKwh = (v) => `${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0).replace('.', ',')} kWh`;
 const fmtEur = (v, d = 2) => (v === null ? '–' : `€ ${v.toFixed(d).replace('.', ',')}`);
 /** Groot getal met kleine eenheid: 2100 wordt `2,10<small>kW</small>`. */
 const big = (w) => {
@@ -68,6 +85,7 @@ class HuisEnergiestroom extends HTMLElement {
     this._cards?.forEach((c) => { c.hass = hass; });
     this._update();
     if (!this._statsAt || Date.now() - this._statsAt > 300000) this._loadStats();
+    this._loadRoomStats();
   }
 
   disconnectedCallback() { this._resize?.disconnect(); this._resize = null; }
@@ -149,6 +167,16 @@ class HuisEnergiestroom extends HTMLElement {
         .kamer .reg.nul { opacity:.4; } .kamer .reg.nul i { background:#64748b; }
         .kamer .reg span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .kamer .reg b { font-variant-numeric:tabular-nums; }
+        .kamerbalk { display:flex; align-items:center; justify-content:space-between; gap:10px 14px; flex-wrap:wrap; position:relative; margin-top:-6px; font-size:12.5px; }
+        .kamerbalk > span { opacity:.7; }
+        .kamerbalk .seg { display:flex; gap:6px; flex-wrap:wrap; pointer-events:auto; }
+        .kamerbalk button { min-height:34px; padding:0 14px; border-radius:999px; font:inherit; font-size:12.5px; color:inherit; cursor:pointer;
+                            background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.16); }
+        .kamerbalk button[aria-pressed="true"] { background:${COLOR_HOME}; border-color:${COLOR_HOME}; color:#04202a; font-weight:700; }
+        .kamerbalk button:focus-visible { outline:2px solid ${COLOR_PRICE}; outline-offset:2px; }
+        .kamer .kwh { font-size:13px; margin:-2px 0 8px; opacity:.9; }
+        .kamer .kwh b { font-weight:700; color:var(--c); font-variant-numeric:tabular-nums; }
+        .kamer .kwh span { opacity:.7; }
         .tegels { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:12px; position:relative; border-top:1px solid rgba(255,255,255,.08); padding-top:18px; }
         .tegel { padding:11px 14px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07); cursor:pointer; }
         .tegel .t { font-size:11px; letter-spacing:.14em; text-transform:uppercase; opacity:.7; display:flex; align-items:center; gap:7px; }
@@ -180,6 +208,7 @@ class HuisEnergiestroom extends HTMLElement {
           <div class="rechts"><div class="kaart klik" id="prijs"></div><div class="kaart klik" id="water"></div></div>
         </div>
         <div class="kamers" id="kamers"></div>
+        <div class="kamerbalk" id="kamerbalk"></div>
         <div class="tegels" id="tegels"></div>
         <div class="extra" id="extra"></div>
       </div>`;
@@ -189,6 +218,19 @@ class HuisEnergiestroom extends HTMLElement {
     this._el('tegels').addEventListener('click', (e) => {
       const t = e.target.closest('[data-pad]');
       if (t) this._go(t.dataset.pad);
+    });
+    this._roomPeriod = 'dag';
+    this._roomStats = {};
+    this._el('kamerbalk').innerHTML =
+      `<span id="kamerlabel">Verbruik per kamer</span><div class="seg" role="group" aria-label="Periode van het verbruik per kamer">${ROOM_PERIODS.map(([key, label]) =>
+        `<button type="button" data-p="${key}" aria-pressed="${key === this._roomPeriod}">${label}</button>`).join('')}</div>`;
+    this._el('kamerbalk').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      this._roomPeriod = b.dataset.p;
+      this._el('kamerbalk').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      this._loadRoomStats();
+      this._update();
     });
     this._resize = new ResizeObserver(() => this._drawLines());
     this._resize.observe(this._el('wrap'));
@@ -302,14 +344,24 @@ class HuisEnergiestroom extends HTMLElement {
         .map(([n, id]) => [n, this._num(id)])
         .filter(([, v]) => v !== null)
         .sort((a, b) => b[1] - a[1]);
-      return { room, items, totaal: items.reduce((a, [, v]) => a + v, 0) };
+      return { room, items, totaal: items.reduce((a, [, v]) => a + v, 0), kwh: this._roomKwh(room) };
     });
-    this._el('kamers').innerHTML = this._rooms.map(({ room, items, totaal }) => {
+    const alleKwh = this._rooms.reduce((a, r) => a + (r.kwh ?? 0), 0);
+    const periodeNaam = ROOM_PERIODS.find(([key]) => key === this._roomPeriod)?.[2] ?? '';
+    // De kamers meten samen maar een deel van het huis (de rest hangt niet aan een gemeten stopcontact of lamp): dat erbij, zodat ze niet voor het huis doorgaan
+    const gemeten = this._rooms.some((r) => r.kwh !== undefined && r.kwh !== null);
+    const huisDag = this._roomPeriod === 'dag' && this._stats?.imp != null ? Math.max(0, this._stats.imp + (this._stats.pv ?? 0) - (this._stats.exp ?? 0)) : null;
+    this._el('kamerlabel').textContent = gemeten
+      ? `Verbruik per kamer · samen ${fmtKwh(alleKwh)}${huisDag !== null ? ` van de ${fmtKwh(huisDag)} van het huis` : ''}`
+      : 'Verbruik per kamer';
+    this._el('kamers').innerHTML = this._rooms.map(({ room, items, totaal, kwh }) => {
       const regels = items.slice(0, 4).map(([n, v]) =>
         `<div class="reg${v < 0.5 ? ' nul' : ''}"><i></i><span>${n}</span><b>${v < 10 ? v.toFixed(v < 0.5 ? 0 : 1).replace('.', ',') + ' W' : fmtW(v)}</b></div>`).join('');
       return `<div class="kaart kamer" style="--c:${room.color}">
         <div class="kk"><span class="ic"><ha-icon icon="${room.icon}"></ha-icon></span><span class="lb">${room.name}</span></div>
-        <div class="gr">${big(totaal)}</div>${regels || '<div class="reg nul">Geen metingen</div>'}</div>`;
+        <div class="gr">${big(totaal)}</div>
+        <div class="kwh">${kwh === undefined ? '<span>verbruik laden…</span>' : kwh === null ? '<span>geen gegevens</span>' : `<b>${fmtKwh(kwh)}</b> <span>${periodeNaam}${alleKwh > 0 ? ` · ${Math.round((kwh / alleKwh) * 100)}%` : ''}</span>`}</div>
+        ${regels || '<div class="reg nul">Geen metingen</div>'}</div>`;
     }).join('');
 
     this._renderTiles();
@@ -379,6 +431,42 @@ class HuisEnergiestroom extends HTMLElement {
       t(COLOR_PRICE, 'Kosten vandaag', fmtEur(this._num(COST_DAY)), '/dashboard-huis/energie-kosten') +
       t(COLOR_PRICE, 'Kosten maand', fmtEur(this._num(COST_MONTH)), '/dashboard-huis/energie-kosten') +
       t('#94a3b8', 'Sluipverbruik', standby === null ? '–' : `${Math.round(standby)}<small>W</small>`, '/dashboard-huis/energie-verbruik');
+  }
+
+  /** Het verbruik van een kamer over de gekozen periode (kWh): undefined zolang dat geladen wordt, null als er geen gegevens van zijn. */
+  _roomKwh(room) {
+    const stats = this._roomStats?.[this._roomPeriod];
+    if (!stats) return undefined;
+    const values = room.devices.map(([, , energy]) => stats.kwh[energy]).filter((v) => v !== null && v !== undefined);
+    return values.length ? values.reduce((a, v) => a + v, 0) : null;
+  }
+
+  /** Haalt het verbruik per apparaat over de gekozen periode op (de teller van elk apparaat, per uur of per dag) en onthoudt het even. */
+  async _loadRoomStats() {
+    const period = this._roomPeriod;
+    const cached = this._roomStats?.[period];
+    if ((cached && Date.now() - cached.at < ROOM_STATS_MAX_AGE) || this._roomLoading === period) return;
+    this._roomLoading = period;
+    try {
+      const start = new Date(); start.setHours(0, 0, 0, 0);
+      if (period === 'week') start.setDate(start.getDate() - 6);
+      else if (period === 'maand') start.setDate(start.getDate() - 29);
+      else if (period === 'jaar') start.setMonth(0, 1);
+      const ids = ROOMS.flatMap((r) => r.devices.map(([, , energy]) => energy));
+      const r = await this._hass.callWS({
+        type: 'recorder/statistics_during_period', start_time: start.toISOString(),
+        statistic_ids: ids, period: period === 'dag' ? 'hour' : 'day', types: ['change'],
+      });
+      const kwh = {};
+      ids.forEach((id) => { kwh[id] = r[id] ? r[id].reduce((a, x) => a + (x.change || 0), 0) : null; });
+      this._roomStats[period] = { at: Date.now(), kwh };
+      this._update();
+    } catch (e) {
+      console.warn('huis-energiestroom: verbruik per kamer niet beschikbaar', e);
+      this._roomStats[period] = { at: Date.now(), kwh: {} };
+    } finally {
+      this._roomLoading = null;
+    }
   }
 
   async _loadStats() {
