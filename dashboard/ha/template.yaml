@@ -1,11 +1,7 @@
 # Template-sensoren voor Home Assistant (kopieer naar /config/template.yaml; configuration.yaml: template: !include template.yaml).
-# Opgeschoond: RouterUptime, PixelHaveFood, StatusPetSnowy en Remaining Time zijn weg, die lazen niet meer bestaande
-# sensoren (het dashboard gebruikt sensor.rt_ax88u_uptime en de nieuwe wasmachine-entiteiten direct).
+# Opgeschoond: RouterUptime, PixelHaveFood, StatusPetSnowy, Remaining Time en EnergyAllInprice zijn weg, die lazen niet meer bestaande
+# sensoren (het dashboard gebruikt sensor.rt_ax88u_uptime en de nieuwe wasmachine-entiteiten direct; de prijs van de stroom komt van de ANWB-sensoren).
 - sensor:
-    - name: "EnergyAllInprice"
-      unique_id: "EnergyAllInPrice"
-      unit_of_measurement: "€/kWh"
-      state: "{{states('sensor.energyzero_today_energy_current_hour_price') | float + 0.13}}"
     - default_entity_id: sensor.paper_pickup_day
       state:
         '{% set current = strptime(states(''sensor.afval_papier''), ''%Y-%m-%d'')
