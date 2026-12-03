@@ -4093,7 +4093,7 @@ commute_card:
           const button = (self, name, label) => `<span style="display:inline-flex;align-items:center;gap:8px;padding:7px 16px 7px 12px;border-radius:14px;cursor:pointer;
               font-size:13px;font-weight:600;color:#dbe7ff;background:linear-gradient(135deg, rgba(122,162,255,0.30), rgba(167,139,250,0.22));
               border:1px solid rgba(147,178,255,0.45);box-shadow:0 2px 10px rgba(80,110,200,0.25)"
-            onpointerdown="event.stopPropagation()" ontouchstart="event.stopPropagation()"
+            onpointerdown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()"
             onpointerup="event.stopPropagation();window.huisReisForward('${key}','${name}',this,'${route}',${self})" onclick="event.stopPropagation();window.huisReisForward('${key}','${name}',this,'${route}',${self})">
             <ha-icon icon="${self ? 'mdi:send' : 'mdi:share-variant'}" style="--mdc-icon-size:18px"></ha-icon><span>${label}</span></span>`;
           return `<div style="display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:10px">${button(true, ownerName, `Stuur naar ${ownerName}`)}${button(false, otherName, `Stuur door naar ${otherName}`)}</div>`;
@@ -4135,7 +4135,7 @@ commute_card:
           const hasOv = Object.values(states).some(x => /^sensor\.9292_.*_lijnen$/.test(x.entity_id) && x.attributes.person === s.attributes.person && (directionOf(x) ?? 'other') === s.dir);
           const chip = (text, option, active) => `<span style="cursor:pointer;font-size:12px;font-weight:600;padding:3px 10px;border-radius:10px;
               color:${active ? '#4ade80' : 'rgba(255,255,255,0.75)'};border:1px solid ${active ? 'rgba(74,222,128,0.6)' : 'rgba(255,255,255,0.2)'}"
-              onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation();window.huisReisVervoer('${person}','${option}')"
+              onpointerdown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onpointerup="event.stopPropagation();window.huisReisVervoer('${person}','${option}')"
               onclick="event.stopPropagation();window.huisReisVervoer('${person}','${option}')">${text}</span>`;
           // Een route die thuis begint ("Thuis -> ...", of naar kantoor) gaat de persoon met de auto of het OV; een route naar thuis komt hij
           const first = String(s.attributes.friendly_name ?? '').replace(/^(9292|ANWB Route)\s+/i, '').split(/->|=>|→/)[0].trim();
@@ -4148,7 +4148,7 @@ commute_card:
           ].join('');
           const skip = `<span style="cursor:pointer;font-size:12px;font-weight:600;padding:3px 10px;border-radius:10px;
               color:${skipped ? '#ffb060' : 'rgba(255,255,255,0.75)'};border:1px solid ${skipped ? 'rgba(255,176,96,0.6)' : 'rgba(255,255,255,0.2)'}"
-              onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation();${s.dir === 'other' ? `window.huisReisHide('${person}')` : `window.huisReisSkip('input_boolean.reis_niet_${person}_${s.dir}')`}"
+              onpointerdown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onpointerup="event.stopPropagation();${s.dir === 'other' ? `window.huisReisHide('${person}')` : `window.huisReisSkip('input_boolean.reis_niet_${person}_${s.dir}')`}"
               onclick="event.stopPropagation();${s.dir === 'other' ? `window.huisReisHide('${person}')` : `window.huisReisSkip('input_boolean.reis_niet_${person}_${s.dir}')`}">${skipped ? `✓ ${s.dir === 'other' ? 'verborgen' : skipText} · ongedaan maken` : (s.dir === 'other' ? 'Niet tonen' : skipText)}</span>`;
           return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
             <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:rgb(${k.rgb})">
@@ -5583,7 +5583,7 @@ advent_lijst:
     lijst: |
       [[[
         // De module definieert het element; tot hij geladen is staat er een lege plek
-        if (!window.huisAdvent) window.huisAdvent = import('/local/huis/advent.js?v=5').catch(() => { window.huisAdvent = null; });
+        if (!window.huisAdvent) window.huisAdvent = import('/local/huis/advent.js?v=6').catch(() => { window.huisAdvent = null; });
         return '<huis-advent></huis-advent>';
       ]]]
   styles:

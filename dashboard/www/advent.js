@@ -128,6 +128,9 @@ export class HuisAdvent extends HTMLElement {
   get _hass() { return document.querySelector('home-assistant')?.hass; }
 
   connectedCallback() {
+    // Op een scherm met aanraking vangt de kaart om dit element een tik op (voor een lange tik) en zet daar preventDefault op, waardoor de klik
+    // nooit komt: met de muis werkt alles, op de telefoon deed het vinkje niets. De aanraking blijft daarom in dit element (zoals op de hockeypagina).
+    for (const type of ['touchstart', 'touchend', 'touchcancel']) this.addEventListener(type, e => e.stopPropagation());
     this._build();
     this._update();
     this._timer = setInterval(() => this._update(), POLL_MS);

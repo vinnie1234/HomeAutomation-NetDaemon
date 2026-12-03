@@ -71,6 +71,7 @@ public partial class CommuteReport
             foreach (var direction in new[] { CommuteDirection.ToWork, CommuteDirection.ToHome })
                 SetRouteNotNeeded(commuter, direction, false);
             // The choice of today (the car instead of public transport) is over: back to the weekday settings
+            _trainSeenToday.Clear();
             foreach (var commuter in _commuters)
             {
                 var today = $"input_select.vervoer_vandaag_{commuter.Id}";
@@ -95,6 +96,7 @@ public partial class CommuteReport
             {
                 FollowAppointment(commuter);
                 FollowEde(commuter, now);
+                NoteTrainSign(commuter);
             }
 
             foreach (var commuter in _commuters)
