@@ -36,8 +36,10 @@ public partial class CommuteReport
             foreach (var commuter in _commuters)
                 if (InZone(WorkZone, commuter.PersonId))
                 {
+                    if (!_atWork.Add(commuter.Id)) continue;
                     // Back at work: the route home is live again
-                    if (_atWork.Add(commuter.Id) && !string.IsNullOrEmpty(FrozenText(commuter))) SetFrozen(commuter, "");
+                    if (!string.IsNullOrEmpty(FrozenText(commuter))) SetFrozen(commuter, "");
+                    ChooseCarWhenThereWasNoTrain(commuter);
                 }
                 else if (_atWork.Remove(commuter.Id))
                 {

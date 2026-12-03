@@ -110,7 +110,7 @@ een keer is gestart.
   is: eerst een route die je noemt, dan een richting die je noemt, anders de routes die beginnen waar je nu bent (op afstand van de GPS, of door de naam "Thuis" of
   "Werk"). Zijn dat er meer, dan wint de route naar waar de ander is, en op kantoor de weg naar huis of thuis op een kantoordag de weg naar kantoor. Is het dan nog niet één
   route, dan vraagt de assistent welke je bedoelt (met de lijst) en begrijpt het volgende bericht ("hockey") dat als antwoord. Auto of OV volgt de vervoerskeuze van
-  vandaag op het dashboard (per weekdag per persoon), tenzij je er een noemt. Het antwoord is hetzelfde bericht als de geplande verkeersberichten (reistijd, files, flitsers,
+  vandaag op het dashboard (per weekdag per persoon), tenzij je er een noemt. Die keuze geldt voor de heen- en de terugreis: kies je op de kaart "Carleen gaat met de auto", dan is ook de terugweg de auto. Komt iemand op een OV-dag op kantoor aan zonder dat de trein is gezien (niet bij het station, niet op het spoor, niet bij Ede) en heeft niemand zelf gekozen, dan zet NetDaemon vandaag zelf op de auto (CommuteReport.Transport.cs), en de terugweg volgt. Het antwoord is hetzelfde bericht als de geplande verkeersberichten (reistijd, files, flitsers,
   of de OV-reis met alle stappen), en omdat het het laatste antwoord is werkt "stuur door". Een nieuwe route in de integratie ANWB File of 9292 OV met een eigenaar
   (`person`) werkt zonder iets aan te passen.
 - Vragen over jezelf: aan het WhatsApp-nummer weet de assistent wie vraagt, dus "ik" en "mijn" zijn die persoon. De AI krijgt bij elk bericht de feiten mee (`AssistantContext`):

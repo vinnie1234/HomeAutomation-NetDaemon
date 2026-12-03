@@ -806,6 +806,123 @@ public class CommuteReportTests
             Arg.Is<object?>(d => JsonSerializer.Serialize(d, (JsonSerializerOptions?)null).Contains(@"\u0022duration\u0022:42") && JsonSerializer.Serialize(d, (JsonSerializerOptions?)null).Contains(@"\u0022delay\u0022:11")));
     }
 
+    // ---- planned by train, but she came by car: the way home is the car too
+
+    private void CarleenArrivesAtWork(int hour = 8)
+    {
+        AdvanceTo(hour, 30);
+        _ctx.HaContext.ClearReceivedCalls();
+        // ChangeStateFor(...).ToState would replace the zone with a state without its persons, so the change is sent by hand
+        SetZone("zone.werk", "person.carleen");
+        _ctx.HaContextMock.StateChangeSubject.OnNext(new StateChange(new Entity(_ctx.HaContext, "zone.werk"),
+            new EntityState { EntityId = "zone.werk", State = "0" }, new EntityState { EntityId = "zone.werk", State = "1" }));
+        _ctx.HaContextMock.ProcessPendingOperations();
+    }
+
+    private void ShouldHaveChosenTheCar() =>
+        _ctx.HaContext.Received(1).CallService("input_select", "select_option",
+            Arg.Is<ServiceTarget?>(t => t!.EntityIds!.Single() == "input_select.vervoer_vandaag_carleen"),
+            Arg.Is<object?>(d => JsonSerializer.SerializeToElement(d).GetProperty("option").GetString() == "Auto"));
+
+    private void ShouldNotHaveChosenAnything() =>
+        CallsOf("input_select", "select_option").Should().BeEmpty();
+
+    [Fact]
+    public void ArrivingAtWorkWithoutAnySignOfTheTrain_WhenPlannedByTrain_MakesTodayACarDay()
+    {
+        Start("Vrij", configure: () =>
+        {
+            CarleenGoesByTrain();
+            SetState("input_select.vervoer_vandaag_carleen", "Volgens schema");
+        });
+
+        CarleenArrivesAtWork();
+
+        ShouldHaveChosenTheCar();
+    }
+
+    [Theory]
+    [InlineData("zone.de_klomp")]
+    [InlineData("zone.trein_de_klomp_arnhem")]
+    [InlineData("zone.trein_ede_arnhem")]
+    public void ArrivingAtWork_AfterBeingAtTheStationOrOnTheTrack_StaysByTrain(string zone)
+    {
+        Start("Vrij", configure: () =>
+        {
+            CarleenGoesByTrain();
+            SetState("input_select.vervoer_vandaag_carleen", "Volgens schema");
+        });
+        AdvanceTo(7, 55);
+        SetZone(zone, "person.carleen");
+        AdvanceTo(7, 57);
+        SetZone(zone);
+
+        CarleenArrivesAtWork();
+
+        ShouldNotHaveChosenAnything();
+    }
+
+    [Fact]
+    public void ArrivingAtWork_BeingInTheZoneOfTheStationOfTheTripHome_IsNoSignOfTheTrainToTheOffice()
+    {
+        // The office is next to the station of Nijmegen: arriving there by car puts her in that zone too
+        Start("Vrij", configure: () =>
+        {
+            CarleenGoesByTrain();
+            SetState("input_select.vervoer_vandaag_carleen", "Volgens schema");
+        });
+        AdvanceTo(8, 25);
+        SetZone("zone.station_nijmegen", "person.carleen");
+        AdvanceTo(8, 28);
+
+        CarleenArrivesAtWork();
+
+        ShouldHaveChosenTheCar();
+    }
+
+    [Fact]
+    public void ArrivingAtWorkWithoutTheTrain_WhenTheChoiceWasMadeByHand_ChangesNothing()
+    {
+        Start("Vrij", configure: () =>
+        {
+            CarleenGoesByTrain();
+            SetState("input_select.vervoer_vandaag_carleen", "OV");
+        });
+
+        CarleenArrivesAtWork();
+
+        ShouldNotHaveChosenAnything();
+    }
+
+    [Fact]
+    public void ArrivingAtWorkWithoutTheTrain_WhenTheCarWasPlannedAnyway_ChangesNothing()
+    {
+        Start("Vrij", configure: () =>
+        {
+            CarleenGoesByTrain();
+            SetState("input_select.vervoer_carleen_donderdag", "Auto");
+            SetState("input_select.vervoer_vandaag_carleen", "Volgens schema");
+        });
+
+        CarleenArrivesAtWork();
+
+        ShouldNotHaveChosenAnything();
+    }
+
+    [Fact]
+    public void ArrivingAtWorkInTheAfternoon_ChangesNothing()
+    {
+        Start("Vrij", configure: () =>
+        {
+            CarleenGoesByTrain();
+            SetState("input_select.vervoer_vandaag_carleen", "Volgens schema");
+        });
+
+        CarleenArrivesAtWork(hour: 14);
+
+        ShouldNotHaveChosenAnything();
+    }
+
     [Fact]
     public void TheSendToSelfButton_SendsThePersonThemselfTheExpectedTimes()
     {
