@@ -4140,8 +4140,12 @@ commute_card:
           // Een route die thuis begint ("Thuis -> ...", of naar kantoor) gaat de persoon met de auto of het OV; een route naar thuis komt hij
           const first = String(s.attributes.friendly_name ?? '').replace(/^(9292|ANWB Route)\s+/i, '').split(/->|=>|→/)[0].trim();
           const verb = s.dir === 'work' || /^(thuis|huis)$/i.test(first) ? 'gaat' : 'komt';
+          // Is de auto gekozen maar heeft de persoon geen autoroute in deze richting, dan blijft de OV-reis staan (er is niets anders te tonen):
+          // de knop laat dan zien dat de keuze er is, en met een tik ga je terug naar het schema
+          const carChosen = s.kind === 'ov' && today === 'Auto';
           const vervoer = [
-            s.kind === 'ov' && today !== 'OV' ? chip(`${name} ${verb} met de auto`, 'Auto') : '',
+            s.kind === 'ov' && today !== 'OV' && !carChosen ? chip(`${name} ${verb} met de auto`, 'Auto') : '',
+            carChosen ? chip(`✓ ${verb} met de auto · terug naar schema`, 'Volgens schema', true) : '',
             s.kind === 'ov' && today === 'OV' ? chip(`✓ ${verb} met het OV · terug naar schema`, 'Volgens schema', true) + chip(`${name} ${verb} met de auto`, 'Auto') : '',
             s.kind === 'car' && today === 'Auto' ? chip(`✓ ${verb} met de auto · terug naar schema`, 'Volgens schema', true) : '',
             s.kind === 'car' && today !== 'Auto' && hasOv ? chip(`${name} ${verb} met het OV`, 'OV') : ''
@@ -4155,7 +4159,11 @@ commute_card:
               <ha-icon icon="${k.icon}" style="--mdc-icon-size:16px"></ha-icon>${k.label}</span><span style="display:flex;flex-wrap:wrap;gap:6px">${vervoer}${skip}</span></div>`;
         };
         // Een route met zijn knoppen; gedempt als hij vandaag niet doorgaat
-        const rowOf = s => `<div style="opacity:${flagged(s) ? 0.45 : 1}">${toolbar(s)}${card(s)}${forwardButton(s)}</div>`;
+        // Is de auto gekozen en is er geen autoroute in deze richting, dan staat de OV-reis er alleen ter info (gedempt, met uitleg)
+        const noCarRoute = s => s.kind === 'ov' && s.dir !== 'other' && states[`input_select.vervoer_vandaag_${personKey(s)}`]?.state === 'Auto'
+          && !Object.values(states).some(x => /^sensor\.anwb_route_.*_route$/.test(x.entity_id) && x.attributes.person === s.attributes.person && (directionOf(x) ?? 'other') === s.dir);
+        const noCarNote = s => !noCarRoute(s) ? '' : `<div style="font-size:12px;opacity:.8;margin:-4px 0 10px;text-align:left">${(states[s.attributes.person]?.attributes.friendly_name ?? '').split(' ')[0]} gaat met de auto, ook terug. Er is geen autoroute ${s.dir === 'work' ? 'naar kantoor' : 'naar huis'} ingesteld, daarom staat hier de OV-reis nog ter info.</div>`;
+        const rowOf = s => `<div style="opacity:${flagged(s) ? 0.45 : 1}">${toolbar(s)}${noCarNote(s)}<div style="opacity:${noCarRoute(s) ? 0.6 : 1}">${card(s)}</div>${forwardButton(s)}</div>`;
         // Op Home elke route in een eigen blok, gekleurd naar het soort route (blauw naar kantoor, groen naar huis, grijs gestippeld overig)
         const blockOf = s => {
           const k = kindStyle(s);
