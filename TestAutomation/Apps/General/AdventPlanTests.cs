@@ -23,13 +23,20 @@ public class AdventPlanTests
     }
 
     [Theory]
-    [InlineData(2026, 10, 31, false)]
-    [InlineData(2026, 11, 1, true)]
+    [InlineData(2026, 11, 30, false)]
+    [InlineData(2026, 12, 1, true)]
     [InlineData(2026, 12, 24, true)]
-    [InlineData(2026, 12, 25, false)]
-    public void TheSeason_IsNovemberAndTheAdvent_SoCalendarsCanBeAddedInTime(int year, int month, int day, bool expected)
+    [InlineData(2026, 12, 31, true)]
+    [InlineData(2027, 1, 1, false)]
+    public void TheSeason_IsDecember(int year, int month, int day, bool expected)
     {
         AdventPlan.InSeason(new DateOnly(year, month, day)).Should().Be(expected);
+    }
+
+    [Fact]
+    public void AfterThe24th_EveryDoorIsOpen_AndThereIsNoAlert()
+    {
+        AdventPlan.StatusOf([Calendar("a")], new DateTime(2026, 12, 27, 22, 0, 0)).Should().Be(AdventStatus.Over);
     }
 
     [Fact]
@@ -38,16 +45,10 @@ public class AdventPlanTests
         AdventPlan.StatusOf([], new DateTime(2026, 12, 5, 22, 0, 0)).Should().Be(AdventStatus.Empty);
     }
 
-    [Fact]
-    public void InNovember_ThereIsNothingToOpenYet_AndNoAlert()
-    {
-        AdventPlan.StatusOf([Calendar("a")], new DateTime(2026, 11, 30, 22, 0, 0)).Should().Be(AdventStatus.Waiting);
-    }
-
     [Theory]
     [InlineData(2026, 10, 31)]
-    [InlineData(2026, 12, 25)]
-    [InlineData(2027, 1, 6)]
+    [InlineData(2026, 11, 30)]
+    [InlineData(2027, 1, 1)]
     public void OutsideTheSeason_TheListIsOff_WhateverIsInIt(int year, int month, int day)
     {
         AdventPlan.StatusOf([Calendar("a")], new DateTime(year, month, day, 22, 0, 0)).Should().Be(AdventStatus.Off);

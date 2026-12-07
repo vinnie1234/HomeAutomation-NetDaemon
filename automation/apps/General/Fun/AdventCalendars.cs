@@ -10,7 +10,7 @@ namespace Automation.apps.General.Fun;
 /// The list of advent calendars that have a door to open every day (1 to 24 December), most with a link to the site,
 /// the tick that tells it was opened today, and an alert on the dashboard from 21:00 until midnight while one is still not opened.
 /// <para>
-/// The list is kept here and published as <c>sensor.advent_kalenders</c> (state: <c>uit</c>, <c>leeg</c>, <c>wacht</c>, <c>klaar</c>, <c>open</c> or
+/// The list is kept here and published as <c>sensor.advent_kalenders</c> (state: <c>uit</c>, <c>leeg</c>, <c>voorbij</c>, <c>klaar</c>, <c>open</c> or
 /// <c>melding</c>, see <see cref="AdventPlan"/>), with the calendars in the attribute <c>kalenders</c>. A calendar counts as opened when it was ticked
 /// off today, so nothing has to be reset at midnight: the sensor is published again just after it.
 /// </para>

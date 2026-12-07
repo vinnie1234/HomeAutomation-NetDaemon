@@ -51,7 +51,7 @@ export function summaryOf(model) {
   const from = model.vanaf ?? '21:00';
   if (model.status === 'uit') return { tone: 'idle', icon: 'mdi:calendar-star', title: 'De advent is voorbij', sub: 'De lijst staat klaar voor volgend jaar', done, total };
   if (total === 0) return { tone: 'idle', icon: 'mdi:calendar-plus', title: 'Nog geen kalenders', sub: 'Voeg hieronder je eerste kalender toe', done, total };
-  if (model.status === 'wacht') return { tone: 'idle', icon: 'mdi:calendar-clock', title: 'De advent begint op 1 december', sub: `${total} ${total === 1 ? 'kalender' : 'kalenders'} staan klaar`, done, total };
+  if (model.status === 'voorbij') return { tone: 'done', icon: 'mdi:calendar-check', title: 'Alle deuren zijn open', sub: 'Fijne kerst! De lijst blijft staan tot 1 januari', done, total };
   if (open === 0) return { tone: 'done', icon: 'mdi:calendar-check', title: 'Alles geopend voor vandaag', sub: day, done, total };
   const left = `Nog ${open} te openen`;
   return model.status === 'melding'

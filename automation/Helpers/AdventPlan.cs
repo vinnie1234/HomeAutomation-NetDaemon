@@ -6,14 +6,14 @@ namespace Automation.Helpers;
 /// <summary>What the list of advent calendars asks of you right now.</summary>
 public enum AdventStatus
 {
-    /// <summary>It is not the season (November and the advent), so the dashboard does not show the list at all.</summary>
+    /// <summary>It is not the season (December), so the dashboard does not show the list at all.</summary>
     Off,
 
     /// <summary>There are no calendars in the list.</summary>
     Empty,
 
-    /// <summary>It is November: the advent has not begun, so there is nothing to open yet.</summary>
-    Waiting,
+    /// <summary>It is after 24 December: every door is open, so there is nothing to open any more.</summary>
+    Over,
 
     /// <summary>Every calendar is opened today.</summary>
     Done,
@@ -44,8 +44,8 @@ public static class AdventPlan
     /// <summary>Whether there is a door to open on this day: 1 to 24 December.</summary>
     public static bool IsAdvent(DateOnly day) => day is { Month: 12, Day: <= LastDay };
 
-    /// <summary>Whether the list is worth showing on this day: the advent and November before it, so calendars can be added in time.</summary>
-    public static bool InSeason(DateOnly day) => day.Month == 11 || IsAdvent(day);
+    /// <summary>Whether the list is worth showing on this day: December, from the first door until 1 January.</summary>
+    public static bool InSeason(DateOnly day) => day.Month == 12;
 
     /// <summary>
     /// Gets what the list asks right now.
@@ -58,7 +58,7 @@ public static class AdventPlan
         var today = DateOnly.FromDateTime(now);
         if (!InSeason(today)) return AdventStatus.Off;
         if (calendars.Count == 0) return AdventStatus.Empty;
-        if (!IsAdvent(today)) return AdventStatus.Waiting;
+        if (!IsAdvent(today)) return AdventStatus.Over;
         if (calendars.All(calendar => calendar.IsOpenedOn(today))) return AdventStatus.Done;
         return now.TimeOfDay >= AlertFrom ? AdventStatus.Alert : AdventStatus.Open;
     }
@@ -72,7 +72,7 @@ public static class AdventPlan
     {
         AdventStatus.Off => "uit",
         AdventStatus.Empty => "leeg",
-        AdventStatus.Waiting => "wacht",
+        AdventStatus.Over => "voorbij",
         AdventStatus.Done => "klaar",
         AdventStatus.Open => "open",
         AdventStatus.Alert => "melding",

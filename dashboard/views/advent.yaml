@@ -1,4 +1,4 @@
-# Advent: de lijst met adventskalenders (1 t/m 24 december), met een link naar elke kalender, een vinkje voor "vandaag geopend" en een formulier om er snel
+# Advent: de lijst met adventskalenders (deurtjes 1 t/m 24 december, de tegel op Home in december), met een link naar elke kalender, een vinkje voor "vandaag geopend" en een formulier om er snel
 # een bij te zetten. NetDaemon AdventCalendars houdt de lijst bij (sensor.advent_kalenders) en zet vanaf 21:00 tot middernacht een melding op Home als er
 # nog een niet is geopend. De tegel op Home (cards/advent_knop.yaml) opent deze pagina.
 title: Advent
