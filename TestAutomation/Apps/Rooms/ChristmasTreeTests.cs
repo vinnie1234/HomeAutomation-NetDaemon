@@ -1,6 +1,8 @@
 using Automation.apps.Rooms.LivingRoom;
 using HomeAssistantGenerated;
 using Automation.Configuration;
+using Automation.Interfaces;
+using FluentAssertions;
 using Microsoft.Extensions.Options;
 using NetDaemon.HassModel.Entities;
 using NSubstitute;
@@ -18,11 +20,20 @@ public class ChristmasTreeTests
     private void SetState(string entityId, string state) =>
         _ctx.HaContext.GetState(entityId).Returns(new EntityState { EntityId = entityId, State = state });
 
+    private readonly IEntityManager _entityManager = Substitute.For<IEntityManager>();
+
     private void Start(string playlist = Playlist, string tree = "off")
     {
         SetState(ChristmasTree.Tree, tree);
-        _ctx.InitApp<ChristmasTree>(_ctx.Spotcast, Options.Create(new AppConfig { SpotifyKerstUrl = playlist }));
+        _ctx.InitApp<ChristmasTree>(_ctx.Spotcast, Options.Create(new AppConfig { SpotifyKerstUrl = playlist }), _entityManager);
     }
+
+    /// <summary>The last state published for a sensor.</summary>
+    private string? Published(string sensor) =>
+        _entityManager.ReceivedCalls()
+            .Where(call => call.GetMethodInfo().Name == nameof(IEntityManager.SetState) && (string)call.GetArguments()[0]! == sensor)
+            .Select(call => call.GetArguments()[1]?.ToString())
+            .LastOrDefault();
 
     private void Change(string entityId, string from, string to)
     {
@@ -127,5 +138,47 @@ public class ChristmasTreeTests
         Change(ChristmasTree.MusicButton, "unknown", "2026-11-09T10:00:00+00:00");
 
         _ctx.Spotcast.DidNotReceiveWithAnyArgs().PlaySpotify(null!, null!);
+    }
+
+    [Theory]
+    [InlineData(2026, 10, 31, false)]
+    [InlineData(2026, 11, 1, true)]
+    [InlineData(2026, 12, 31, true)]
+    [InlineData(2027, 1, 1, false)]
+    public void TheChristmasTile_IsOnlyForNovemberAndDecember(int year, int month, int day, bool expected)
+    {
+        ChristmasTree.IsButtonSeason(new DateOnly(year, month, day)).Should().Be(expected);
+    }
+
+    [Fact]
+    public void InDecember_WithTheLampsThere_TheChristmasTileIsShown()
+    {
+        _ctx.SetCurrentTime(new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.FromHours(1)).UtcDateTime);
+        Start();
+
+        Published(ChristmasTree.PeriodSensor).Should().Be("ja");
+        Published(ChristmasTree.ButtonSensor).Should().Be("ja");
+    }
+
+    [Fact]
+    public void AtNewYear_TheChristmasTileGoes_ButTheTreeIsStillThere()
+    {
+        _ctx.SetCurrentTime(new DateTimeOffset(2026, 12, 31, 23, 0, 0, TimeSpan.FromHours(1)).UtcDateTime);
+        Start();
+        Published(ChristmasTree.ButtonSensor).Should().Be("ja");
+
+        _ctx.AdvanceTimeBy(TimeSpan.FromHours(2).Ticks);
+
+        Published(ChristmasTree.ButtonSensor).Should().Be("nee");
+        Published(ChristmasTree.PeriodSensor).Should().Be("ja");
+    }
+
+    [Fact]
+    public void WithoutTheLamps_ThereIsNoChristmasTile()
+    {
+        _ctx.SetCurrentTime(new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.FromHours(1)).UtcDateTime);
+        Start(tree: "unavailable");
+
+        Published(ChristmasTree.ButtonSensor).Should().Be("nee");
     }
 }

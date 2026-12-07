@@ -326,20 +326,29 @@ public class AdventCalendarsTests : IDisposable
     }
 
     [Fact]
-    public void BeforeTheAdvent_TheListCanBeFilled_ButThereIsNothingToOpen()
+    public void InNovember_TheListIsOff_SoTheDashboardDoesNotShowIt()
     {
         StartAt(20, 22, month: 11);
 
+        PublishedState().Should().Be("uit");
+    }
+
+    [Fact]
+    public void AfterChristmas_TheListStaysUntilNewYear_WithNothingToOpen()
+    {
+        StartAt(27, 22);
+
         Add("https://lego.com/advent", "Lego");
 
-        PublishedState().Should().Be("wacht");
+        PublishedState().Should().Be("voorbij");
         Published().GetProperty("dag").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]
-    public void AfterChristmas_TheListIsOff_SoTheDashboardDoesNotShowIt()
+    public void OnNewYearsDay_TheListIsOff()
     {
-        StartAt(27, 12);
+        _ctx.SetCurrentTime(new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.FromHours(1)).UtcDateTime);
+        _ctx.InitApp<AdventCalendars>(Options.Create(new AppConfig()), _storage, _entityManager);
 
         PublishedState().Should().Be("uit");
     }

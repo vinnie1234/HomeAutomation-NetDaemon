@@ -11,7 +11,7 @@ YAML-dashboard voor Home Assistant.
 | `popups/` | Pop-ups (Bubble Card): de kamers, thema, pakketten, taken en taak met plek; opgenomen in `views/home.yaml` (en `taak` ook in Huis en op de persoonlijke pagina's) |
 | `templates/button_card_templates.yaml` | Gedeelde stijl en gedrag van tegels (kamer, persoon, actie, info) |
 | `navbar.yaml` | Navigatiebalk, opgenomen in elke pagina |
-| `cards/` | Gedeelde kaarten en lijsten: `agenda.yaml` (agenda en taken), `auto.yaml`, `todo_*.yaml` (de takenlijsten en de boodschappenlijst), `boodschappen_knop.yaml` (tegel op Huis), `taak_knop.yaml`, `boodschappen_gedaan_knop.yaml` (knop op Home, een uur na Boodschappen AH), `kerstmuziek_knop.yaml` (knop op Home, alleen zolang de kerstlampjes er zijn), `camera_woonkamer.yaml`, `power_sources.yaml` (de apparaten van "Grootste verbruikers nu"), ... |
+| `cards/` | Gedeelde kaarten en lijsten: `agenda.yaml` (agenda en taken), `auto.yaml`, `todo_*.yaml` (de takenlijsten en de boodschappenlijst), `boodschappen_knop.yaml` (tegel op Huis), `taak_knop.yaml`, `boodschappen_gedaan_knop.yaml` (knop op Home, een uur na Boodschappen AH), `kerstmuziek_knop.yaml` (knop op Home, van 1 november tot 1 januari en alleen zolang de kerstlampjes er zijn), `camera_woonkamer.yaml`, `power_sources.yaml` (de apparaten van "Grootste verbruikers nu"), ... |
 | `ha/template.yaml` | Template-sensoren voor `/config/template.yaml`: verwachting per uur, brieven van deze week, of NetDaemon online is en de open issues en pull requests van de GitHub-repositories |
 | `themes/glass_home.yaml` | Thema "Glass Home" |
 
@@ -126,12 +126,12 @@ een keer is gestart.
   afvinken, alleen het laatste bericht telt (12 uur lang, ook na een herstart), een nummer dat er niet is vinkt niets af, en een zin als "klaar met werken"
   of "ik ben om 5 uur thuis" is geen antwoord en gaat gewoon naar de assistent. Een kort "ok" of duimpje na een antwoord van de assistent telt ook niet
   als antwoord op de taken. Dit zit in `TodoZoneReminders` (het bericht) en `WhatsAppAssistant` met `TodoReplyHandler` en `TodoReplyParser` (het antwoord).
-- Advent (de tegel "Advent" op Home, van 1 november tot en met 24 december; daarna verdwijnt hij vanzelf): de pagina met je adventskalenders van internet. Per
+- Advent (de tegel "Advent" op Home, van 1 december tot 1 januari; daarna verdwijnt hij vanzelf): de pagina met je adventskalenders van internet. Per
   kalender een link (tik op de naam: opent in een nieuw tabblad) en een rondje om af te vinken als je het deurtje van vandaag open hebt gedaan; een kalender
   telt als geopend als hij vandaag is afgevinkt, dus de lijst begint elke dag vanzelf opnieuw. Een kalender toevoegen: plak de link onderaan (de naam mag leeg, dan
   wordt het de naam van de site) en tik op Toevoegen of Enter; het veld is dan weer leeg voor de volgende. Een kalender zonder link (een papieren, of iets om aan te denken) kan ook: vul alleen een naam in. Het kruisje haalt een kalender van de lijst, na de vraag "Van de lijst halen?" (Ja of Nee). Is er om 21:00 nog een
   kalender niet geopend, dan staat er op Home een oranje melding "Nog N adventskalenders niet geopend" tot middernacht; tik opent de lijst. De lijst staat in NetDaemon
-  (`AdventCalendars`, in `.storage`) en komt als `sensor.advent_kalenders` naar Home Assistant (status `uit`, `leeg`, `wacht`, `open`, `melding` of `klaar`, met de kalenders in het
+  (`AdventCalendars`, in `.storage`) en komt als `sensor.advent_kalenders` naar Home Assistant (status `uit`, `leeg`, `voorbij`, `open`, `melding` of `klaar`, met de kalenders in het
   attribuut `kalenders`). Het element `huis-advent` staat in `www/advent.js` (kopieer het naar `/config/www/huis/`; `?v=` in de template `advent_lijst` ophogen na een wijziging) en
   stuurt wat je doet via de helpers `input_text.advent_opdracht`, `advent_url` en `advent_naam` en `input_button.advent_toevoegen` (NetDaemon maakt ze zelf aan). Er is
   geen standaard takenlijst van Home Assistant voor nodig.

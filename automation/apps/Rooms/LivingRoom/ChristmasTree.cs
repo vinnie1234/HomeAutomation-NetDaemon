@@ -25,6 +25,12 @@ public class ChristmasTree : BaseApp
     /// <summary>"ja" as long as the system knows the Christmas lamps (the Hue string is on or off, not unavailable or gone): the dashboard shows the Christmas tile, tree and playlist only then.</summary>
     public const string PeriodSensor = "sensor.kerstperiode";
 
+    /// <summary>"ja" while the tile Kerst belongs on Home: the lamps are there (<see cref="PeriodSensor"/>) and it is November or December (<see cref="IsButtonSeason"/>).</summary>
+    public const string ButtonSensor = "sensor.kerstknop";
+
+    /// <summary>The sensors are published again this long after midnight: a timer can fire a few milliseconds early, and then the day would still be the old one.</summary>
+    private static readonly TimeSpan SafetyMargin = TimeSpan.FromSeconds(30);
+
     private readonly ISpotcast _spotcast;
     private readonly AppConfig _config;
     private readonly IEntityManager _entityManager;
@@ -45,6 +51,7 @@ public class ChristmasTree : BaseApp
 
         _ = PublishPeriodAsync();
         Entities.Light.FestaviaStringLights1.StateChanges().Subscribe(_ => PublishPeriod());
+        Scheduler.RunDaily(SafetyMargin, PublishPeriod);
 
         Entities.InputBoolean.Sleepingvincent.WhenTurnsOff(_ => SetTree(on: true));
         Entities.InputBoolean.Sleepingvincent.WhenTurnsOn(_ => SetTree(on: false));
@@ -63,12 +70,17 @@ public class ChristmasTree : BaseApp
     /// <summary>Whether the Christmas lamps are there: the lamp has a state of on or off.</summary>
     private bool LampsThere => HaContext.GetState(Tree)?.State is "on" or "off";
 
+    /// <summary>Whether the tile Kerst may be on Home on this day: from 1 November until 1 January.</summary>
+    public static bool IsButtonSeason(DateOnly day) => day.Month is 11 or 12;
+
     private async Task PublishPeriodAsync()
     {
         try
         {
             if (!_entityManager.EntityExists(PeriodSensor))
                 await _entityManager.CreateAsync(PeriodSensor, new EntityCreationOptions { Name = "Kerstperiode", Icon = "mdi:pine-tree" });
+            if (!_entityManager.EntityExists(ButtonSensor))
+                await _entityManager.CreateAsync(ButtonSensor, new EntityCreationOptions { Name = "Kerstknop", Icon = "mdi:pine-tree" });
             PublishPeriod();
         }
         catch (Exception ex)
@@ -77,7 +89,12 @@ public class ChristmasTree : BaseApp
         }
     }
 
-    private void PublishPeriod() => _entityManager.SetState(PeriodSensor, LampsThere ? "ja" : "nee");
+    private void PublishPeriod()
+    {
+        var lampsThere = LampsThere;
+        _entityManager.SetState(PeriodSensor, lampsThere ? "ja" : "nee");
+        _entityManager.SetState(ButtonSensor, lampsThere && IsButtonSeason(DateOnly.FromDateTime(Scheduler.NowNl().DateTime)) ? "ja" : "nee");
+    }
 
     /// <summary>A short wait, so a group that switches its lights off one by one is done before the tree goes on again.</summary>
     private static readonly TimeSpan KeepOnDelay = TimeSpan.FromSeconds(2);
