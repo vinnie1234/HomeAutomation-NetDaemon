@@ -4493,8 +4493,8 @@ public partial class UpdateEntities
     public UpdateEntity NavbarCardUpdate => new(_haContext, "update.navbar_card_update");
     ///<summary>NetDaemon</summary>
     public UpdateEntity NetdaemonUpdate => new(_haContext, "update.netdaemon_update");
-    ///<summary>NetDaemon V6 (.NET 10) Update</summary>
-    public UpdateEntity NetdaemonV6Net10Update => new(_haContext, "update.netdaemon_v6_net_10_update");
+    ///<summary>NetDaemon V7 (.NET 11) Update</summary>
+    public UpdateEntity NetdaemonV7Net11Update => new(_haContext, "update.netdaemon_v7_net_11_update");
     ///<summary>NGINX Home Assistant SSL proxy Update</summary>
     public UpdateEntity NginxHomeAssistantSslProxyUpdate => new(_haContext, "update.nginx_home_assistant_ssl_proxy_update");
     ///<summary>NL Weather</summary>
