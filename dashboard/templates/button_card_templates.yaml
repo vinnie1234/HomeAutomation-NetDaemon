@@ -6522,7 +6522,7 @@ netdaemon_alert:
     action: call-service
     service: hassio.addon_restart
     data:
-      addon: c6a2317c_netdaemon6
+      addon: c6a2317c_netdaemon7
     confirmation:
       text: NetDaemon herstarten? De automatiseringen doen het een halve minuut niet.
   name: NetDaemon reageert niet
@@ -6552,7 +6552,7 @@ netdaemon_mqtt_alert:
     action: call-service
     service: hassio.addon_restart
     data:
-      addon: c6a2317c_netdaemon6
+      addon: c6a2317c_netdaemon7
     confirmation:
       text: NetDaemon herstarten? Helpt dat niet, controleer dan het MQTT-wachtwoord.
   name: NetDaemon kan zijn sensoren niet meer bijwerken

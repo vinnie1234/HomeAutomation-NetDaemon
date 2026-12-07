@@ -729,7 +729,7 @@ sections:
                   ]]]
               - type: custom:button-card
                 template: stat
-                entity: update.netdaemon_v6_net_10_update
+                entity: update.netdaemon_v7_net_11_update
                 name: Update
                 icon: mdi:update
                 state_display: |
