@@ -1495,16 +1495,33 @@ weather_hero:
                 background:rgba(255,255,255,0.9);filter:blur(${size > 4.5 ? 1 : 0}px);animation:hero-snow ${8 + rnd() * 7}s linear ${-rnd() * 14}s infinite"></div>`;
             }
           }
-          // 's Nachts: de arreslee met rendieren die voor de maan langs vliegt
+          // 's Nachts: de arreslee voor de maan langs, naar rechts: de rendieren voorop (de voorste met een rode neus) en kijkend naar voren,
+          // met een teugel van de Kerstman naar de voorste, de slee erachter met de Kerstman, de cadeauzak en een spoor van sterretjes
           if (!day) {
-            festive += `<svg viewBox="0 0 120 30" style="position:absolute;top:12%;left:-30%;width:200px;height:50px;animation:hero-sleigh 28s linear -6s infinite">
-                ${[8, 30, 52].map(x => `<path d="M${x} 16 q4 -4 12 -2 l3 -4 l1 3 l3 -1 l-2 4 q2 4 -2 6 l1 8 l-2 0 l-1 -6 l-8 0 l-2 6 l-2 0 l1 -7 q-4 -2 -3 -7 Z
-                  M${x + 15} 10 l-2 -6 M${x + 15} 7 l-3 -2 M${x + 17} 9 l1 -6" fill="#0b1020" stroke="#0b1020" stroke-width="0.8"/>`).join('')}
-                <path d="M23 15 L36 15 M45 15 L58 15 M67 15 L80 15" stroke="#0b1020" stroke-width="0.8"/>
-                <path d="M80 12 L104 12 Q112 12 112 4 L114 4 Q114 20 100 22 L84 22 Q78 22 78 16 Z" fill="#0b1020"/>
-                <path d="M78 25 Q96 27 116 23" stroke="#0b1020" stroke-width="1.4" fill="none"/>
-                <circle cx="94" cy="5" r="3.2" fill="#0b1020"/><path d="M91 4 L95 -2 L98 5 Z" fill="#0b1020"/>
-                <path d="M86 11 L104 11 L102 3 L88 3 Z" fill="#0b1020"/>
+            const deer = (x, lead, delay) => `<g transform="translate(${x} 5)"><g style="animation:hero-bob 0.9s ease-in-out ${delay}s infinite">
+                <path d="M3 9.5 C4.5 6.8 10 6 15 6.6 C17.5 6.9 19 5.6 20.6 3.4 L21.6 1.6 C22.6 1.1 24.4 1.4 26 2.8 L28 4.3 C28.9 4.9 28.8 5.9 27.7 6.1 L25.6 6.2 C24.2 7.2 23 8.2 21.8 9.6 C21 10.8 20.6 11.8 19 12.4 C15 13.6 8.5 13.6 4.6 12.4 C3 11.9 2.4 10.6 3 9.5 Z M21.2 2 L19.4 0 L22.6 1.2 Z" fill="#0b1020"/>
+                <path d="M17.8 12.2 L22.5 15.8 L25 16.2 M16 12.6 L19.5 17 L22 18.8 M5.5 12.2 L2 16.2 L-0.5 16.6 M7.5 12.5 L4.5 17.2 L2 19 M3 9.2 L0.8 7.4" stroke="#0b1020" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                <path d="M22.6 1.4 Q21.8 -2.4 19.6 -4.6 M21.9 -0.8 L23.4 -3.2 M21 -2.1 L18.8 -2.2 M20.2 -3.5 L21.4 -5.8" stroke="#0b1020" stroke-width="0.9" stroke-linecap="round" fill="none"/>
+                <path d="M18.2 5.6 Q20.4 9 19.2 12.6" stroke="#c1121f" stroke-width="1.3" stroke-linecap="round" fill="none"/><circle cx="19.5" cy="11.4" r="1" fill="#ffd166"/>
+                ${lead ? '<circle cx="28.2" cy="5.1" r="2.6" fill="rgba(255,77,77,0.35)"/><circle cx="28.2" cy="5.1" r="1.15" fill="#ff4d4d"/>' : ''}
+              </g></g>`;
+            festive += `<svg viewBox="-16 -9 194 40" style="position:absolute;top:12%;left:-30%;width:270px;height:56px;animation:hero-sleigh 28s linear -6s infinite">
+                <circle cx="-3" cy="14" r="1.3" fill="#ffd166" opacity="0.9"/><circle cx="-8" cy="11" r="1" fill="#ffd166" opacity="0.6"/><circle cx="-13" cy="15" r="0.8" fill="#ffd166" opacity="0.35"/><circle cx="-6" cy="18" r="0.7" fill="#ffd166" opacity="0.5"/>
+                <g transform="translate(0 3)">
+                  <path d="M1 26 Q32 29.5 54 26 Q64 24 64 16.5 Q64 13.5 61.5 14.2 M16 21 L17 25.4 M36 21 L36.5 27 M50 21 L52 25.6" stroke="#e9b44c" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+                  <path d="M3 6 Q2.5 17 8 21 L50 21 Q60 20.5 63.5 9.5 Q56.5 15 49 15 L14 15 Q11 15 10 6 Z" fill="#b5172b"/>
+                  <path d="M3 6 Q2.5 17 8 21 L50 21 Q60 20.5 63.5 9.5" stroke="#e9b44c" stroke-width="0.7" fill="none"/>
+                  <path d="M16.5 15 Q13 8.5 19 6.5 Q24.5 6.5 23.5 15 Z M18.5 6.8 Q20 4 21.5 6.8" fill="#9a6232"/><path d="M17.4 7.6 L22.8 7.6" stroke="#d62828" stroke-width="1.1" stroke-linecap="round"/>
+                  <rect x="43.2" y="10.6" width="6" height="4.4" rx="0.5" fill="#2a6f97"/><path d="M46.2 10.6 V15 M43.2 12.8 H49.2" stroke="#ffd166" stroke-width="0.8"/>
+                  <path d="M26 15 Q25.5 7.5 32 7 Q38 7 38.5 15 Z" fill="#d62828"/><path d="M26.2 12.6 L38.4 12.6" stroke="#0b1020" stroke-width="1.1"/><rect x="31.8" y="11.9" width="1.8" height="1.5" fill="#ffd166"/>
+                  <path d="M35.5 9.6 L41 11.6" stroke="#d62828" stroke-width="1.9" stroke-linecap="round"/><circle cx="41.6" cy="11.9" r="1" fill="#0b1020"/>
+                  <circle cx="34.5" cy="4.6" r="2.7" fill="#f5cba7"/><circle cx="36.1" cy="4.3" r="0.45" fill="#e07a5f"/><circle cx="35.6" cy="3.4" r="0.35" fill="#1f2937"/>
+                  <path d="M31.8 4.6 Q31.6 11.2 35 11.6 Q38.2 11 37.2 4.6 Q34.6 7 31.8 4.6 Z" fill="#f8fafc"/>
+                  <path d="M31.8 3.8 Q31.2 -1.2 36 -1.2 Q38.8 -1.2 37.3 3.8 Z" fill="#d62828"/><path d="M33 -0.6 Q29 -2.5 27.5 1" stroke="#d62828" stroke-width="1.9" stroke-linecap="round" fill="none"/>
+                  <path d="M31 2.9 Q34.5 4.7 38.2 2.9 L38.2 4.3 Q34.5 5.9 31 4.3 Z" fill="#f8fafc"/><circle cx="27.5" cy="1.4" r="1.2" fill="#f8fafc"/>
+                </g>
+                ${deer(70, false, 0)}${deer(103, false, -0.3)}${deer(136, true, -0.6)}
+              <path d="M41.6 14.9 C68 22 124 22 150 17.6 Q158.5 16.2 163.3 11.4" stroke="#0b1020" stroke-width="0.6" stroke-linecap="round" fill="none"/>
               </svg>`;
           }
         }
