@@ -1,0 +1,14 @@
+# Wat er nu in de Top 2000 draait (template top2000_nu), op Home waar ook de muziek staat en op Media → Top 2000. Alleen te zien van een dag voor
+# de eerste tot een dag na de laatste uitzending: sensor.top2000_dashboard (NetDaemon Top2000Votes) is dan "aan" of "melding", anders "uit".
+type: conditional
+conditions:
+  - condition: state
+    entity: sensor.top2000_dashboard
+    state:
+      - aan
+      - melding
+card:
+  type: custom:button-card
+  template: top2000_nu
+grid_options:
+  columns: full

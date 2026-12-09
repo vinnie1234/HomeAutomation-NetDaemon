@@ -1,61 +1,106 @@
-# Menubalk bovenaan alle Media-pagina's: Media (overzicht), TV, Muziek, Gaming, Series en Films (Jellyfin).
-type: grid
-columns: 6
-square: false
+# Menubalk bovenaan alle Media-pagina's: Media (overzicht), TV, Muziek, Gaming, Series en Films (Jellyfin), en rond de uitzending
+# ook Top 2000 (sensor.top2000_dashboard van NetDaemon Top2000Votes is dan "aan" of "melding"). Een raster heeft een vast aantal kolommen,
+# dus er zijn twee: zes tabs en zeven tabs. De tabs zelf staan één keer (de ankers) en worden in het tweede raster hergebruikt.
+type: vertical-stack
 grid_options:
   columns: full
 cards:
-  - type: custom:button-card
-    template: tab
-    name: Media
-    icon: mdi:view-dashboard-outline
-    variables:
-      path: /dashboard-huis/media
-    tap_action:
-      action: navigate
-      navigation_path: /dashboard-huis/media
-  - type: custom:button-card
-    template: tab
-    name: TV
-    icon: mdi:television
-    variables:
-      path: /dashboard-huis/media-tv
-    tap_action:
-      action: navigate
-      navigation_path: /dashboard-huis/media-tv
-  - type: custom:button-card
-    template: tab
-    name: Muziek
-    icon: mdi:music
-    variables:
-      path: /dashboard-huis/media-muziek
-    tap_action:
-      action: navigate
-      navigation_path: /dashboard-huis/media-muziek
-  - type: custom:button-card
-    template: tab
-    name: Gaming
-    icon: mdi:sony-playstation
-    variables:
-      path: /dashboard-huis/media-gaming
-    tap_action:
-      action: navigate
-      navigation_path: /dashboard-huis/media-gaming
-  - type: custom:button-card
-    template: tab
-    name: Series
-    icon: mdi:movie-roll
-    variables:
-      path: /dashboard-huis/media-series
-    tap_action:
-      action: navigate
-      navigation_path: /dashboard-huis/media-series
-  - type: custom:button-card
-    template: tab
-    name: Films
-    icon: mdi:filmstrip-box-multiple
-    variables:
-      path: /dashboard-huis/media-films
-    tap_action:
-      action: navigate
-      navigation_path: /dashboard-huis/media-films
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: sensor.top2000_dashboard
+        state_not:
+          - aan
+          - melding
+    card:
+      type: grid
+      columns: 6
+      square: false
+      cards:
+        - &tab_media
+          type: custom:button-card
+          template: tab
+          name: Media
+          icon: mdi:view-dashboard-outline
+          variables:
+            path: /dashboard-huis/media
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-huis/media
+        - &tab_tv
+          type: custom:button-card
+          template: tab
+          name: TV
+          icon: mdi:television
+          variables:
+            path: /dashboard-huis/media-tv
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-huis/media-tv
+        - &tab_muziek
+          type: custom:button-card
+          template: tab
+          name: Muziek
+          icon: mdi:music
+          variables:
+            path: /dashboard-huis/media-muziek
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-huis/media-muziek
+        - &tab_gaming
+          type: custom:button-card
+          template: tab
+          name: Gaming
+          icon: mdi:sony-playstation
+          variables:
+            path: /dashboard-huis/media-gaming
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-huis/media-gaming
+        - &tab_series
+          type: custom:button-card
+          template: tab
+          name: Series
+          icon: mdi:movie-roll
+          variables:
+            path: /dashboard-huis/media-series
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-huis/media-series
+        - &tab_films
+          type: custom:button-card
+          template: tab
+          name: Films
+          icon: mdi:filmstrip-box-multiple
+          variables:
+            path: /dashboard-huis/media-films
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-huis/media-films
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: sensor.top2000_dashboard
+        state:
+          - aan
+          - melding
+    card:
+      type: grid
+      columns: 7
+      square: false
+      cards:
+        - *tab_media
+        - *tab_tv
+        - *tab_muziek
+        - *tab_gaming
+        - *tab_series
+        - *tab_films
+        - type: custom:button-card
+          template: tab
+          name: Top 2000
+          icon: mdi:radio
+          variables:
+            path: /dashboard-huis/media-top2000
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-huis/media-top2000

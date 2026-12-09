@@ -24,6 +24,15 @@ Gaming Status Cards, Calendar & Tasks Card en Kiosk Mode.
 Verder in Home Assistant: de integraties Fully Kiosk Browser (de tablet), Stellantis (de auto) en Local To-do, met de
 takenlijsten `todo.dagelijks` (heet "Samen"), `todo.vincent` en `todo.carleen`, plus de aparte boodschappenlijst `todo.boodschappen` (niet bij de taken of de agenda; wie de zone Boodschappen AH binnenkomt krijgt de open items per WhatsApp).
 
+### De Top 2000
+
+De Top 2000 op Home (de kaart onder de muziek en de melding) en op Media (de tegel, de tab en de pagina `media-top2000`) werkt met twee dingen:
+
+- de integratie NPO Radio 2 Top 2000 ([vinnie1234/HomeAssisantTop2000](https://github.com/vinnie1234/HomeAssisantTop2000), via HACS). Daar voeg je ook de stemmen van Vincent en Carleen toe (kaart Top 2000, tab Lijst, tik een nummer, Gestemd door), en de kaart `custom:top2000-card` met de hele lijst komt van die integratie;
+- NetDaemon, app `Top2000Votes`: die zet `sensor.top2000_dashboard` op `uit`, `aan` of `melding`. Alles van de Top 2000 staat achter die sensor en is alleen te zien van een dag voor de eerste tot een dag na de laatste uitzending. De app stuurt ook de melding op Home en om 00:00 het WhatsApp-bericht met de nummers van die dag.
+
+De integratie maakt `sensor.top_2000_edition`, `sensor.top_2000_votes` en `media_player.top_2000_now_playing`. Die namen komen uit de Engelse namen van de entiteiten; heeft Home Assistant bij het toevoegen een andere taal gebruikt, controleer ze dan onder Ontwikkelhulpmiddelen → Status en pas ze aan in `automation/Helpers/Top2000Reader.cs` en in `cards/top2000_*.yaml`, `views/media.yaml` en `templates/button_card_templates.yaml`.
+
 ## Installeren (eenmalig)
 
 1. Kopieer deze map naar Home Assistant als `/config/dashboards/huis/`

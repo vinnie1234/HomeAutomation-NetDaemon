@@ -29,4 +29,14 @@ public static class AssistantPeople
         string.Equals(id, Vincent.Id, StringComparison.OrdinalIgnoreCase) ? Vincent
         : string.Equals(id, Carleen.Id, StringComparison.OrdinalIgnoreCase) ? Carleen
         : null;
+
+    /// <summary>
+    /// Gets a person by their person entity in Home Assistant.
+    /// </summary>
+    /// <param name="entityId">The entity id (for example <c>person.carleen</c>).</param>
+    /// <returns>The person, or null when it is neither of them.</returns>
+    public static AssistantPerson? ByEntityId(string? entityId) =>
+        string.Equals(entityId, Vincent.EntityId, StringComparison.OrdinalIgnoreCase) ? Vincent
+        : string.Equals(entityId, Carleen.EntityId, StringComparison.OrdinalIgnoreCase) ? Carleen
+        : null;
 }
