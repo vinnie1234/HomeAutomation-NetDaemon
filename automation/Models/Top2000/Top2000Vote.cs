@@ -3,7 +3,7 @@ using Automation.Models.Persons;
 namespace Automation.Models.Top2000;
 
 /// <summary>
-/// A track of the Top 2000 that one of us voted for, as the integration publishes it in <c>sensor.top_2000_votes</c>.
+/// A track of the Top 2000 that one of us voted for, as the integration publishes it in <c>sensor.top_2000_stemmen</c>.
 /// </summary>
 /// <param name="Person">Who voted for it.</param>
 /// <param name="Position">The position in the list of the edition on show.</param>
@@ -13,7 +13,7 @@ namespace Automation.Models.Top2000;
 public sealed record Top2000Vote(AssistantPerson Person, int Position, string Artist, string Title, DateTimeOffset? At);
 
 /// <summary>
-/// The track of the Top 2000 that plays right now, as the integration publishes it in <c>media_player.top_2000_now_playing</c>.
+/// The track of the Top 2000 that plays right now, as the integration publishes it in <c>media_player.top_2000_nu_gedraaid</c>.
 /// </summary>
 /// <param name="Position">The position in the list.</param>
 /// <param name="Artist">The artist.</param>

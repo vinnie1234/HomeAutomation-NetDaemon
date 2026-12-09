@@ -11,13 +11,13 @@ namespace Automation.Helpers;
 public static class Top2000Reader
 {
     /// <summary>The edition: the year, and the attributes <c>starts_at</c> and <c>ends_at</c>.</summary>
-    public const string EditionId = "sensor.top_2000_edition";
+    public const string EditionId = "sensor.top_2000_editie";
 
     /// <summary>The votes: the attribute <c>persons</c> has the tracks of every person.</summary>
-    public const string VotesId = "sensor.top_2000_votes";
+    public const string VotesId = "sensor.top_2000_stemmen";
 
     /// <summary>The track that plays now.</summary>
-    public const string PlayerId = "media_player.top_2000_now_playing";
+    public const string PlayerId = "media_player.top_2000_nu_gedraaid";
 
     /// <summary>
     /// Reads when the first and the last track of the edition are on the radio.
