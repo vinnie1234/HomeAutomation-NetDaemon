@@ -684,6 +684,28 @@ sections:
           template: advent_alert
         grid_options:
           columns: 12
+      # Top 2000: een nummer waar een van ons op gestemd heeft draait nu of komt dit uur (sensor.top2000_dashboard van NetDaemon Top2000Votes staat dan
+      # op "melding", met de tekst in melding_titel en melding_label); alleen rond de uitzending. Tik opent de pagina Top 2000.
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.top2000_dashboard
+            state: melding
+        card:
+          type: custom:button-card
+          template: alert
+          entity: sensor.top2000_dashboard
+          icon: mdi:radio
+          variables:
+            color: 255, 122, 89
+            pulse: true
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-huis/media-top2000
+          name: '[[[ return entity?.attributes?.melding_titel ?? ""; ]]]'
+          label: '[[[ return entity?.attributes?.melding_label ?? ""; ]]]'
+        grid_options:
+          columns: 12
       # Open issues of pull requests in een van de GitHub-repositories (sensor.git_open_items); alleen voor Vincent, tik opent het overzicht op zijn pagina
       - type: conditional
         conditions:
@@ -1145,8 +1167,9 @@ sections:
   - type: grid
     cards:
       - !include ../cards/camera_woonkamer.yaml
-      # Eerst de muziek, daaronder de PlayStation en de TV (alleen zichtbaar als er iets aan staat)
+      # Eerst de muziek, daaronder de Top 2000 (alleen rond de uitzending), de PlayStation en de TV (alleen zichtbaar als er iets aan staat)
       - !include ../cards/muziek_nu.yaml
+      - !include ../cards/top2000_nu.yaml
       - type: conditional
         conditions:
           - condition: state

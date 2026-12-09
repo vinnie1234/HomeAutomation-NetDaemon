@@ -1,0 +1,95 @@
+# Media → Top 2000: wat er nu draait, de nummers waar Vincent en Carleen op gestemd hebben en wanneer die komen, en de hele lijst.
+# Alles komt uit de integratie NPO Radio 2 Top 2000 en is alleen te zien van een dag voor de eerste tot een dag na de laatste uitzending
+# (sensor.top2000_dashboard van NetDaemon Top2000Votes; buiten die dagen is hij "uit" en staat hier alleen een uitleg). De stemmen
+# voeg je toe in de lijst hieronder: tab Lijst, tik een nummer, Gestemd door.
+title: Top 2000
+path: media-top2000
+icon: mdi:radio
+theme: Glass Home
+type: sections
+subview: true
+back_path: /dashboard-huis/media
+max_columns: 3
+dense_section_placement: true
+sections:
+  # Navigatie en Media-menu
+  - type: grid
+    column_span: 3
+    cards:
+      - !include ../navbar.yaml
+      - !include ../cards/media_samenvatting.yaml
+      - !include ../cards/media_tabs.yaml
+
+  # Buiten de uitzending: alleen een uitleg
+  - type: grid
+    column_span: 3
+    cards:
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.top2000_dashboard
+            state_not:
+              - aan
+              - melding
+        card:
+          type: custom:button-card
+          template: glass
+          icon: mdi:radio
+          name: De Top 2000 is er nu niet
+          label: Hij is te zien van een dag voor de eerste tot een dag na de laatste uitzending.
+          show_label: true
+          tap_action:
+            action: none
+          styles:
+            card:
+              - padding: 16px
+        grid_options:
+          columns: full
+
+  - type: grid
+    column_span: 3
+    cards:
+      # De koppen staan achter dezelfde voorwaarde als de kaarten (de anker &top2000_aan), zodat er buiten de uitzending niets van over is
+      - type: conditional
+        conditions: &top2000_aan
+          - condition: state
+            entity: sensor.top2000_dashboard
+            state:
+              - aan
+              - melding
+        card:
+          type: heading
+          heading: Nu
+          heading_style: title
+          icon: mdi:radio
+      - !include ../cards/top2000_nu.yaml
+
+  - type: grid
+    column_span: 3
+    cards:
+      - type: conditional
+        conditions: *top2000_aan
+        card:
+          type: heading
+          heading: Onze nummers
+          heading_style: title
+          icon: mdi:thumb-up-outline
+      - !include ../cards/top2000_stemmen.yaml
+
+  - type: grid
+    column_span: 3
+    cards:
+      - type: conditional
+        conditions: *top2000_aan
+        card:
+          type: heading
+          heading: De hele lijst
+          heading_style: title
+          icon: mdi:playlist-music
+      - type: conditional
+        conditions: *top2000_aan
+        card:
+          type: custom:top2000-card
+          height: 640
+        grid_options:
+          columns: full

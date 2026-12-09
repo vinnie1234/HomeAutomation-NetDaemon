@@ -1,0 +1,14 @@
+# De nummers waar Vincent en Carleen op gestemd hebben en wanneer ze komen (template top2000_stemmen). Alleen te zien rond de uitzending,
+# zoals cards/top2000_nu.yaml.
+type: conditional
+conditions:
+  - condition: state
+    entity: sensor.top2000_dashboard
+    state:
+      - aan
+      - melding
+card:
+  type: custom:button-card
+  template: top2000_stemmen
+grid_options:
+  columns: full

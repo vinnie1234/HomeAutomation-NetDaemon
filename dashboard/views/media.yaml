@@ -95,6 +95,33 @@ sections:
           navigation_path: /dashboard-huis/media-series
         grid_options:
           columns: 6
+      # Top 2000: alleen rond de uitzending (sensor.top2000_dashboard van NetDaemon Top2000Votes is dan "aan" of "melding")
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.top2000_dashboard
+            state:
+              - aan
+              - melding
+        card:
+          type: custom:button-card
+          template: media_tile
+          name: Top 2000
+          icon: mdi:radio
+          entity: media_player.top_2000_now_playing
+          variables:
+            color: 255, 122, 89
+          label: |
+            [[[
+              const speelt = entity?.state === 'playing' && entity.attributes.media_title;
+              const stem = (entity?.attributes?.voted_by ?? []).length ? ' · ♥ onze stem' : '';
+              return speelt ? `${entity.attributes.media_artist} – ${entity.attributes.media_title}${stem}` : 'Alle nummers, onze stemmen en wanneer ze komen';
+            ]]]
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-huis/media-top2000
+        grid_options:
+          columns: 12
 
   # Snel bedienen en wat er nu speelt
   - type: grid

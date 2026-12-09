@@ -3456,6 +3456,103 @@ mijn_spotify:
       body:
         - width: 100%
 
+# Wat er nu in de Top 2000 draait (de integratie NPO Radio 2 Top 2000: media_player.top_2000_now_playing): hoes, positie in de lijst, titel en
+# artiest, en van wie de stem is als een van ons het nummer koos. Op Home onder de muziek en op Media → Top 2000; alleen zichtbaar als de
+# Top 2000 te zien is (sensor.top2000_dashboard, zie cards/top2000_nu.yaml). Tik opent de pagina Top 2000.
+top2000_nu:
+  template: glass
+  entity: media_player.top_2000_now_playing
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  variables:
+    accent: '#ffb060'
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/media-top2000
+  custom_fields:
+    body: |
+      [[[
+        const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const a = entity?.attributes ?? {};
+        const speelt = entity?.state === 'playing' && !!a.media_title;
+        const namen = (a.voted_by ?? []).map(id => String(states[id]?.attributes?.friendly_name ?? id.replace(/^person\./, '')).split(' ')[0]);
+        const cover = speelt && a.entity_picture
+          ? `<img src="${esc(a.entity_picture)}" style="width:72px;height:72px;border-radius:14px;object-fit:cover;flex:0 0 auto;box-shadow:0 6px 18px rgba(0,0,0,0.35)">`
+          : `<div style="width:72px;height:72px;border-radius:14px;flex:0 0 auto;background:rgba(255,176,96,0.18);display:flex;align-items:center;justify-content:center">
+               <ha-icon icon="mdi:radio" style="--mdc-icon-size:30px;color:#ffb060"></ha-icon></div>`;
+        const kop = !speelt ? 'Top 2000 · even geen muziek'
+          : a.top2000_position ? `▶ Top 2000 · #${a.top2000_position}` : '▶ Radio 2 · niet in de Top 2000';
+        const stem = namen.length ? `<div style="font-size:13px;font-weight:700;color:#ff7a9c">♥ Stem van ${esc(namen.join(' en '))}</div>` : '';
+        return `<div style="display:flex;align-items:center;gap:14px;text-align:left;min-height:72px;cursor:pointer">
+            ${cover}
+            <div style="flex:1;min-width:0">
+              <div style="font-size:12px;color:#ffb060;font-weight:600">${kop}</div>
+              <div style="font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${speelt ? esc(a.media_title) : 'Er draait nu geen nummer'}</div>
+              <div style="font-size:13px;opacity:0.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${speelt ? esc(a.media_artist) : 'Nieuws, een presentator of een pauze'}</div>
+              ${stem}
+            </div></div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 12px 14px
+    custom_fields:
+      body:
+        - width: 100%
+
+# De nummers waar wij op gestemd hebben (sensor.top_2000_votes van de integratie), per persoon op volgorde van uitzending: wanneer ze komen
+# (dag en tijd), de positie, en of ze al gedraaid zijn. Het eerstvolgende nummer van elk valt op. Vincent is blauw en Carleen roze, zoals op de
+# agenda. De stemmen zelf voeg je toe in de Top 2000-kaart (tabblad Lijst, tik een nummer, Gestemd door).
+top2000_stemmen:
+  template: glass
+  entity: sensor.top_2000_votes
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  variables:
+    accent: '#ffb060'
+  tap_action:
+    action: none
+  custom_fields:
+    body: |
+      [[[
+        const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const personen = [['person.vincent_maarschalkerweerd', 'Vincent', '91, 157, 255'], ['person.carleen', 'Carleen', '244, 114, 182']];
+        const perPersoon = entity?.attributes?.persons ?? {};
+        const nu = Date.now();
+        const dag = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
+        const tijd = new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+        const blok = ([id, naam, kleur]) => {
+          const tracks = perPersoon[id] ?? [];
+          const volgende = tracks.find(t => t.broadcast && Date.parse(t.broadcast) > nu);
+          const rij = t => {
+            const at = t.broadcast ? new Date(t.broadcast) : null;
+            const gedraaid = at && at.getTime() <= nu;
+            const wanneer = at ? `${dag.format(at)} · ${tijd.format(at)}` : 'tijd nog onbekend';
+            const eerstvolgende = t === volgende;
+            return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;
+                background:${eerstvolgende ? `rgba(${kleur}, 0.22)` : 'rgba(255,255,255,0.04)'};border:1px solid ${eerstvolgende ? `rgba(${kleur}, 0.6)` : 'transparent'};opacity:${gedraaid ? 0.55 : 1}">
+                <div style="flex:0 0 auto;min-width:92px;font-size:12px;font-weight:600">${eerstvolgende ? 'Volgende · ' : ''}${esc(wanneer)}</div>
+                <div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>#${t.position}</b> ${esc(t.artist)} – ${esc(t.title)}</div>
+                <ha-icon icon="${gedraaid ? 'mdi:check-circle-outline' : 'mdi:clock-outline'}" style="--mdc-icon-size:18px;flex:0 0 auto"></ha-icon></div>`;
+          };
+          return `<div style="flex:1 1 320px;min-width:0">
+              <div style="font-size:14px;font-weight:700;margin-bottom:8px;color:rgb(${kleur})">${naam} · ${tracks.length} ${tracks.length === 1 ? 'nummer' : 'nummers'}</div>
+              <div style="display:flex;flex-direction:column;gap:6px">${tracks.length ? tracks.map(rij).join('') : '<div style="font-size:12px;opacity:0.7">Nog geen nummers gekozen</div>'}</div></div>`;
+        };
+        return `<div style="display:flex;flex-wrap:wrap;gap:18px;text-align:left">${personen.map(blok).join('')}</div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 14px
+    custom_fields:
+      body:
+        - width: 100%
+
 # Verwachting per uur als strook die je horizontaal doorschuift: tijd, icoon, temperatuurlijn, regen (mm en kans).
 # Bron: sensor.weer_verwachting_per_uur (template-sensor met het attribuut forecast, zie README).
 forecast_strip:
