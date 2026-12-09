@@ -108,7 +108,7 @@ sections:
           template: media_tile
           name: Top 2000
           icon: mdi:radio
-          entity: media_player.top_2000_now_playing
+          entity: media_player.top_2000_nu_gedraaid
           variables:
             color: 255, 122, 89
           label: |

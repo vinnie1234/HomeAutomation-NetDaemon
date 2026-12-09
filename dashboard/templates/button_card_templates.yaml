@@ -3456,12 +3456,12 @@ mijn_spotify:
       body:
         - width: 100%
 
-# Wat er nu in de Top 2000 draait (de integratie NPO Radio 2 Top 2000: media_player.top_2000_now_playing): hoes, positie in de lijst, titel en
+# Wat er nu in de Top 2000 draait (de integratie NPO Radio 2 Top 2000: media_player.top_2000_nu_gedraaid): hoes, positie in de lijst, titel en
 # artiest, en van wie de stem is als een van ons het nummer koos. Op Home onder de muziek en op Media → Top 2000; alleen zichtbaar als de
 # Top 2000 te zien is (sensor.top2000_dashboard, zie cards/top2000_nu.yaml). Tik opent de pagina Top 2000.
 top2000_nu:
   template: glass
-  entity: media_player.top_2000_now_playing
+  entity: media_player.top_2000_nu_gedraaid
   triggers_update: all
   show_icon: false
   show_name: false
@@ -3502,12 +3502,12 @@ top2000_nu:
       body:
         - width: 100%
 
-# De nummers waar wij op gestemd hebben (sensor.top_2000_votes van de integratie), per persoon op volgorde van uitzending: wanneer ze komen
+# De nummers waar wij op gestemd hebben (sensor.top_2000_stemmen van de integratie), per persoon op volgorde van uitzending: wanneer ze komen
 # (dag en tijd), de positie, en of ze al gedraaid zijn. Het eerstvolgende nummer van elk valt op. Vincent is blauw en Carleen roze, zoals op de
 # agenda. De stemmen zelf voeg je toe in de Top 2000-kaart (tabblad Lijst, tik een nummer, Gestemd door).
 top2000_stemmen:
   template: glass
-  entity: sensor.top_2000_votes
+  entity: sensor.top_2000_stemmen
   triggers_update: all
   show_icon: false
   show_name: false
