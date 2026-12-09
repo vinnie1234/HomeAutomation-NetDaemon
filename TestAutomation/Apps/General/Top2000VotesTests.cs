@@ -114,11 +114,12 @@ public class Top2000VotesTests
     }
 
     [Theory]
-    [InlineData(12, 23, 12, "uit")]
-    [InlineData(12, 24, 0, "aan")]
+    [InlineData(12, 13, 23, "uit")]
+    [InlineData(12, 14, 0, "aan")]
+    [InlineData(12, 24, 12, "aan")]
     [InlineData(12, 26, 12, "aan")]
     [InlineData(12, 31, 22, "aan")]
-    public void TheTop2000_IsShownFromTheDayBeforeTheFirstTrack(int month, int day, int hour, string state)
+    public void TheTop2000_IsShownFromTheMondayOfTheWeekBeforeTheFirstTrack(int month, int day, int hour, string state)
     {
         Start(Dutch(month, day, hour, 30));
 
@@ -137,12 +138,12 @@ public class Top2000VotesTests
     }
 
     [Fact]
-    public void TheDashboard_GoesFromOffToOn_WhenTheDayBeforeStarts()
+    public void TheDashboard_GoesFromOffToOn_WhenTheMondayOfTheWeekBeforeStarts()
     {
-        Start(Dutch(12, 23, 12));
+        Start(Dutch(12, 13, 12));
         PublishedState().Should().Be("uit");
 
-        At(Dutch(12, 24, 0, 1));
+        At(Dutch(12, 14, 0, 1));
 
         PublishedState().Should().Be("aan");
     }
@@ -161,7 +162,7 @@ public class Top2000VotesTests
     {
         Start(Dutch(12, 26, 12));
 
-        PublishedAttributes().GetProperty("venster_van").GetString().Should().Be("2026-12-24");
+        PublishedAttributes().GetProperty("venster_van").GetString().Should().Be("2026-12-14");
         PublishedAttributes().GetProperty("venster_tot").GetString().Should().Be("2027-01-01");
         PublishedAttributes().GetProperty("start").GetString().Should().Be("2026-12-25T00:02:00+01:00");
         PublishedAttributes().GetProperty("eind").GetString().Should().Be("2026-12-31T23:51:03+01:00");
@@ -281,6 +282,21 @@ public class Top2000VotesTests
         Start(Dutch(12, 23, 23));
 
         At(Dutch(12, 24, 0, 0, 1));
+
+        Messages().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void BeforeTheWindow_NoMessageIsSent_EvenWhenTheListHasTracksThatDay()
+    {
+        Start(Dutch(12, 12, 23));
+        SetState(Top2000Reader.VotesId, "1", new
+        {
+            year = 2026,
+            persons = new Dictionary<string, object[]> { [CarleenId] = [new { position = 348, artist = "The Scene", title = "Blauw", broadcast = "2026-12-13T14:46:58+01:00" }] }
+        });
+
+        At(Dutch(12, 13, 0, 0, 1));
 
         Messages().Should().BeEmpty();
     }

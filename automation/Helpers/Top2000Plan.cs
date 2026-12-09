@@ -37,11 +37,16 @@ public sealed record Top2000Alert(string Title, string Label);
 /// </summary>
 public static class Top2000Plan
 {
-    /// <summary>The days the dashboard shows the Top 2000 before the first track.</summary>
-    public const int DaysBefore = 1;
+    /// <summary>
+    /// The weeks before the week of the first track that the dashboard starts showing the Top 2000, on the Monday of that week (the list of 2026
+    /// starts on Friday 25 December, so it is shown from Monday 14 December).
+    /// </summary>
+    public const int WeeksBefore = 1;
 
     /// <summary>The days the dashboard keeps showing it after the last track (the number one), so after the broadcast and not after its start.</summary>
     public const int DaysAfter = 1;
+
+    private const int DaysInAWeek = 7;
 
     /// <summary>
     /// How long a track counts as "this hour" after its time: a few minutes is a song, and the radio can be late. After that the alert goes,
@@ -57,8 +62,10 @@ public static class Top2000Plan
     /// <returns>The window, or null when the list has no times (it is not published yet).</returns>
     public static Top2000Window? WindowOf(DateTimeOffset? firstTrackAt, DateTimeOffset? lastTrackAt) =>
         firstTrackAt is { } first && lastTrackAt is { } last
-            ? new Top2000Window(DayOf(first).AddDays(-DaysBefore), DayOf(last).AddDays(DaysAfter))
+            ? new Top2000Window(MondayOf(DayOf(first)).AddDays(-DaysInAWeek * WeeksBefore), DayOf(last).AddDays(DaysAfter))
             : null;
+
+    private static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + DaysInAWeek - 1) % DaysInAWeek));
 
     /// <summary>
     /// Gets what the Top 2000 asks of the dashboard.
