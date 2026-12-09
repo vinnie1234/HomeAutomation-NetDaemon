@@ -13,8 +13,8 @@ namespace Automation.apps.General.Fun;
 /// integration) become an alert on Home when one of them plays that hour, and a WhatsApp message to both of us at midnight with the
 /// tracks of that day.
 /// <para>
-/// The dashboard shows nothing of the Top 2000 outside <see cref="Top2000Plan.DaysBefore"/> day before the first track until
-/// <see cref="Top2000Plan.DaysAfter"/> day after the last one, so the sensor <c>sensor.top2000_dashboard</c> says that: <c>uit</c> (show nothing),
+/// The dashboard shows nothing of the Top 2000 before the Monday of the week before the first track (<see cref="Top2000Plan.WeeksBefore"/> week
+/// before the week it starts in) and after <see cref="Top2000Plan.DaysAfter"/> day after the last one, so the sensor <c>sensor.top2000_dashboard</c> says that: <c>uit</c> (show nothing),
 /// <c>aan</c> or <c>melding</c> (one of our tracks plays now or this hour, with the text in <c>melding_titel</c> and <c>melding_label</c>).
 /// The integration publishes the times of the edition in <see cref="Top2000Reader.EditionId"/>, so the days follow the list of the year.
 /// </para>

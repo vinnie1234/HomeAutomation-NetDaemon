@@ -23,20 +23,35 @@ public class Top2000PlanTests
     // ---- the days the Top 2000 is shown
 
     [Fact]
-    public void TheWindow_StartsADayBeforeTheFirstTrack_AndEndsADayAfterTheLastOne()
+    public void TheWindow_StartsOnTheMondayOfTheWeekBeforeTheFirstTrack_AndEndsADayAfterTheLastOne()
     {
+        // The first track is on Friday 25 December, in the week of Monday 21 December: the week before starts on Monday 14 December
         var window = Top2000Plan.WindowOf(At(25, 0, 2), At(31, 23, 51));
 
-        window.Should().Be(new Top2000Window(new DateOnly(2026, 12, 24), new DateOnly(2027, 1, 1)));
+        window.Should().Be(new Top2000Window(new DateOnly(2026, 12, 14), new DateOnly(2027, 1, 1)));
+    }
+
+    [Theory]
+    [InlineData(2022, 12, 12)] // the first track is on a Sunday
+    [InlineData(2026, 12, 14)] // Friday
+    [InlineData(2027, 12, 13)] // Saturday
+    [InlineData(2028, 12, 18)] // Monday
+    [InlineData(2029, 12, 17)] // Tuesday
+    public void TheWindow_StartsOnAMonday_AWeekBeforeTheWeekOfTheFirstTrack(int year, int month, int day)
+    {
+        var window = Top2000Plan.WindowOf(new DateTimeOffset(year, 12, 25, 0, 2, 0, TimeSpan.FromHours(1)), new DateTimeOffset(year, 12, 31, 23, 51, 0, TimeSpan.FromHours(1)));
+
+        window!.Value.From.Should().Be(new DateOnly(year, month, day));
+        window.Value.From.DayOfWeek.Should().Be(DayOfWeek.Monday);
     }
 
     [Fact]
     public void TheWindow_ReadsTheDaysOnTheDutchClock_NotInUtc()
     {
-        // 25 December 00:02 Dutch time is still the 24th in UTC, and the Top 2000 starts on the 25th
-        var window = Top2000Plan.WindowOf(new DateTimeOffset(2026, 12, 24, 23, 2, 0, TimeSpan.Zero), At(31, 23, 51));
+        // Monday 25 December 2028 00:02 Dutch time is still Sunday the 24th in UTC, and then the week would be the one before
+        var window = Top2000Plan.WindowOf(new DateTimeOffset(2028, 12, 24, 23, 2, 0, TimeSpan.Zero), new DateTimeOffset(2028, 12, 31, 23, 51, 0, TimeSpan.FromHours(1)));
 
-        window!.Value.From.Should().Be(new DateOnly(2026, 12, 24));
+        window!.Value.From.Should().Be(new DateOnly(2028, 12, 18));
     }
 
     [Theory]
@@ -47,12 +62,13 @@ public class Top2000PlanTests
         Top2000Plan.WindowOf(hasStart ? At(25, 0, 2) : null, hasEnd ? At(31, 23, 51) : null).Should().BeNull();
 
     [Theory]
-    [InlineData(23, false)]
+    [InlineData(13, false)]
+    [InlineData(14, true)]
     [InlineData(24, true)]
     [InlineData(25, true)]
     [InlineData(28, true)]
     [InlineData(31, true)]
-    public void TheTop2000_IsShownFromTheDayBefore_UntilTheDayAfterTheLastTrack(int day, bool shown)
+    public void TheTop2000_IsShownFromTheMondayOfTheWeekBefore_UntilTheDayAfterTheLastTrack(int day, bool shown)
     {
         var window = Top2000Plan.WindowOf(At(25, 0, 2), At(31, 23, 51));
 
