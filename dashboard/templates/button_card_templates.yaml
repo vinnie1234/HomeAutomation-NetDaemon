@@ -6821,7 +6821,7 @@ git_repos:
       [[[
         const repos = entity?.attributes?.repos;
         if (!Array.isArray(repos) || !repos.length) {
-          return '<div style="opacity:.65;padding:6px 2px;text-align:left">Geen repositories gevonden (de integratie GitHub en de sensor Git open items)</div>';
+          return '<div style="opacity:.65;padding:6px 2px;text-align:left;white-space:normal;line-height:1.35">Geen repositories gevonden (de integratie GitHub en de sensor Git open items)</div>';
         }
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const link = (url, html, style = '') => url
