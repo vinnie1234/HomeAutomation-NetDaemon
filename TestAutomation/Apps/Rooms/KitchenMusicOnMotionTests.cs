@@ -56,7 +56,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.Received(1).PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.Received(1).PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.Received(1).PlaySpotify(
+        ctx.Spotcast.Received(1).PlayRoomMusic(
             Arg.Is<MediaPlayerEntity>(e => e.EntityId == KitchenPlayer),
             Arg.Any<string>());
     }
@@ -83,7 +83,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     // ── Guard: niet aan het werk ────────────────────────────────────────────
@@ -97,7 +97,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     // ── Guard: Spotify speelt niet ──────────────────────────────────────────
@@ -111,7 +111,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     // ── Guard: TV uit ───────────────────────────────────────────────────────
@@ -125,7 +125,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     // ── Guard: niemand slapend ──────────────────────────────────────────────
@@ -151,7 +151,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.Received(1).PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.Received(1).PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     // ── Guard: 15-minuten cooldown ──────────────────────────────────────────
@@ -212,7 +212,7 @@ public class KitchenMusicOnMotionTests
         // Motion immediately after — cooldown must block playback
         TriggerMotion(ctx);
 
-        ctx.Spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.Received(1).PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.Received(1).PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     // ── Guard: keuken speelt al ─────────────────────────────────────────────
@@ -248,7 +248,7 @@ public class KitchenMusicOnMotionTests
 
         TriggerMotion(ctx);
 
-        ctx.Spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        ctx.Spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
     }
 
     // ── Stop: away en TV ────────────────────────────────────────────────────

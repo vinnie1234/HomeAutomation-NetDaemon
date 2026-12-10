@@ -8,7 +8,7 @@ using static Automation.Globals;
 namespace Automation.apps.Rooms.Kitchen;
 
 /// <summary>
-/// Starts Spotify on the kitchen speaker when motion is detected in the living room,
+/// Starts Spotify (or NPO Radio 2 while the Top 2000 is on) on the kitchen speaker when motion is detected in the living room,
 /// provided all guards are satisfied.
 /// </summary>
 [NetDaemonApp(Id = nameof(KitchenMusicOnMotion))]
@@ -166,6 +166,6 @@ public class KitchenMusicOnMotion : BaseApp
 
         Logger.LogInformation("Starting kitchen music on nestmini9818");
         var (url, account) = SpotifyChoice.Resolve(HaContext, _config, SpotifyRoom.Keuken, Vincent.IsHome, Carleen.IsHome);
-        if (!string.IsNullOrEmpty(url)) _spotcast.PlaySpotify(Entities.MediaPlayer.Nestmini9818, url, account);
+        _spotcast.PlayRoomMusic(Entities.MediaPlayer.Nestmini9818, url, account);
     }
 }

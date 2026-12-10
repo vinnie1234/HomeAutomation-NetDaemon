@@ -85,6 +85,25 @@ public class Top2000PlanTests
         Top2000Plan.StatusOf(window, new DateOnly(year, month, day), isAlert: false).Should().Be(shown ? Top2000Status.On : Top2000Status.Off);
     }
 
+    // ---- when the Top 2000 is on the radio (NPO Radio 2 plays it instead of the playlists)
+
+    [Theory]
+    [InlineData(24, 23, 59, false)]
+    [InlineData(25, 0, 1, false)]
+    [InlineData(25, 0, 2, true)]
+    [InlineData(28, 12, 0, true)]
+    [InlineData(31, 23, 56, true)]
+    [InlineData(31, 23, 58, false)]
+    public void TheTop2000IsOnTheRadio_FromTheFirstTrack_UntilTheLastTrackIsOver(int day, int hour, int minute, bool onAir) =>
+        Top2000Plan.IsOnAir(At(25, 0, 2), At(31, 23, 51, 3), At(day, hour, minute)).Should().Be(onAir);
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public void WithoutTheTimesOfTheList_TheTop2000IsNotOnTheRadio(bool hasStart, bool hasEnd) =>
+        Top2000Plan.IsOnAir(hasStart ? At(25, 0, 2) : null, hasEnd ? At(31, 23, 51) : null, At(27, 12, 0)).Should().BeFalse();
+
     [Fact]
     public void WithoutAWindow_NothingIsShown_EvenWithAnAlert() =>
         Top2000Plan.StatusOf(null, new DateOnly(2026, 12, 27), isAlert: true).Should().Be(Top2000Status.Off);

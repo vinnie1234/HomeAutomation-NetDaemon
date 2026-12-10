@@ -136,7 +136,7 @@ public class ChristmasTree : BaseApp
             Logger.LogWarning("No Christmas playlist (not set on the Muziek page, not in config.json as SpotifyKerstUrl), no Christmas music");
             return;
         }
-        _spotcast.PlaySpotify(Entities.MediaPlayer.Nestmini9818, url, account);
+        _spotcast.PlayRoomMusic(Entities.MediaPlayer.Nestmini9818, url, account);
         Logger.LogInformation("Christmas music started");
     }
 }

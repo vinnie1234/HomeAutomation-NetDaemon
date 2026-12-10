@@ -107,7 +107,7 @@ public class ChristmasTreeTests
 
         Change(ChristmasTree.MusicButton, "unknown", "2026-11-09T10:00:00+00:00");
 
-        _ctx.Spotcast.Received(1).PlaySpotify(Arg.Is<MediaPlayerEntity>(m => m.EntityId == ChristmasTree.Speaker), Playlist);
+        _ctx.Spotcast.Received(1).PlayRoomMusic(Arg.Is<MediaPlayerEntity>(m => m.EntityId == ChristmasTree.Speaker), Playlist);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public class ChristmasTreeTests
 
         Change(ChristmasTree.MusicButton, "unknown", "2026-11-09T10:00:00+00:00");
 
-        _ctx.Spotcast.DidNotReceiveWithAnyArgs().PlaySpotify(null!, null!);
+        _ctx.Spotcast.DidNotReceiveWithAnyArgs().PlayRoomMusic(null!, null!);
     }
 
     [Theory]

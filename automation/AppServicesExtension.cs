@@ -44,7 +44,7 @@ internal static class AppServicesExtension
                         provider.GetRequiredService<IScheduler>(),
                         provider.GetRequiredService<IOptions<AppConfiguration>>(),
                         provider.GetRequiredService<ILogger<LivingRoomPresenceService>>()))
-                .AddScoped<ISpotcast>(provider => new Spotcast(provider.GetRequiredService<IHaContext>()))
+                .AddScoped<ISpotcast>(provider => new Spotcast(provider.GetRequiredService<IHaContext>(), provider.GetRequiredService<IScheduler>()))
                 .AddScoped<IEntityManager>(provider =>
                     new EntityManager(
                         provider.GetRequiredService<IMqttEntityManager>(),

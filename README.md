@@ -33,7 +33,8 @@ Highlights:
   screen): controls, browsing and searching playlists and albums, choosing the device (also every Google Cast speaker)
 - **Top 2000** — around the NPO Radio 2 Top 2000 (from the Monday of the week before the first track until a day after the last one): what plays
   on Home next to the music, a page under Media with the whole list and the tracks Vincent and Carleen voted for and when
-  they come, an alert on Home when one of them plays that hour, and a WhatsApp message at midnight with the tracks of that day
+  they come, an alert on Home when one of them plays that hour, and a WhatsApp message at midnight with the tracks of that day.
+  While it is on the radio, the music the house starts by itself (shower, kitchen, the Christmas button) is NPO Radio 2 (Radio Browser) instead of the playlists
 - **Notifications** — Discord, the mobile app, text-to-speech and a WhatsApp assistant (text and voice notes)
 - **Activity log** — every action of NetDaemon is written down with why it happened (what triggered it) and under which
   conditions (the states it looked at); numbers that count along are logged at most every 30 minutes
@@ -198,7 +199,7 @@ dotnet test
 - **[Bathroom](docs/apps/bathroom-lights.md)** - Motion detection, shower mode, music automation
 - **[Bedroom](docs/apps/bedroom-lights.md)** - Light automation for the bedroom
 - **[Hall](docs/apps/hall-lights.md)** - Motion detection and light brightness in the hallway
-- **Kitchen Music** - Music in the kitchen on motion when nobody is working
+- **Kitchen Music** - Music in the kitchen on motion when nobody is working (NPO Radio 2 while the Top 2000 is on the radio)
 - **[Living Room](docs/apps/living-room.md)** - Lighting, TV automation and gaming mode
 - **Tablet Screen** - Wakes the living room tablet (Fully Kiosk) on motion, wake-up times, coming home and alerts, and turns it off
 
