@@ -58,6 +58,7 @@ private void TurnOnPlafond(EventModel eventModel)
 - **Dimmed Ambiance**: Automatically dims lights for optimal viewing
 - **Behind-TV Lighting**: Activates accent lighting behind TV
 - **Eye Comfort**: Reduces eye strain during viewing
+- **Working at Home**: While Vincent is home, the work switch is on and the work laptop is on, the bedroom lights (ceiling and night stand) stay as they are: the bedroom is his office then
 
 #### 🔄 State Restoration
 - **Memory Function**: Remembers lighting state before TV activation

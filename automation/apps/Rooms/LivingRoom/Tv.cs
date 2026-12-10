@@ -1,4 +1,5 @@
 using System.Reactive.Concurrency;
+using Automation.apps.General.Work;
 using Automation.Configuration;
 using Automation.Enum;
 using Automation.Helpers;
@@ -14,6 +15,12 @@ public class Tv : BaseApp
     /// Gets a value indicating whether the system is in working mode.
     /// </summary>
     private bool IsWorking => Entities.InputBoolean.Working.IsOn();
+
+    /// <summary>
+    /// Gets a value indicating whether Vincent works at home: he is home, the work switch is on and the work laptop is on (its entities are
+    /// unavailable while it is off). The bedroom is his office then.
+    /// </summary>
+    private bool WorksAtHome => Vincent.IsHome && IsWorking && WorkLaptop.IsOnline(HaContext);
 
     /// <summary>
     /// Gets a value indicating whether light automations are disabled.
@@ -133,8 +140,14 @@ public class Tv : BaseApp
             Entities.Light.HueFilamentBulb1.TurnOff();
             Entities.Light.HueFilamentBulb2.TurnOff();
             Entities.Light.LampenKeuken.TurnOff();
-            Entities.Light.Plafondslaapkamer.TurnOff();
-            Entities.Light.Nachtkastje.TurnOff();
+
+            // Working at home the bedroom lights stay as they are: a TV in the living room is no reason to sit in the dark
+            if (!WorksAtHome)
+            {
+                Entities.Light.Plafondslaapkamer.TurnOff();
+                Entities.Light.Nachtkastje.TurnOff();
+            }
+
             Logger.LogDebug("Movie time started!");
         }
     }
