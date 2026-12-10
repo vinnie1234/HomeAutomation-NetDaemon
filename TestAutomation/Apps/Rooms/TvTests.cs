@@ -19,6 +19,16 @@ public class TvTests
         ctx.HaContext.GetState("input_boolean.awaycarleen").Returns(new EntityState { EntityId = "input_boolean.awaycarleen", State = "off" });
     }
 
+    /// <summary>The TV goes on and stays on until the movie scene starts.</summary>
+    private static void TurnTvOn(AppTestContext ctx)
+    {
+        ctx.ChangeStateFor("media_player.tv").FromState("off").ToState("on");
+        ctx.HaContextMock.ProcessPendingOperations();
+        ctx.AdvanceTimeBy(Tv.TurnOnDelay.Ticks);
+        ctx.HaContextMock.ProcessPendingOperations();
+        Thread.Sleep(50);
+    }
+
     [Fact]
     public void TvTurnsOn_ActivatesMovieScene_WhenLightAutomationsEnabled()
     {
@@ -92,6 +102,47 @@ public class TvTests
         ctx.VerifyCallService("light", "turn_off", "hue_filament_bulb_1", times: 1);
         ctx.VerifyCallService("light", "turn_off", "hue_filament_bulb_2", times: 1);
         ctx.VerifyCallService("light", "turn_off", "lampen_keuken", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "plafondslaapkamer", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "nachtkastje", times: 1);
+    }
+
+    [Fact]
+    public void TvTurnsOn_KeepsTheBedroomLights_WhenWorkingAtHomeWithTheLaptopOn()
+    {
+        // Arrange - Vincent is home, the work switch is on and the work laptop is on (its sensors are only available then)
+        var ctx = AppTestContext.NewWithScheduler();
+        SetupDefaultStates(ctx);
+        ctx.WithEntityState("input_boolean.working", "on");
+        ctx.WithEntityState("sensor.werk_laptop_uptime", "3600");
+        ctx.InitApp<Tv>();
+
+        // Act
+        TurnTvOn(ctx);
+
+        // Assert - the living room goes to the movie scene, the bedroom (his office) is left alone
+        ctx.VerifyCallService("light", "turn_off", "plafond_woonkamer", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "plafondslaapkamer", times: 0);
+        ctx.VerifyCallService("light", "turn_off", "nachtkastje", times: 0);
+    }
+
+    [Theory]
+    [InlineData("unavailable", "on", "off")]   // the laptop is off
+    [InlineData("3600", "off", "off")]         // the laptop is on, but he is not working (a day off)
+    [InlineData("3600", "on", "on")]           // working, but not at home (the laptop entities would be unavailable too)
+    public void TvTurnsOn_TurnsOffTheBedroomLights_WhenNotWorkingAtHomeWithTheLaptop(string laptop, string working, string awayVincent)
+    {
+        // Arrange
+        var ctx = AppTestContext.NewWithScheduler();
+        SetupDefaultStates(ctx);
+        ctx.WithEntityState("input_boolean.working", working);
+        ctx.WithEntityState("input_boolean.awayvincent", awayVincent);
+        ctx.WithEntityState("sensor.werk_laptop_uptime", laptop);
+        ctx.InitApp<Tv>();
+
+        // Act
+        TurnTvOn(ctx);
+
+        // Assert
         ctx.VerifyCallService("light", "turn_off", "plafondslaapkamer", times: 1);
         ctx.VerifyCallService("light", "turn_off", "nachtkastje", times: 1);
     }
