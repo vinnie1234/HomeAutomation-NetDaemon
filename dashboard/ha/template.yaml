@@ -117,7 +117,10 @@
       default_entity_id: sensor.git_open_items
       icon: mdi:github
       unit_of_measurement: open
+      # now() makes the template render every minute. integration_entities('github') is empty while the GitHub integration is still
+      # loading (after a restart); without this the sensor was rendered once at that moment and stayed empty.
       state: >
+        {% set _ = now() %}
         {% set ns = namespace(n=0) %}
         {% for e in integration_entities('github') if e.endswith('_issues') or e.endswith('_pull_requests') %}
           {% set ns.n = ns.n + (states(e) | int(0)) %}
@@ -125,6 +128,7 @@
         {{ ns.n }}
       attributes:
         repos: >
+          {% set _ = now() %}
           {% set ns = namespace(l=[]) %}
           {% for e in integration_entities('github') | sort if e.endswith('_issues') %}
             {% set p = e[:-7] %}
@@ -137,10 +141,10 @@
               'url': 'https://github.com/' ~ naam,
               'issues': states(p ~ '_issues') | int(0),
               'prs': states(p ~ '_pull_requests') | int(0),
-              'samengevoegd': states(p ~ '_samengevoegde') | int(0),
+              'samengevoegd': states(p ~ '_samengevoegde_pull_requests') | int(states(p ~ '_samengevoegde') | int(0)),
               'sterren': states(p ~ '_sterren') | int(0),
               'forks': states(p ~ '_forks') | int(0),
-              'kijkers': states(p ~ '_kijkers') | int(0),
+              'kijkers': states(p ~ '_watchers') | int(states(p ~ '_kijkers') | int(0)),
               'release': '' if states(rel) in ['unknown', 'unavailable'] else states(rel),
               'release_url': state_attr(rel, 'url') | default('', true),
               'commit': '' if states(com) in ['unknown', 'unavailable'] else states(com),
