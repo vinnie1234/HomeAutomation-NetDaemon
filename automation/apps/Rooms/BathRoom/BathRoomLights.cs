@@ -91,7 +91,7 @@ public class BathRoomLights : BaseApp
     /// <summary>
     /// Handles the automation when the shower is in use.
     /// </summary>
-    /// <summary>Starts the shower playlist (or the radio) of whoever is home, on the account that person chose.</summary>
+    /// <summary>Starts the shower playlist (or the radio) of whoever is home, on the account that person chose; NPO Radio 2 while the Top 2000 is on.</summary>
     private void PlayShowerMusic()
     {
         var room = Carleen.IsHome ? SpotifyRoom.Douche : SpotifyRoom.Radio;
@@ -101,7 +101,7 @@ public class BathRoomLights : BaseApp
             return;
         }
         var (url, account) = SpotifyChoice.Resolve(HaContext, _config, room, Vincent.IsHome, Carleen.IsHome);
-        if (!string.IsNullOrEmpty(url)) _spotcast.PlaySpotify(Entities.MediaPlayer.Googlehome0351, url, account);
+        _spotcast.PlayRoomMusic(Entities.MediaPlayer.Googlehome0351, url, account);
     }
 
     private void DouchingAutomation(bool isOn)

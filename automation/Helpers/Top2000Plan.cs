@@ -68,6 +68,17 @@ public static class Top2000Plan
     private static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + DaysInAWeek - 1) % DaysInAWeek));
 
     /// <summary>
+    /// Gets whether the Top 2000 is on the radio now: from the first track until the last one is over. The dashboard shows it earlier than
+    /// this (see <see cref="WindowOf"/>), but NPO Radio 2 only plays it during the broadcast.
+    /// </summary>
+    /// <param name="firstTrackAt">When the first track of the edition is on the radio.</param>
+    /// <param name="lastTrackAt">When the last track of the edition is on the radio.</param>
+    /// <param name="now">The moment to check.</param>
+    /// <returns>True during the broadcast; false before it, after it and when the list has no times.</returns>
+    public static bool IsOnAir(DateTimeOffset? firstTrackAt, DateTimeOffset? lastTrackAt, DateTimeOffset now) =>
+        firstTrackAt is { } first && lastTrackAt is { } last && now >= first && now < last + TrackLength;
+
+    /// <summary>
     /// Gets what the Top 2000 asks of the dashboard.
     /// </summary>
     /// <param name="window">The days it is shown, if known.</param>

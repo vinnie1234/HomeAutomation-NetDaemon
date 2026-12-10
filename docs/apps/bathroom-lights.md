@@ -14,7 +14,7 @@ The Bathroom Lights app (`BathRoomLights.cs`) provides comprehensive bathroom au
 - **Configurable Timeouts**: Separate day and night timeout periods via input numbers
 
 ### 🚿 Comprehensive Shower Mode
-- **Music Integration**: Automatically starts Spotify via Google Home
+- **Music Integration**: Automatically starts Spotify via Google Home (NPO Radio 2 from Radio Browser instead while the Top 2000 is on the radio)
 - **Volume Control**: Sets audio volume to 40% for shower ambiance
 - **Environmental Control**: Closes roller blinds for privacy
 - **Extended Lighting**: 1-hour timeout with warning notifications

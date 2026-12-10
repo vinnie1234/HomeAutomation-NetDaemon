@@ -234,7 +234,7 @@ public class BathRoomLightsTests
 
         // Assert
         ctx.VerifyCallService("media_player", "volume_set", "googlehome0351");
-        spotcast.Received(1).PlaySpotify(Arg.Any<MediaPlayerEntity>(), "spotify:douche");
+        spotcast.Received(1).PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), "spotify:douche");
         ctx.VerifyCallService("light", "turn_on", "badkamer_spiegel");
         ctx.VerifyCallService("light", "turn_on", "plafond_badkamer");
         // The rollerblind is not moved for now
@@ -258,7 +258,7 @@ public class BathRoomLightsTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        spotcast.DidNotReceive().PlaySpotify(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
+        spotcast.DidNotReceive().PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), Arg.Any<string>());
         ctx.VerifyCallService("light", "turn_on", "badkamer_spiegel");
     }
 
@@ -378,7 +378,7 @@ public class BathRoomLightsTests
 
         // Assert
         ctx.VerifyCallService("media_player", "volume_set", "googlehome0351");
-        spotcast.Received(1).PlaySpotify(Arg.Any<MediaPlayerEntity>(), "spotify:douche");
+        spotcast.Received(1).PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), "spotify:douche");
         ctx.VerifyCallService("media_player", "media_play", "googlehome0351");
     }
 
@@ -458,7 +458,7 @@ public class BathRoomLightsTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        spotcast.DidNotReceiveWithAnyArgs().PlaySpotify(null!, null!);
+        spotcast.DidNotReceiveWithAnyArgs().PlayRoomMusic(null!, null!);
         ctx.VerifyNotCallService("media_player.volume_set");
     }
 
