@@ -1,0 +1,36 @@
+# Weer en verkeer → NS: de routes en vertrekborden van de integratie NS, en wie er in de trein zit (tik op diegene om de trein live op de
+# kaart te volgen). De kaart custom:ns-trains-card komt uit custom_components/ns_trains/www van die integratie (HACS: vinnie1234/HomeAssistantNS).
+title: NS
+path: weer-ns
+icon: mdi:train
+theme: Glass Home
+type: sections
+subview: true
+back_path: /dashboard-huis/weer
+max_columns: 3
+dense_section_placement: true
+sections:
+  - type: grid
+    column_span: 3
+    cards:
+      - !include ../navbar.yaml
+      - !include ../cards/weer_tabs.yaml
+      - !include ../cards/ns_rit_melding.yaml
+
+  # De routes, de vertrekborden en de treinen die nu rijden
+  - type: grid
+    column_span: 3
+    cards:
+      - type: heading
+        heading: NS
+        heading_style: title
+        icon: mdi:train
+      - type: custom:ns-trains-card
+        show_map: true
+        show_riders: true
+        show_boards: true
+        max_upcoming: 3
+        max_board: 6
+        height: 640
+        grid_options:
+          columns: full

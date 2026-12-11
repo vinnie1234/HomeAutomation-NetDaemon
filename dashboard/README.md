@@ -24,6 +24,16 @@ Gaming Status Cards, Calendar & Tasks Card en Kiosk Mode.
 Verder in Home Assistant: de integraties Fully Kiosk Browser (de tablet), Stellantis (de auto) en Local To-do, met de
 takenlijsten `todo.dagelijks` (heet "Samen"), `todo.vincent` en `todo.carleen`, plus de aparte boodschappenlijst `todo.boodschappen` (niet bij de taken of de agenda; wie de zone Boodschappen AH binnenkomt krijgt de open items per WhatsApp).
 
+### NS (tab bij Weer en verkeer)
+
+De tab NS op Weer en verkeer (`views/weer_ns.yaml`, pagina `weer-ns`) toont de routes en vertrekborden van de integratie NS
+([vinnie1234/HomeAssistantNS](https://github.com/vinnie1234/HomeAssistantNS), via HACS, versie 1.1.0 of nieuwer), en wie er in de trein zit:
+welke trein, welke kant op, de volgende halte, en na een tik de trein live op de kaart. De kaart `custom:ns-trains-card` laadt de
+integratie zelf; er hoeft geen resource bij. De tabs staan in `cards/weer_tabs.yaml`, de melding "zit in de trein" (op Weer en verkeer en op
+NS, alleen als iemand onderweg is) in `cards/ns_rit_melding.yaml`; die leest de sensoren "Trein" per persoon van de integratie.
+Een route krijgt een persoon in de integratie (Instellingen → Apparaten en diensten → NS → Route toevoegen); alleen personen met een route
+worden gevolgd, op de locatie van hun `person`-entiteit (de Companion-app).
+
 ### De Top 2000
 
 De Top 2000 op Home (de kaart onder de muziek en de melding) en op Media (de tegel, de tab en de pagina `media-top2000`) werkt met twee dingen:

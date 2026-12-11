@@ -1,0 +1,25 @@
+# Menubalk bovenaan Weer en verkeer: het weer en het verkeer, en de NS (routes, vertrekborden en wie er in de trein zit).
+type: grid
+columns: 2
+square: false
+grid_options:
+  columns: full
+cards:
+  - type: custom:button-card
+    template: tab
+    name: Weer en verkeer
+    icon: mdi:weather-partly-cloudy
+    variables:
+      path: /dashboard-huis/weer
+    tap_action:
+      action: navigate
+      navigation_path: /dashboard-huis/weer
+  - type: custom:button-card
+    template: tab
+    name: NS
+    icon: mdi:train
+    variables:
+      path: /dashboard-huis/weer-ns
+    tap_action:
+      action: navigate
+      navigation_path: /dashboard-huis/weer-ns

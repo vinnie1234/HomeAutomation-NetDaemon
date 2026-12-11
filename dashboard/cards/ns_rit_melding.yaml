@@ -1,0 +1,49 @@
+# Wie er in de trein zit of gaat instappen (de sensoren "Trein" van de integratie NS, per persoon): welke trein, welke kant op en de
+# volgende halte. Alleen zichtbaar als er iemand onderweg is; tik opent de pagina NS met de trein live op de kaart.
+type: custom:auto-entities
+card:
+  type: grid
+  columns: 1
+  square: false
+card_param: cards
+show_empty: false
+grid_options:
+  columns: full
+filter:
+  include:
+    - integration: ns_trains
+      domain: sensor
+      state: on_train
+      options: &rit
+        type: custom:button-card
+        template: summary
+        icon: mdi:train
+        variables:
+          level: |
+            [[[ return (entity.attributes.train?.delay_min ?? 0) >= 5 ? 'warn' : 'ok'; ]]]
+        name: |
+          [[[
+            const a = entity.attributes;
+            const who = states[a.person]?.attributes.friendly_name ?? 'Iemand';
+            const train = a.train?.name ?? 'trein';
+            return entity.state === 'on_train' ? `${who} zit in de ${train}` : `${who} gaat instappen in de ${train}`;
+          ]]]
+        label: |
+          [[[
+            const a = entity.attributes;
+            const time = iso => (iso ? new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : '');
+            if (entity.state === 'boarding') return `Vertrekt ${time(a.boarding?.departure)} van ${a.boarding?.from}`;
+            const parts = [];
+            if (a.train?.direction) parts.push(`richting ${a.train.direction}`);
+            if (a.next) parts.push(`volgende halte ${a.next.name} ${time(a.next.arrival)}${a.next.track ? ' spoor ' + a.next.track : ''}`);
+            else if (a.last) parts.push(`eindstation ${a.last.name}`);
+            if ((a.train?.delay_min ?? 0) > 0) parts.push(`+${a.train.delay_min} min`);
+            return parts.join(' · ');
+          ]]]
+        tap_action:
+          action: navigate
+          navigation_path: /dashboard-huis/weer-ns
+    - integration: ns_trains
+      domain: sensor
+      state: boarding
+      options: *rit
