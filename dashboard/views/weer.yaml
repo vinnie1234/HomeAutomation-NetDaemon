@@ -1,4 +1,5 @@
 # Weer en verkeer: verwachting, buienradar, details, UV en pollen, en daarna het verkeer (woon-werkroute en de ANWB-kaart).
+# Bovenaan de tabs Weer en verkeer en NS (pagina weer-ns), en een melding als iemand in de trein zit.
 title: Weer en verkeer
 path: weer
 icon: mdi:weather-partly-cloudy
@@ -12,6 +13,8 @@ sections:
     column_span: 3
     cards:
       - !include ../navbar.yaml
+      - !include ../cards/weer_tabs.yaml
+      - !include ../cards/ns_rit_melding.yaml
       - type: custom:button-card
         template: summary
         icon: |
