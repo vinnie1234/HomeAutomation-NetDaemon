@@ -37,6 +37,7 @@ filter:
             if (a.train?.direction) parts.push(`richting ${a.train.direction}`);
             if (a.next) parts.push(`volgende halte ${a.next.name} ${time(a.next.arrival)}${a.next.track ? ' spoor ' + a.next.track : ''}`);
             else if (a.last) parts.push(`eindstation ${a.last.name}`);
+            if (a.exit) parts.push(`uitstappen ${a.exit.station}${a.exit.side ? ', deuren ' + (a.exit.side === 'left' ? 'links' : 'rechts') : ''}`);
             if ((a.train?.delay_min ?? 0) > 0) parts.push(`+${a.train.delay_min} min`);
             return parts.join(' · ');
           ]]]
