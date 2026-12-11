@@ -28,9 +28,25 @@ sections:
       - type: custom:ns-trains-card
         show_map: true
         show_riders: true
-        show_boards: true
+        show_boards: false
         max_upcoming: 3
-        max_board: 6
         height: 640
+        grid_options:
+          columns: full
+
+  # De vertrekborden van de stations die je hebt toegevoegd (Instellingen → Apparaten en diensten → NS → Vertrekbord toevoegen)
+  - type: grid
+    column_span: 3
+    cards:
+      - type: heading
+        heading: Vertrekborden
+        heading_style: title
+        icon: mdi:sign-direction
+      - type: custom:ns-trains-card
+        show_routes: false
+        show_riders: false
+        show_map: false
+        show_boards: true
+        max_board: 8
         grid_options:
           columns: full
