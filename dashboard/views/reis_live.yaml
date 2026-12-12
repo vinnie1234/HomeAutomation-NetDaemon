@@ -1,0 +1,140 @@
+# Reis live: wie er onderweg is (naar huis) en waar die nu is. Met de trein: de trein live op de kaart met de haltes, waar je uitstapt en
+# de vertraging. Met de auto: de auto op de kaart, hoeveel kilometer nog en hoe laat die thuis is. Een tik op de melding op de telefoon
+# opent deze pagina. De gegevens komen van de app TravelLiveUpdates (sensor.reis_live_{persoon}); de trein op de kaart komt van de integratie NS.
+title: Reis live
+path: reis-live
+icon: mdi:map-marker-path
+theme: Glass Home
+type: sections
+subview: true
+back_path: /dashboard-huis/weer-ns
+max_columns: 3
+dense_section_placement: true
+sections:
+  - type: grid
+    column_span: 3
+    cards:
+      - !include ../navbar.yaml
+      - type: heading
+        heading: Reis live
+        heading_style: title
+        icon: mdi:map-marker-path
+      - type: conditional
+        grid_options:
+          columns: full
+        conditions:
+          - condition: state
+            entity: sensor.reis_live_carleen
+            state: trein
+        card:
+          type: custom:button-card
+          template: live_trip
+          entity: sensor.reis_live_carleen
+      - type: conditional
+        grid_options:
+          columns: full
+        conditions:
+          - condition: state
+            entity: sensor.reis_live_carleen
+            state: auto
+        card:
+          type: custom:button-card
+          template: live_trip
+          entity: sensor.reis_live_carleen
+      - type: conditional
+        grid_options:
+          columns: full
+        conditions:
+          - condition: state
+            entity: sensor.reis_live_vincent
+            state: trein
+        card:
+          type: custom:button-card
+          template: live_trip
+          entity: sensor.reis_live_vincent
+      - type: conditional
+        grid_options:
+          columns: full
+        conditions:
+          - condition: state
+            entity: sensor.reis_live_vincent
+            state: auto
+        card:
+          type: custom:button-card
+          template: live_trip
+          entity: sensor.reis_live_vincent
+      # Niemand onderweg
+      - type: conditional
+        grid_options:
+          columns: full
+        conditions:
+          - condition: state
+            entity: sensor.reis_live_carleen
+            state: geen
+          - condition: state
+            entity: sensor.reis_live_vincent
+            state: geen
+        card:
+          type: custom:button-card
+          template: summary
+          icon: mdi:map-marker-off
+          name: Er is niemand onderweg
+          label: Zodra iemand in de trein zit of met de auto naar huis rijdt, zie je dat hier live.
+          tap_action:
+            action: none
+
+  # De kaart: de trein live (komt van de integratie NS), of de auto
+  - type: grid
+    column_span: 3
+    cards:
+      - type: conditional
+        grid_options:
+          columns: full
+        conditions:
+          - condition: or
+            conditions:
+              - condition: state
+                entity: sensor.reis_live_carleen
+                state: trein
+              - condition: state
+                entity: sensor.reis_live_vincent
+                state: trein
+        card:
+          type: custom:ns-trains-card
+          show_routes: false
+          show_boards: false
+          show_riders: true
+          show_map: true
+          height: 560
+      - type: conditional
+        grid_options:
+          columns: full
+        conditions:
+          - condition: state
+            entity: sensor.reis_live_carleen
+            state: auto
+        card:
+          type: map
+          entities:
+            - entity: person.carleen
+            - entity: zone.home
+          hours_to_show: 1
+          default_zoom: 11
+          theme_mode: auto
+          aspect_ratio: 16:10
+      - type: conditional
+        grid_options:
+          columns: full
+        conditions:
+          - condition: state
+            entity: sensor.reis_live_vincent
+            state: auto
+        card:
+          type: map
+          entities:
+            - entity: person.vincent_maarschalkerweerd
+            - entity: zone.home
+          hours_to_show: 1
+          default_zoom: 11
+          theme_mode: auto
+          aspect_ratio: 16:10

@@ -32,6 +32,7 @@ views:
   - !include views/weer.yaml
   - !include views/weer_hockey.yaml
   - !include views/weer_ns.yaml
+  - !include views/reis_live.yaml
   - !include views/advent.yaml
   - !include views/systeem.yaml
   - !include views/netwerk.yaml

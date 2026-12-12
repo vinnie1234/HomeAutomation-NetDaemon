@@ -1,0 +1,410 @@
+using System.Globalization;
+using System.Reactive.Concurrency;
+using Automation.Configuration;
+using Automation.Enum;
+using Automation.Helpers;
+using Automation.Models.Travel;
+using Microsoft.Extensions.Options;
+
+namespace Automation.apps.General.Vehicles;
+
+/// <summary>
+/// Follows who is on their way (home) and shows it live, on the phones and on the dashboard (page <c>reis-live</c>):
+/// <list type="bullet">
+/// <item>Whoever sits in a train of their routes (sensor "Trein" of the NS integration) gets a live notification with where the train is, where
+/// to get off (and the side of the doors) and the delay. Without the NS recognition the zones around the station do: leaving the station
+/// and then being in the passive zone on the track means that train.</item>
+/// <item>When that train brings them home and the other one is home, the other gets the live notification too, with when to leave to be at the
+/// station five minutes before the train gets there (the drive time of the ANWB route to the station).</item>
+/// <item>Whoever drives home (coming closer to home at car speed, not in a train) shows up for the other one with how far they still are and
+/// when they are home.</item>
+/// </list>
+/// What the dashboard shows is in <c>sensor.reis_live_{person}</c>.
+/// </summary>
+[NetDaemonApp(Id = nameof(TravelLiveUpdates))]
+public class TravelLiveUpdates : BaseApp
+{
+    /// <summary>Who travels: their phone, the phone of the one at home, and where we find their train, their zones and their route home.</summary>
+    private sealed record Traveler(
+        string Id,
+        string Name,
+        PhoneOwner Phone,
+        PhoneOwner Partner,
+        string Person,
+        string TrainSensor,
+        string? AnwbRoute,
+        ZoneRoute? Zones);
+
+    /// <summary>The station and the passive zone on the track where the train home starts, and where it ends.</summary>
+    private sealed record ZoneRoute(string StationZone, string TrackZone, string FromStation, string HomeStationZone);
+
+    private sealed record ZoneTrip(DateTimeOffset Departure, DateTimeOffset? Arrival, DateTimeOffset? Planned, int DelayMin, string Train, string To);
+
+    private sealed record Shown(LiveUpdate Update, DateTimeOffset SentAt);
+
+    private static readonly Traveler[] Travelers =
+    [
+        new("carleen", "Carleen", PhoneOwner.Carleen, PhoneOwner.Vincent, "person.carleen", "sensor.ns_carleen_trein",
+            "sensor.anwb_route_carleen_vincent_carleen",
+            new ZoneRoute("zone.station_nijmegen", "zone.trein_nijmegen_arnhem", "Nijmegen", "zone.de_klomp")),
+        new("vincent", "Vincent", PhoneOwner.Vincent, PhoneOwner.Carleen, "person.vincent_maarschalkerweerd",
+            "sensor.ns_vincent_trein", null, null)
+    ];
+
+    /// <summary>The stations where a trip home ends. At De Klomp the other one picks the traveler up, with the drive from home as the time to leave.</summary>
+    private static readonly HomeStation[] HomeStations =
+    [
+        new("De Klomp", "sensor.anwb_route_huis_de_klomp_reistijd"),
+        new("Ede-Wageningen", null)
+    ];
+
+    private const string HomeZone = "zone.home";
+
+    /// <summary>The trip home starts after noon.</summary>
+    private const int AfternoonHour = 12;
+
+    private static readonly TimeSpan InTrainWithin = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan SameTrain = TimeSpan.FromMinutes(10);
+
+    /// <summary>A trip that is gone for a moment (a train that drops out of the feed) is not over yet.</summary>
+    private static readonly TimeSpan Grace = TimeSpan.FromMinutes(2);
+
+    /// <summary>A phone is not updated more often than this: iOS throttles live activities that change all the time.</summary>
+    private static readonly TimeSpan MinBetweenUpdates = TimeSpan.FromSeconds(20);
+
+    /// <summary>Nearer to home than this, the person is as good as there.</summary>
+    private const double ArrivedM = 1500;
+
+    private readonly IEntityManager _entityManager;
+    private readonly Lock _lock = new();
+    private readonly Dictionary<string, Shown> _shown = [];
+    private readonly Dictionary<string, DateTimeOffset> _goneSince = [];
+    private readonly Dictionary<string, CarApproach> _approach = [];
+    private readonly HashSet<string> _driving = [];
+    private readonly HashSet<string> _atStation = [];
+    private readonly Dictionary<string, List<ZoneTrip>> _tripsAtStation = [];
+    private readonly Dictionary<string, (DateTimeOffset Left, ZoneTrip? Trip)> _left = [];
+    private readonly Dictionary<string, ZoneTrip> _zoneTrips = [];
+    private readonly Dictionary<string, string> _published = [];
+
+    public TravelLiveUpdates(
+        IHaContext ha,
+        ILogger<TravelLiveUpdates> logger,
+        INotify notify,
+        IScheduler scheduler,
+        IOptions<AppConfig> config,
+        IEntityManager entityManager)
+        : base(ha, logger, notify, scheduler, config)
+    {
+        _entityManager = entityManager;
+
+        foreach (var traveler in Travelers)
+        {
+            new Entity(HaContext, traveler.TrainSensor).StateAllChanges().Subscribe(_ => Refresh());
+            new Entity(HaContext, traveler.Person).StateAllChanges().Subscribe(_ => Refresh());
+            if (traveler.Zones is { } zones)
+                foreach (var zone in new[] { zones.StationZone, zones.TrackZone, zones.HomeStationZone })
+                    new Entity(HaContext, zone).StateChanges().Subscribe(_ => Refresh());
+        }
+
+        Scheduler.SchedulePeriodic(TimeSpan.FromSeconds(30), Refresh);
+        _ = CreateSensorsAsync();
+    }
+
+    private async Task CreateSensorsAsync()
+    {
+        try
+        {
+            foreach (var traveler in Travelers)
+                if (!_entityManager.EntityExists(SensorOf(traveler)))
+                    await _entityManager.CreateAsync(SensorOf(traveler),
+                        new EntityCreationOptions { Name = $"Reis live {traveler.Name}", Icon = "mdi:map-marker-path" });
+            Refresh();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "De sensoren voor de live reizen konden niet worden aangemaakt");
+        }
+    }
+
+    private static string SensorOf(Traveler traveler) => $"sensor.reis_live_{traveler.Id}";
+
+    private void Refresh()
+    {
+        lock (_lock)
+        {
+            foreach (var traveler in Travelers)
+            {
+                try
+                {
+                    Follow(traveler);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "De reis van {Person} kon niet worden gevolgd", traveler.Id);
+                }
+            }
+        }
+    }
+
+    private void Follow(Traveler traveler)
+    {
+        var now = Scheduler.Now;
+        FollowZones(traveler, now);
+
+        var train = CurrentTrainRide(traveler, now);
+        var car = train is null ? CurrentCarRide(traveler, now) : null;
+        var partnerHome = IsHome(traveler.Partner);
+        var homeStation = train is null ? null : HomeStationOf(train);
+
+        LiveUpdate? own = train is null ? null : TravelMessage.ForTraveler(traveler.Id, train, now);
+        LiveUpdate? forPartner = null;
+        if (partnerHome && train is not null && homeStation is not null)
+            forPartner = TravelMessage.ForPickUp(traveler.Id, traveler.Name, train, PickUpFor(train, homeStation), now);
+        else if (partnerHome && car is not null)
+            forPartner = TravelMessage.ForCar(traveler.Id, traveler.Name, car, now);
+
+        Sync($"{traveler.Id}|own", traveler.Phone, own, now);
+        Sync($"{traveler.Id}|partner", traveler.Partner, forPartner, now);
+        Publish(traveler, train, car, homeStation, now);
+    }
+
+    private bool IsHome(PhoneOwner who) => who == PhoneOwner.Vincent ? Vincent.IsHome : Carleen.IsHome;
+
+    private static HomeStation? HomeStationOf(TrainRide train) =>
+        HomeStations.FirstOrDefault(s => train.ExitStation.Contains(s.NameContains, StringComparison.OrdinalIgnoreCase));
+
+    private PickUp? PickUpFor(TrainRide train, HomeStation station)
+    {
+        if (station.DriveMinutesSensor is not { } sensor || train.Arrival is not { } arrival) return null;
+        return double.TryParse(HaContext.GetState(sensor)?.State, NumberStyles.Float, CultureInfo.InvariantCulture, out var minutes)
+            ? PickUp.For(arrival, (int)Math.Ceiling(minutes))
+            : null;
+    }
+
+    /// <summary>Shows the notification, updates it when it changed, or removes it when the trip has been gone for a while.</summary>
+    private void Sync(string key, PhoneOwner phone, LiveUpdate? update, DateTimeOffset now)
+    {
+        if (update is not null)
+        {
+            _goneSince.Remove(key);
+            if (_shown.TryGetValue(key, out var shown) && (shown.Update == update || now - shown.SentAt < MinBetweenUpdates)) return;
+            Notify.NotifyLiveUpdate(phone, update);
+            _shown[key] = new Shown(update, now);
+            return;
+        }
+
+        if (!_shown.TryGetValue(key, out var old)) return;
+        if (!_goneSince.TryGetValue(key, out var since))
+        {
+            _goneSince[key] = now;
+            return;
+        }
+
+        if (now - since < Grace) return;
+        Notify.ClearLiveUpdate(phone, old.Update.Tag);
+        _shown.Remove(key);
+        _goneSince.Remove(key);
+    }
+
+    // ---- the ride in a train
+
+    private TrainRide? CurrentTrainRide(Traveler traveler, DateTimeOffset now)
+    {
+        var sensor = HaContext.GetState(traveler.TrainSensor);
+        if (RiderSensor.Read(sensor?.State, sensor?.AttributesJson) is { } ride) return ride;
+        if (!_zoneTrips.TryGetValue(traveler.Id, out var trip)) return null;
+
+        var arrival = trip.Arrival ?? trip.Planned;
+        var percent = arrival is { } end && end > trip.Departure
+            ? (int?)Math.Clamp((now - trip.Departure).TotalSeconds / (end - trip.Departure).TotalSeconds * 100, 0, 100)
+            : null;
+        return new TrainRide(trip.Train, null, null, trip.To, trip.Planned, trip.Arrival, trip.DelayMin, null, null, null, percent);
+    }
+
+    // ---- the zones around the stations: a trip home from the station, also when the NS does not know the train
+
+    private void FollowZones(Traveler traveler, DateTimeOffset now)
+    {
+        if (traveler.Zones is not { } zones) return;
+        var id = traveler.Id;
+
+        if (InZone(zones.StationZone, traveler.Person))
+        {
+            _atStation.Add(id);
+            _left.Remove(id);
+            _tripsAtStation[id] = TripsAtStation(traveler, zones);
+        }
+        else if (_atStation.Remove(id) && Scheduler.NowNl().Hour >= AfternoonHour)
+        {
+            _left[id] = (now, _tripsAtStation.GetValueOrDefault(id)?
+                .Where(t => (t.Departure - now).Duration() <= SameTrain)
+                .MinBy(t => (t.Departure - now).Duration()));
+        }
+
+        if (_left.TryGetValue(id, out var departure))
+        {
+            if (InZone(zones.TrackZone, traveler.Person))
+            {
+                _left.Remove(id);
+                _zoneTrips[id] = departure.Trip ?? new ZoneTrip(departure.Left, null, null, 0, "trein", "huis");
+                Logger.LogInformation("{Person} sits in the train home from {Station}", id, zones.FromStation);
+            }
+            else if (now - departure.Left > InTrainWithin) _left.Remove(id);
+        }
+
+        if (_zoneTrips.TryGetValue(id, out var ride) &&
+            (InZone(zones.HomeStationZone, traveler.Person) || StateOf(traveler.Person) == "home" ||
+             now > (ride.Arrival ?? ride.Planned ?? ride.Departure.AddHours(1)) + TimeSpan.FromMinutes(10)))
+            _zoneTrips.Remove(id);
+    }
+
+    private bool InZone(string zone, string personId) =>
+        HaContext.GetState(zone)?.AttributesJson is { ValueKind: JsonValueKind.Object } a
+        && a.TryGetProperty("persons", out var persons) && persons.ValueKind == JsonValueKind.Array
+        && persons.EnumerateArray().Any(p => p.GetString() == personId);
+
+    /// <summary>The trips from the station of the person's NS routes to a home station: the ones they may be about to take.</summary>
+    private List<ZoneTrip> TripsAtStation(Traveler traveler, ZoneRoute zones)
+    {
+        var trips = new List<ZoneTrip>();
+        foreach (var entity in HaContext.GetAllEntities().Where(e =>
+                     e.EntityId.StartsWith("sensor.ns_", StringComparison.Ordinal) &&
+                     e.EntityId.EndsWith("_treinen", StringComparison.Ordinal)))
+        {
+            if (entity.EntityState?.AttributesJson is not { ValueKind: JsonValueKind.Object } a ||
+                Text(a, "person") != traveler.Person ||
+                Text(a, "from")?.Contains(zones.FromStation, StringComparison.OrdinalIgnoreCase) != true ||
+                Text(a, "to") is not { } to || !HomeStations.Any(s => to.Contains(s.NameContains, StringComparison.OrdinalIgnoreCase)) ||
+                !a.TryGetProperty("upcoming", out var upcoming) || upcoming.ValueKind != JsonValueKind.Array) continue;
+
+            foreach (var trip in upcoming.EnumerateArray())
+            {
+                if (trip.TryGetProperty("cancelled", out var cancelled) && cancelled.ValueKind == JsonValueKind.True) continue;
+                var departure = Time(trip, "departure");
+                if (departure is null) continue;
+                var line = trip.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array
+                    ? string.Join(" + ", lines.EnumerateArray().Select(l => l.GetString()))
+                    : "";
+                trips.Add(new ZoneTrip(departure.Value, Time(trip, "arrival"), Time(trip, "planned_arrival"),
+                    trip.TryGetProperty("delay_min", out var delay) && delay.ValueKind == JsonValueKind.Number ? delay.GetInt32() : 0,
+                    line.Length > 0 ? line : "trein", to));
+            }
+        }
+
+        return trips;
+    }
+
+    // ---- the ride home by car
+
+    private CarRide? CurrentCarRide(Traveler traveler, DateTimeOffset now)
+    {
+        var approach = _approach.TryGetValue(traveler.Id, out var existing) ? existing : _approach[traveler.Id] = new CarApproach();
+        var person = HaContext.GetState(traveler.Person);
+        var home = CoordinatesOf(HaContext.GetState(HomeZone)?.AttributesJson);
+        var position = CoordinatesOf(person?.AttributesJson);
+
+        if (person?.State == "home" || position is null || home is null)
+        {
+            Stop(traveler, approach);
+            return null;
+        }
+
+        var distance = CarApproach.DistanceM(position.Value.Lat, position.Value.Lng, home.Value.Lat, home.Value.Lng);
+        if (distance < ArrivedM)
+        {
+            Stop(traveler, approach);
+            return null;
+        }
+
+        approach.Add(now, distance);
+        var closing = approach.ClosingKmh(now);
+        var isDriving = traveler.Phone == PhoneOwner.Vincent && Vincent.IsDriving;
+        if (_driving.Contains(traveler.Id))
+        {
+            // Once seen driving home, it stays so until they clearly go the other way
+            if (closing < -CarApproach.MinCarKmh) Stop(traveler, approach);
+        }
+        else if (CarApproach.IsCarSpeed(closing) || (isDriving && closing > 0))
+            _driving.Add(traveler.Id);
+
+        if (!_driving.Contains(traveler.Id)) return null;
+        return RouteHome(traveler, approach, now) ?? approach.Estimate(now, distance);
+    }
+
+    private void Stop(Traveler traveler, CarApproach approach)
+    {
+        _driving.Remove(traveler.Id);
+        approach.Reset();
+    }
+
+    /// <summary>The distance and the arrival of the route from the person to home of the ANWB, when it has them and they are in the future.</summary>
+    private CarRide? RouteHome(Traveler traveler, CarApproach approach, DateTimeOffset now)
+    {
+        if (traveler.AnwbRoute is not { } route) return null;
+        if (!double.TryParse(HaContext.GetState($"{route}_afstand")?.State, NumberStyles.Float, CultureInfo.InvariantCulture, out var km) ||
+            !DateTimeOffset.TryParse(HaContext.GetState($"{route}_aankomsttijd")?.State, CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var arrival) || arrival <= now) return null;
+
+        var meters = km * 1000;
+        return new CarRide(km, arrival, approach.PercentOf(meters), Estimated: false);
+    }
+
+    private static (double Lat, double Lng)? CoordinatesOf(JsonElement? attributes) =>
+        attributes is { ValueKind: JsonValueKind.Object } a &&
+        a.TryGetProperty("latitude", out var lat) && lat.ValueKind == JsonValueKind.Number &&
+        a.TryGetProperty("longitude", out var lng) && lng.ValueKind == JsonValueKind.Number
+            ? (lat.GetDouble(), lng.GetDouble())
+            : null;
+
+    // ---- what the dashboard shows
+
+    /// <summary>Puts the trip in <c>sensor.reis_live_{person}</c>, only when it changed.</summary>
+    private void Publish(Traveler traveler, TrainRide? train, CarRide? car, HomeStation? homeStation, DateTimeOffset now)
+    {
+        var sensor = SensorOf(traveler);
+        if (!_entityManager.EntityExists(sensor)) return;
+
+        var state = train is not null ? "trein" : car is not null ? "auto" : "geen";
+        LiveUpdate? card = train is not null ? TravelMessage.ForTraveler(traveler.Id, train, now)
+            : car is not null ? TravelMessage.ForCar(traveler.Id, traveler.Name, car, now) : null;
+        var pickUp = train is not null && homeStation is not null ? PickUpFor(train, homeStation) : null;
+
+        var attributes = new
+        {
+            persoon = traveler.Name,
+            entiteit = traveler.Person,
+            titel = card?.Title,
+            regels = card?.Message.Split('\n'),
+            voortgang = card?.Percent,
+            aankomst = (train?.Arrival ?? car?.Arrival)?.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture),
+            aankomst_tijd = TravelMessage.Clock(train?.Arrival ?? car?.Arrival),
+            vertraging = train?.DelayMin,
+            uitstappen = train?.ExitStation,
+            spoor = train?.Track,
+            kant = train?.Side,
+            haltes_te_gaan = train?.StopsLeft,
+            km_te_gaan = car is null ? (double?)null : Math.Round(car.RemainingKm, 1),
+            schatting = car?.Estimated,
+            naar_huis = train is not null && homeStation is not null || car is not null,
+            vertrek_thuis = pickUp is null ? null : TravelMessage.Clock(pickUp.LeaveAt),
+            kleur = card?.Color
+        };
+
+        var published = $"{state}|{JsonSerializer.Serialize(attributes)}";
+        if (_published.TryGetValue(sensor, out var last) && last == published) return;
+        _published[sensor] = published;
+        _entityManager.SetState(sensor, state, attributes);
+    }
+
+    private string? StateOf(string entityId) => HaContext.GetState(entityId)?.State;
+
+    private static string? Text(JsonElement attributes, string name) =>
+        attributes.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static DateTimeOffset? Time(JsonElement element, string name) =>
+        Text(element, name) is { } text &&
+        DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            ? at
+            : null;
+}

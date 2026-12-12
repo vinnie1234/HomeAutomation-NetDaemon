@@ -15,6 +15,7 @@ sections:
     cards:
       - !include ../navbar.yaml
       - !include ../cards/weer_tabs.yaml
+      - !include ../cards/reis_live_melding.yaml
       - !include ../cards/ns_rit_melding.yaml
 
   # De routes, de vertrekborden en de treinen die nu rijden
