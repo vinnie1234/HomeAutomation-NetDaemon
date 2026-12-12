@@ -1,6 +1,7 @@
 using System.Reactive.Subjects;
 using System.Text.Json;
 using Automation.Configuration;
+using Automation.Enum;
 using Automation.Interfaces;
 using Automation.Models;
 using Automation.Repository;
@@ -172,5 +173,44 @@ public class NotifyTests
         var json = JsonSerializer.SerializeToElement(parameters);
         return json.GetProperty("message").GetString() == "clear_notification" &&
                json.GetProperty("data").GetProperty("tag").GetString() == tag;
+    }
+
+    [Fact]
+    public void ALiveUpdateHasATagProgressCountdownAndOpensTheLivePage()
+    {
+        var ha = Substitute.For<IHaContext>();
+        var notify = new Notify(ha, Substitute.For<IDataRepository>(), Substitute.For<ILogger<Notify>>(), Options.Create(new AppConfig()));
+        var update = new LiveUpdate("reis-test", "Titel", "Bericht")
+        {
+            Percent = 40, ShortText = "16:30", CountdownTo = DateTimeOffset.Now.AddMinutes(20), ClickAction = "/dashboard-huis/reis-live"
+        };
+
+        notify.NotifyLiveUpdate(PhoneOwner.Vincent, update);
+        notify.NotifyLiveUpdate(PhoneOwner.Vincent, update with { Percent = 50 });
+
+        var sent = ha.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(IHaContext.CallService))
+            .Select(c => JsonSerializer.SerializeToElement(c.GetArguments()[3]).GetProperty("data")).ToList();
+        Assert.Equal(2, sent.Count);
+        Assert.Equal("reis-test", sent[0].GetProperty("tag").GetString());
+        Assert.True(sent[0].GetProperty("live_update").GetBoolean());
+        Assert.Equal(40, sent[0].GetProperty("progress").GetInt32());
+        Assert.Equal(100, sent[0].GetProperty("progress_max").GetInt32());
+        Assert.True(sent[0].GetProperty("chronometer").GetBoolean());
+        Assert.Equal("/dashboard-huis/reis-live", sent[0].GetProperty("clickAction").GetString());
+        Assert.False(sent[0].GetProperty("silent").GetBoolean(), "the first one makes a sound");
+        Assert.True(sent[1].GetProperty("silent").GetBoolean(), "an update is silent");
+        Assert.Equal(50, sent[1].GetProperty("progress").GetInt32());
+    }
+
+    [Fact]
+    public void AClearedLiveUpdateIsRemovedFromThePhone()
+    {
+        var ha = Substitute.For<IHaContext>();
+        var notify = new Notify(ha, Substitute.For<IDataRepository>(), Substitute.For<ILogger<Notify>>(), Options.Create(new AppConfig()));
+
+        notify.ClearLiveUpdate(PhoneOwner.Carleen, "reis-carleen");
+
+        ha.Received(1).CallService("notify", "mobile_app_carleen_mobiel", null,
+            Arg.Is<object?>(d => IsClearNotification(d, "reis-carleen")));
     }
 }

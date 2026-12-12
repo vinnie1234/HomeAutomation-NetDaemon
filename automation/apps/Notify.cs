@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Reactive.Disposables;
@@ -28,6 +29,9 @@ public class Notify : INotify
 
     /// <summary>Guards the notification history, which is shared by the Notify instances of all apps.</summary>
     private static readonly Lock HistoryLock = new();
+
+    /// <summary>The live notifications that are on a phone: the first one of a tag makes a sound, the updates do not.</summary>
+    private static readonly ConcurrentDictionary<string, byte> ShownLiveUpdates = new();
 
     /// <summary>How long the buttons of an actionable notification keep working when nobody presses them.</summary>
     private static readonly TimeSpan NotificationActionLifetime = TimeSpan.FromDays(1);
@@ -358,6 +362,54 @@ public class Notify : INotify
         _logger.LogDebug("Skipped {Operation}: {Reason}", operation, reason);
         return true;
     }
+
+    /// <inheritdoc />
+    public void NotifyLiveUpdate(PhoneOwner phone, LiveUpdate update)
+    {
+        var firstTime = ShownLiveUpdates.TryAdd($"{phone}|{update.Tag}", 0);
+        var data = new Dictionary<string, object?>
+        {
+            ["tag"] = update.Tag,
+            ["live_update"] = true,
+            ["priority"] = "high",
+            ["ttl"] = 0,
+            ["sticky"] = true,
+            ["notification_icon"] = update.Icon,
+            ["color"] = update.Color,
+            ["notification_icon_color"] = update.Color,
+            ["progress_bar_color"] = update.Color,
+            ["critical_text"] = update.ShortText,
+            // Only the first one makes a sound and a vibration: the updates only change what is shown
+            ["alert_once"] = true,
+            ["silent"] = !firstTime,
+            // A tap opens the page of Home Assistant that follows the trip (Android and iOS)
+            ["clickAction"] = update.ClickAction,
+            ["url"] = update.ClickAction
+        };
+        if (update.Percent is { } percent)
+        {
+            data["progress"] = Math.Clamp(percent, 0, 100);
+            data["progress_max"] = 100;
+        }
+
+        if (update.CountdownTo is { } until && until > DateTimeOffset.Now)
+        {
+            data["chronometer"] = true;
+            data["when"] = until.ToUnixTimeSeconds();
+        }
+
+        _ha.CallService("notify", ServiceOf(phone), null, new { title = update.Title, message = update.Message, data });
+    }
+
+    /// <inheritdoc />
+    public void ClearLiveUpdate(PhoneOwner phone, string tag)
+    {
+        ShownLiveUpdates.TryRemove($"{phone}|{tag}", out _);
+        _ha.CallService("notify", ServiceOf(phone), null, new { message = "clear_notification", data = new { tag } });
+    }
+
+    private static string ServiceOf(PhoneOwner phone) =>
+        phone == PhoneOwner.Vincent ? "mobile_app_vincent_phone" : "mobile_app_carleen_mobiel";
 
     /// <summary>
     /// Subscribes to a notification action (button press).

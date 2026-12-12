@@ -217,3 +217,12 @@ een keer is gestart.
   browser weg en laadt de pagina opnieuw (op de tablet is er geen verversknop); "Ververs de tablet" doet dat op de tablet
   vanaf een ander apparaat. Beheer staat ook in het menu van
   de tablet.
+
+## Reis live (pagina `reis-live`)
+
+Wie met de trein of de auto naar huis onderweg is, zie je live op `views/reis_live.yaml`: met de trein de trein op de kaart met de haltes,
+waar je uitstapt (spoor en kant van de deuren) en de vertraging; met de auto de auto op de kaart, hoeveel kilometer nog en hoe laat die thuis is.
+De gegevens komen van de NetDaemon-app `TravelLiveUpdates` (`sensor.reis_live_carleen` en `sensor.reis_live_vincent`; toestand `trein`, `auto`
+of `geen`). Dezelfde app stuurt de live notificaties naar de telefoons (Live Activity op iOS, Live Update op Android, vanaf Home Assistant 2026.7
+en iOS 17.2 of Android 16); een tik op die notificatie opent deze pagina. De melding bovenaan Weer en verkeer en NS (`cards/reis_live_melding.yaml`)
+verschijnt zodra er iemand onderweg is. De trein op de kaart komt van de integratie NS (versie 1.2.0 of nieuwer voor de voortgang naar het uitstapstation).

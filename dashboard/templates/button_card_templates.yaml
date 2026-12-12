@@ -8156,3 +8156,59 @@ jelly_library:
     custom_fields:
       body:
         - width: 100%
+
+# Een reis die live gevolgd wordt (sensor.reis_live_{persoon} van de app TravelLiveUpdates): met de trein of met de auto naar huis.
+# Toont de titel, het uur van aankomst, een voortgangsbalk en de regels van de melding. De kleur volgt de toestand (blauw, oranje bij
+# vertraging of als het tijd is om te vertrekken, groen als de reis bijna voorbij is).
+live_trip:
+  template: glass
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  show_label: false
+  variables:
+    accent: '[[[ return entity.attributes.kleur ?? "#1565C0"; ]]]'
+  custom_fields:
+    inhoud: |
+      [[[
+        const a = entity.attributes, trein = entity.state === 'trein';
+        const kleur = a.kleur ?? '#1565C0';
+        const pct = Math.max(0, Math.min(100, a.voortgang ?? 0));
+        const over = a.aankomst ? Math.max(0, Math.round((new Date(a.aankomst) - new Date()) / 60000)) : null;
+        const chip = (tekst, bg) => `<span style="padding:3px 10px;border-radius:12px;background:${bg};font-size:12px;font-weight:600">${tekst}</span>`;
+        const chips = [];
+        if (trein && a.vertraging > 0) chips.push(chip(`+${a.vertraging} min`, 'rgba(239,108,0,0.35)'));
+        else if (trein) chips.push(chip('Op tijd', 'rgba(74,222,128,0.25)'));
+        if (trein && a.spoor) chips.push(chip(`Spoor ${a.spoor}`, 'rgba(255,255,255,0.12)'));
+        if (trein && a.kant) chips.push(chip(`Deuren ${a.kant === 'left' ? 'links' : 'rechts'}`, 'rgba(255,255,255,0.12)'));
+        if (trein && a.haltes_te_gaan != null) chips.push(chip(`${a.haltes_te_gaan} ${a.haltes_te_gaan === 1 ? 'halte' : 'haltes'} te gaan`, 'rgba(255,255,255,0.12)'));
+        if (trein && a.vertrek_thuis) chips.push(chip(`Vertrek thuis ${a.vertrek_thuis}`, 'rgba(56,189,248,0.3)'));
+        if (!trein && a.schatting) chips.push(chip('Schatting', 'rgba(255,255,255,0.12)'));
+        const groot = trein ? a.aankomst_tijd : (a.km_te_gaan != null ? `${String(a.km_te_gaan).replace('.', ',')} km` : a.aankomst_tijd);
+        const klein = trein ? `Uitstappen ${a.uitstappen ?? ''}` : `Thuis om ${a.aankomst_tijd}`;
+        const regels = (a.regels ?? []).map(r => `<div style="padding:3px 0">${r}</div>`).join('');
+        return `
+          <div style="text-align:left">
+            <div style="font-size:15px;font-weight:600;opacity:0.9">${a.titel ?? ''}</div>
+            <div style="display:flex;align-items:baseline;gap:12px;margin:10px 0 2px">
+              <div style="font-size:46px;font-weight:700;line-height:1;color:${kleur}">${groot ?? ''}</div>
+              <div style="font-size:14px;opacity:0.75">${klein}${over != null ? ` · over ${over} min` : ''}</div>
+            </div>
+            <div style="height:10px;border-radius:5px;background:rgba(255,255,255,0.12);overflow:hidden;margin:12px 0">
+              <div style="width:${pct}%;height:100%;background:${kleur};border-radius:5px;transition:width 0.8s"></div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${chips.join('')}</div>
+            <div style="font-size:13px;opacity:0.85;white-space:normal">${regels}</div>
+          </div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"inhoud"'
+    card:
+      - padding: 20px
+    custom_fields:
+      inhoud:
+        - width: 100%
+        - display: block
+  tap_action:
+    action: none

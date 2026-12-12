@@ -1,3 +1,4 @@
+using Automation.Enum;
 using Automation.Models.DiscordNotificationModels;
 
 namespace Automation.Interfaces;
@@ -52,6 +53,15 @@ public interface INotify
     // ReSharper disable once UnusedMember.Global
     void NotifyPhoneVincentTts(string title, string message, bool canAlwaysSendNotification,
         double? sendAfterMinutes = null);
+
+    /// <summary>
+    /// Shows a live notification on a phone (a Live Activity on iOS, a Live Update on Android), or updates the one with the same tag in place.
+    /// The first time it makes a sound; updates are silent.
+    /// </summary>
+    void NotifyLiveUpdate(PhoneOwner phone, LiveUpdate update);
+
+    /// <summary>Removes the live notification with this tag from the phone.</summary>
+    void ClearLiveUpdate(PhoneOwner phone, string tag);
 
     void ResetNotificationHistoryForNotificationTitle(string title);
 

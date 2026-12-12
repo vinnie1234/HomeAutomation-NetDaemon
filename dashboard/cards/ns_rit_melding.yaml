@@ -1,5 +1,5 @@
 # Wie er in de trein zit of gaat instappen (de sensoren "Trein" van de integratie NS, per persoon): welke trein, welke kant op en de
-# volgende halte. Alleen zichtbaar als er iemand onderweg is; tik opent de pagina NS met de trein live op de kaart.
+# volgende halte. Alleen voor wie nog gaat instappen (wie al in de trein zit staat in reis_live_melding.yaml); tik opent de pagina NS.
 type: custom:auto-entities
 card:
   type: grid
@@ -13,7 +13,7 @@ filter:
   include:
     - integration: ns_trains
       domain: sensor
-      state: on_train
+      state: boarding
       options: &rit
         type: custom:button-card
         template: summary
@@ -44,7 +44,3 @@ filter:
         tap_action:
           action: navigate
           navigation_path: /dashboard-huis/weer-ns
-    - integration: ns_trains
-      domain: sensor
-      state: boarding
-      options: *rit

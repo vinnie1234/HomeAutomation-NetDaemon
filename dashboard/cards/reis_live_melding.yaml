@@ -1,0 +1,33 @@
+# Wie er onderweg is naar huis (sensor.reis_live_{persoon} van de app TravelLiveUpdates): met de trein of met de auto, met het uur van
+# aankomst. Alleen zichtbaar als er iemand onderweg is; tik opent de pagina Reis live met de trein of de auto op de kaart.
+type: custom:auto-entities
+card:
+  type: grid
+  columns: 1
+  square: false
+card_param: cards
+show_empty: false
+grid_options:
+  columns: full
+filter:
+  include:
+    - entity_id: sensor.reis_live_*
+      state: trein
+      options: &live
+        type: custom:button-card
+        template: summary
+        icon: |
+          [[[ return entity.state === 'auto' ? 'mdi:car' : 'mdi:train'; ]]]
+        variables:
+          level: |
+            [[[ return entity.attributes.kleur === '#EF6C00' ? 'warn' : 'ok'; ]]]
+        name: |
+          [[[ return entity.attributes.titel ?? 'Onderweg'; ]]]
+        label: |
+          [[[ return (entity.attributes.regels ?? []).slice(0, 2).join(' · '); ]]]
+        tap_action:
+          action: navigate
+          navigation_path: /dashboard-huis/reis-live
+    - entity_id: sensor.reis_live_*
+      state: auto
+      options: *live
