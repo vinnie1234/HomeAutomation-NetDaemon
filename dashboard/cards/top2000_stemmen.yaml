@@ -1,4 +1,4 @@
-# De nummers waar Vincent en Carleen op gestemd hebben en wanneer ze komen (template top2000_stemmen). Alleen te zien rond de uitzending,
+# De nummers waar Vincent en Carleen op gestemd hebben en wanneer ze komen (template top2000_stemmen, standaard ingeklapt). Alleen te zien rond de uitzending,
 # zoals cards/top2000_nu.yaml.
 type: conditional
 conditions:
