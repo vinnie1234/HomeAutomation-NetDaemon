@@ -1,4 +1,5 @@
-# Media → Top 2000: wat er nu draait, de nummers waar Vincent en Carleen op gestemd hebben en wanneer die komen, en de hele lijst.
+# Media → Top 2000: wat er nu draait, de nummers waar Vincent en Carleen op gestemd hebben en wanneer die komen, de nummers die vorig jaar nog in
+# de lijst stonden en nu niet meer, en de hele lijst.
 # Alles komt uit de integratie NPO Radio 2 Top 2000 en is alleen te zien vanaf de maandag van de week voor de eerste tot een dag na de laatste uitzending
 # (sensor.top2000_dashboard van NetDaemon Top2000Votes; buiten die dagen is hij "uit" en staat hier alleen een uitleg). De stemmen
 # voeg je toe in de lijst hieronder: tab Lijst, tik een nummer, Gestemd door.
@@ -75,6 +76,18 @@ sections:
           heading_style: title
           icon: mdi:thumb-up-outline
       - !include ../cards/top2000_stemmen.yaml
+
+  - type: grid
+    column_span: 3
+    cards:
+      - type: conditional
+        conditions: *top2000_aan
+        card:
+          type: heading
+          heading: Uit de lijst
+          heading_style: title
+          icon: mdi:playlist-remove
+      - !include ../cards/top2000_uit.yaml
 
   - type: grid
     column_span: 3
