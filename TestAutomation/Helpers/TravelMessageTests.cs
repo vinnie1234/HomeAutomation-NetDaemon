@@ -117,23 +117,32 @@ public class TravelMessageTests
     [InlineData(2, LiveColors.Green)]
     public void TheCarShowsHowFarAndWhenTheyAreHome(double km, string color)
     {
-        var ride = new CarRide(km, Now.AddMinutes(31), 40, Estimated: false);
+        var ride = new CarRide(km, Now.AddMinutes(31), 40);
 
         var update = TravelMessage.ForCar("carleen", "Carleen", ride, Now);
 
         Assert.Equal("🚗 Carleen komt naar huis", update.Title);
-        Assert.Contains($"Nog {km:0} km", update.Message);
-        Assert.Contains("Thuis om 16:31 (over 31 min)", update.Message);
+        Assert.Contains($"Nog ongeveer {km:0} km", update.Message);
+        Assert.Contains("Thuis ongeveer om 16:31 (over 31 min)", update.Message);
         Assert.Equal("mdi:car", update.Icon);
         Assert.Equal(color, update.Color);
         Assert.Equal(40, update.Percent);
     }
 
     [Fact]
-    public void AnEstimateSaysSo()
+    public void ATrainThatIsNotOneOfTheirRoutesShowsOnlyTheEndOfTheLine()
     {
-        var update = TravelMessage.ForCar("vincent", "Vincent", new CarRide(10, Now.AddMinutes(12), null, Estimated: true), Now);
+        var update = TravelMessage.ForTraveler("carleen", Ride() with { ExitKnown = false }, Now);
 
-        Assert.Contains("Thuis ongeveer om", update.Message);
+        Assert.Contains("Eindstation: Veenendaal-De Klomp 16:30", update.Message);
+        Assert.DoesNotContain("Uitstappen", update.Message);
+    }
+
+    [Fact]
+    public void TheCountdownOfTheCarDoesNotJumpAroundWithTheSeconds()
+    {
+        var update = TravelMessage.ForCar("carleen", "Carleen", new CarRide(23, Now.AddMinutes(31).AddSeconds(42), 40), Now);
+
+        Assert.Equal(0, update.CountdownTo!.Value.Second);
     }
 }

@@ -11,6 +11,9 @@ public sealed class CarApproach
     /// <summary>Closer at this speed (km/h) or faster is a car: a bike or a walk is slower.</summary>
     public const double MinCarKmh = 25;
 
+    /// <summary>A trip that is under way stays alive in a traffic jam: still closer to home, at least this fast (km/h).</summary>
+    public const double JamKmh = 8;
+
     /// <summary>Faster than this is a measuring error: a location that jumps.</summary>
     public const double MaxCarKmh = 220;
 
@@ -22,7 +25,7 @@ public sealed class CarApproach
     /// <summary>How fast a car gets somewhere over the roads when no route says so, in km/h, and how much longer the road is than a straight line.</summary>
     private const double AverageKmh = 60;
 
-    private const double RoadFactor = 1.3;
+    private const double RoadFactor = 1.35;
 
     private readonly List<(DateTimeOffset At, double DistanceM)> _samples = [];
     private double _farthestM;
@@ -55,11 +58,15 @@ public sealed class CarApproach
 
     public static bool IsCarSpeed(double? closingKmh) => closingKmh is >= MinCarKmh and <= MaxCarKmh;
 
-    /// <summary>The ride from the straight-line distance, for when no route knows better.</summary>
-    public CarRide Estimate(DateTimeOffset now, double distanceM)
+    /// <summary>
+    /// The ride from the straight-line distance: the road is longer than that, and the car drives at the given average speed
+    /// (the speed of the ANWB route when that is known, else <see cref="AverageKmh"/>).
+    /// </summary>
+    public CarRide Estimate(DateTimeOffset now, double distanceM, double? routeKmh = null)
     {
         var km = distanceM / 1000 * RoadFactor;
-        return new CarRide(km, now + TimeSpan.FromHours(km / AverageKmh), PercentOf(distanceM), Estimated: true);
+        var speed = routeKmh is >= 30 and <= 110 ? routeKmh.Value : AverageKmh;
+        return new CarRide(km, now + TimeSpan.FromHours(km / speed), PercentOf(distanceM));
     }
 
     /// <summary>How far the trip has come, from 0 to 100, from the farthest distance seen.</summary>

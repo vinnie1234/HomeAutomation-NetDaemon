@@ -408,6 +408,10 @@ public class Notify : INotify
         _ha.CallService("notify", ServiceOf(phone), null, new { message = "clear_notification", data = new { tag } });
     }
 
+    /// <inheritdoc />
+    public void RequestLocationUpdate(PhoneOwner phone) =>
+        _ha.CallService("notify", ServiceOf(phone), null, new { message = "request_location_update" });
+
     private static string ServiceOf(PhoneOwner phone) =>
         phone == PhoneOwner.Vincent ? "mobile_app_vincent_phone" : "mobile_app_carleen_mobiel";
 

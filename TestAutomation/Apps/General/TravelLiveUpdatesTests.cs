@@ -97,4 +97,155 @@ public class TravelLiveUpdatesTests
         _entities.Received().SetState("sensor.reis_live_carleen", "trein", Arg.Any<object?>());
         _entities.Received().SetState("sensor.reis_live_vincent", "geen", Arg.Any<object?>());
     }
+
+    // ---- by car
+
+    private string _carState = "not_home";
+
+    private static readonly (double Lat, double Lng) HomePlace = (52.0281, 5.5277);
+
+    /// <summary>Carleen drives from Nijmegen towards home: at 16:00 she is 31 km away, a minute later 30 km (60 km/h), and so on.</summary>
+    private void StartCar(string engine = "on", string carState = "not_home", string appointment = "", string officeLeave = "", string carleenAway = "on")
+    {
+        _ctx.SetCurrentTime(new DateTime(2026, 12, 14, 15, 0, 0, DateTimeKind.Utc));
+        _entities.EntityExists(Arg.Any<string>()).Returns(true);
+        SetState("input_boolean.awayvincent", "off");
+        SetState("input_boolean.awaycarleen", carleenAway);
+        SetState("input_boolean.sleepingvincent", "off");
+        SetState("input_boolean.sleepingcarleen", "off");
+        SetState("zone.home", "0", new { latitude = HomePlace.Lat, longitude = HomePlace.Lng });
+        SetState("sensor.ns_carleen_trein", "none");
+        SetState("binary_sensor.buiten_peugeot_2008_motor", engine);
+        _carState = carState;
+        SetState("input_text.afspraak_carleen", appointment);
+        SetState("input_datetime.kantoor_vertrek_carleen", officeLeave);
+        SetState("sensor.anwb_route_carleen_vincent_carleen_afstand", "43.8");
+        SetState("sensor.anwb_route_carleen_vincent_carleen_reistijd", "42.7");
+        Drive(0);
+        _ = new TravelLiveUpdates(_ctx.HaContext, _log, _notify, _ctx.Scheduler,
+            Options.Create(new AppConfig()), _entities);
+    }
+
+    private readonly ILogger<TravelLiveUpdates> _log = Substitute.For<ILogger<TravelLiveUpdates>>();
+
+    /// <summary>Puts Carleen on the line between Nijmegen and home, this many kilometers from Nijmegen (about 31.5 km in all).</summary>
+    private void Drive(double km)
+    {
+        var share = km / 31.5;
+        var place = new
+        {
+            latitude = 51.8343 + (HomePlace.Lat - 51.8343) * share,
+            longitude = 5.8655 + (HomePlace.Lng - 5.8655) * share
+        };
+        SetState("person.carleen", "not_home", place);
+        // The car drives along with her
+        if (_carState != "home") SetState("device_tracker.buiten_peugeot_2008_voertuig", _carState, place);
+    }
+
+    /// <summary>The place changes, and the app looks at it at its next round (every half minute).</summary>
+    private void DriveOn(double km, TimeSpan time)
+    {
+        Drive(km);
+        _ctx.AdvanceTimeBy(time.Ticks);
+        _ctx.HaContextMock.ProcessPendingOperations();
+    }
+
+    private void DriveForAWhile(int minutes)
+    {
+        for (var minute = 1; minute <= minutes; minute++) DriveOn(minute, TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public void ACarThatDrivesHomeShowsTheDistanceAndTimeOfNowAndNotOfTheRouteFromTheOffice()
+    {
+        StartCar();
+
+        DriveForAWhile(3);
+
+        _notify.Received().NotifyLiveUpdate(PhoneOwner.Vincent,
+            Arg.Is<LiveUpdate>(u => u.Title.Contains("Carleen komt naar huis") && u.Message.Contains("Nog ongeveer 3") && !u.Message.Contains("Nog ongeveer 44")));
+    }
+
+    [Fact]
+    public void WithoutARunningCarNobodyIsComingHome()
+    {
+        StartCar(engine: "off");
+
+        DriveForAWhile(5);
+
+        _notify.DidNotReceive().NotifyLiveUpdate(PhoneOwner.Vincent, Arg.Any<LiveUpdate>());
+    }
+
+    [Fact]
+    public void WithTheCarAtHomeNobodyIsComingHome()
+    {
+        StartCar(carState: "home");
+
+        DriveForAWhile(5);
+
+        _notify.DidNotReceive().NotifyLiveUpdate(PhoneOwner.Vincent, Arg.Any<LiveUpdate>());
+    }
+
+    [Fact]
+    public void AnAppointmentThatIsNotOverMeansNobodyIsComingHome()
+    {
+        StartCar(appointment: "2026-12-14 14:00|2026-12-14 18:00|Hockey");
+
+        DriveForAWhile(5);
+
+        _notify.DidNotReceive().NotifyLiveUpdate(PhoneOwner.Vincent, Arg.Any<LiveUpdate>());
+    }
+
+    [Fact]
+    public void TheOfficeUntilTheTimeToLeaveMeansNobodyIsComingHome()
+    {
+        StartCar(officeLeave: "2026-12-14 17:30:00");
+
+        DriveForAWhile(5);
+
+        _notify.DidNotReceive().NotifyLiveUpdate(PhoneOwner.Vincent, Arg.Any<LiveUpdate>());
+    }
+
+    [Fact]
+    public void WhenTheCarStopsTheTripIsOverAndTheNotificationGoes()
+    {
+        StartCar();
+        DriveForAWhile(4);
+        _notify.Received().NotifyLiveUpdate(PhoneOwner.Vincent, Arg.Any<LiveUpdate>());
+
+        // She parks: the place does not change any more
+        for (var minute = 0; minute < 16; minute++) DriveOn(4, TimeSpan.FromMinutes(1));
+
+        _notify.Received().ClearLiveUpdate(PhoneOwner.Vincent, "reis-carleen");
+    }
+
+    [Fact]
+    public void WhoDrivesHomeIsAskedForTheLocationNowAndThenButNotWhenNobodyTravels()
+    {
+        StartCar();
+        DriveForAWhile(5);
+
+        _notify.Received().RequestLocationUpdate(PhoneOwner.Carleen);
+        Assert.InRange(_notify.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(INotify.RequestLocationUpdate)), 1, 4);
+    }
+
+    [Fact]
+    public void ATrainThatIsNotOneOfTheirRoutesStillShowsOnTheirOwnPhone()
+    {
+        _ctx.SetCurrentTime(new DateTime(2026, 10, 27, 15, 0, 0, DateTimeKind.Utc));
+        _entities.EntityExists(Arg.Any<string>()).Returns(true);
+        SetState("input_boolean.awayvincent", "off");
+        SetState("input_boolean.awaycarleen", "on");
+        SetState("person.carleen", "not_home", new { latitude = 51.9, longitude = 5.7 });
+        SetState("sensor.ns_carleen_trein", "on_train", new
+        {
+            train = new { name = "IC 3148", direction = "Den Haag Centraal", delay_min = 0 },
+            last = new { name = "Den Haag Centraal", arrival = "2026-10-27T17:20:00+01:00", delay_min = 0 }
+        });
+        _ = new TravelLiveUpdates(_ctx.HaContext, Substitute.For<ILogger<TravelLiveUpdates>>(), _notify, _ctx.Scheduler,
+            Options.Create(new AppConfig()), _entities);
+
+        _notify.Received(1).NotifyLiveUpdate(PhoneOwner.Carleen, Arg.Is<LiveUpdate>(u => u.Message.Contains("Eindstation: Den Haag Centraal")));
+        _notify.DidNotReceive().NotifyLiveUpdate(PhoneOwner.Vincent, Arg.Any<LiveUpdate>());
+    }
 }

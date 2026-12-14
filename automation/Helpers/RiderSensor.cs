@@ -8,14 +8,23 @@ public static class RiderSensor
 {
     public const string OnTrain = "on_train";
 
-    /// <summary>The ride when the person is in a train that is one of their routes (so we know where they get off); null otherwise.</summary>
+    /// <summary>
+    /// The ride when the person is in a train: where they get off when the train is one of their routes, else only where the train ends.
+    /// Null when they are not in a train.
+    /// </summary>
     public static TrainRide? Read(string? state, JsonElement? attributes)
     {
         if (state != OnTrain || attributes is not { ValueKind: JsonValueKind.Object } a) return null;
-        if (Object(a, "exit") is not { } exit || Text(exit, "station") is not { Length: > 0 } station) return null;
 
         var train = Object(a, "train");
-        var delay = Number(exit, "delay_min") ?? Number(train, "delay_min") ?? 0;
+        var exit = Object(a, "exit");
+        var knownExit = Text(exit, "station") is { Length: > 0 };
+        var end = Object(a, "last");
+        var station = knownExit ? Text(exit, "station") : Text(end, "name");
+        if (station is not { Length: > 0 }) return null;
+
+        var source = knownExit ? exit : end;
+        var delay = Number(exit, "delay_min") ?? Number(end, "delay_min") ?? Number(train, "delay_min") ?? 0;
         return new TrainRide(
             Text(train, "name") ?? "trein",
             Text(train, "direction"),
@@ -23,13 +32,14 @@ public static class RiderSensor
                 ? new RideStop(name, Time(next, "arrival"), (int)(Number(next, "delay_min") ?? 0))
                 : null,
             station,
-            Time(exit, "arrival"),
-            Time(exit, "expected_arrival"),
+            knownExit ? Time(exit, "arrival") : Time(end, "planned_arrival") ?? Time(end, "arrival"),
+            knownExit ? Time(exit, "expected_arrival") : Time(end, "arrival"),
             (int)delay,
-            Text(exit, "track"),
-            Text(exit, "side"),
-            (int?)Number(exit, "stops_left"),
-            (int?)Number(exit, "percent"));
+            Text(source, "track"),
+            knownExit ? Text(exit, "side") : null,
+            knownExit ? (int?)Number(exit, "stops_left") : null,
+            knownExit ? (int?)Number(exit, "percent") : null,
+            knownExit);
     }
 
     private static JsonElement? Object(JsonElement? parent, string name) =>

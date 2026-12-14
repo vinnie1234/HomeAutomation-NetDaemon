@@ -63,6 +63,9 @@ public interface INotify
     /// <summary>Removes the live notification with this tag from the phone.</summary>
     void ClearLiveUpdate(PhoneOwner phone, string tag);
 
+    /// <summary>Asks the Companion app of the phone to report its location now (it otherwise does so every few minutes or at a zone change).</summary>
+    void RequestLocationUpdate(PhoneOwner phone);
+
     void ResetNotificationHistoryForNotificationTitle(string title);
 
     void NotifyDiscord(string message, string[] target, DiscordNotificationModel? data = null);

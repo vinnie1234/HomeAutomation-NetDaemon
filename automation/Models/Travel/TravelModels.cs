@@ -5,7 +5,8 @@ public sealed record RideStop(string Name, DateTimeOffset? At, int DelayMin);
 
 /// <summary>
 /// One train ride of a person, from the NS integration or from the zones around the stations: where the train is, where they get off, when
-/// the train gets there and how far the ride has come. Everything that is not known is null.
+/// the train gets there and how far the ride has come. Everything that is not known is null. <see cref="ExitKnown"/> is false when the train is
+/// not one of their routes: <see cref="ExitStation"/> is then the end of the line.
 /// </summary>
 public sealed record TrainRide(
     string Name,
@@ -18,14 +19,15 @@ public sealed record TrainRide(
     string? Track,
     string? Side,
     int? StopsLeft,
-    int? Percent)
+    int? Percent,
+    bool ExitKnown = true)
 {
     /// <summary>When the train gets to the station where the person gets off: the expected time, else the planned time.</summary>
     public DateTimeOffset? Arrival => ExpectedArrival ?? PlannedArrival;
 }
 
 /// <summary>A person on their way home by car: how far they still are and when they are there.</summary>
-public sealed record CarRide(double RemainingKm, DateTimeOffset Arrival, int? Percent, bool Estimated);
+public sealed record CarRide(double RemainingKm, DateTimeOffset Arrival, int? Percent);
 
 /// <summary>When to leave home to be at the station a few minutes before the train gets there.</summary>
 public sealed record PickUp(int DriveMinutes, DateTimeOffset LeaveAt)

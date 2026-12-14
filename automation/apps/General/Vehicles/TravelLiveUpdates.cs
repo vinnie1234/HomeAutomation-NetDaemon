@@ -72,6 +72,14 @@ public class TravelLiveUpdates : BaseApp
     /// <summary>A phone is not updated more often than this: iOS throttles live activities that change all the time.</summary>
     private static readonly TimeSpan MinBetweenUpdates = TimeSpan.FromSeconds(20);
 
+    /// <summary>How long the proof of a car ride holds without new proof (a red light, a tunnel, a phone that is quiet).</summary>
+    private static readonly TimeSpan CarProofValid = TimeSpan.FromMinutes(4);
+
+    private static readonly TimeSpan AskLocationEvery = TimeSpan.FromMinutes(2);
+
+    /// <summary>The car reports its place now and then: this far from the phone it still counts as with them (meters).</summary>
+    private const double CarReach = 8000;
+
     /// <summary>Nearer to home than this, the person is as good as there.</summary>
     private const double ArrivedM = 1500;
 
@@ -80,7 +88,8 @@ public class TravelLiveUpdates : BaseApp
     private readonly Dictionary<string, Shown> _shown = [];
     private readonly Dictionary<string, DateTimeOffset> _goneSince = [];
     private readonly Dictionary<string, CarApproach> _approach = [];
-    private readonly HashSet<string> _driving = [];
+    private readonly Dictionary<string, DateTimeOffset> _lastCarSeen = [];
+    private readonly Dictionary<string, DateTimeOffset> _askedLocation = [];
     private readonly HashSet<string> _atStation = [];
     private readonly Dictionary<string, List<ZoneTrip>> _tripsAtStation = [];
     private readonly Dictionary<string, (DateTimeOffset Left, ZoneTrip? Trip)> _left = [];
@@ -153,9 +162,9 @@ public class TravelLiveUpdates : BaseApp
         FollowZones(traveler, now);
 
         var train = CurrentTrainRide(traveler, now);
-        var car = train is null ? CurrentCarRide(traveler, now) : null;
+        var car = train is null && StateOf(traveler.TrainSensor) != "boarding" ? CurrentCarRide(traveler, now) : null;
         var partnerHome = IsHome(traveler.Partner);
-        var homeStation = train is null ? null : HomeStationOf(train);
+        var homeStation = train is null || !train.ExitKnown ? null : HomeStationOf(train);
 
         LiveUpdate? own = train is null ? null : TravelMessage.ForTraveler(traveler.Id, train, now);
         LiveUpdate? forPartner = null;
@@ -167,6 +176,7 @@ public class TravelLiveUpdates : BaseApp
         Sync($"{traveler.Id}|own", traveler.Phone, own, now);
         Sync($"{traveler.Id}|partner", traveler.Partner, forPartner, now);
         Publish(traveler, train, car, homeStation, now);
+        KeepLocationFresh(traveler, now);
     }
 
     private bool IsHome(PhoneOwner who) => who == PhoneOwner.Vincent ? Vincent.IsHome : Carleen.IsHome;
@@ -297,14 +307,19 @@ public class TravelLiveUpdates : BaseApp
 
     // ---- the ride home by car
 
+    /// <summary>
+    /// The ride home by car, only while there is proof every time: they come closer to home at car speed, the car is with them and running (or
+    /// Android Auto is on), and the calendar does not say they are somewhere until later. Once the proof is gone for a few minutes (they park,
+    /// they stop somewhere) the trip is over: nothing stays on because it was on before.
+    /// </summary>
     private CarRide? CurrentCarRide(Traveler traveler, DateTimeOffset now)
     {
         var approach = _approach.TryGetValue(traveler.Id, out var existing) ? existing : _approach[traveler.Id] = new CarApproach();
         var person = HaContext.GetState(traveler.Person);
-        var home = CoordinatesOf(HaContext.GetState(HomeZone)?.AttributesJson);
         var position = CoordinatesOf(person?.AttributesJson);
+        var home = CoordinatesOf(HaContext.GetState(HomeZone)?.AttributesJson);
 
-        if (person?.State == "home" || position is null || home is null)
+        if (person?.State == "home" || position is null || home is null || ExpectedAway(traveler, now))
         {
             Stop(traveler, approach);
             return null;
@@ -319,35 +334,69 @@ public class TravelLiveUpdates : BaseApp
 
         approach.Add(now, distance);
         var closing = approach.ClosingKmh(now);
-        var isDriving = traveler.Phone == PhoneOwner.Vincent && Vincent.IsDriving;
-        if (_driving.Contains(traveler.Id))
-        {
-            // Once seen driving home, it stays so until they clearly go the other way
-            if (closing < -CarApproach.MinCarKmh) Stop(traveler, approach);
-        }
-        else if (CarApproach.IsCarSpeed(closing) || (isDriving && closing > 0))
-            _driving.Add(traveler.Id);
+        var driving = _lastCarSeen.ContainsKey(traveler.Id);
+        // Starting needs car speed; once under way a traffic jam (slower, but still closer) keeps the trip alive
+        var movingHome = CarApproach.IsCarSpeed(closing) || (driving && closing >= CarApproach.JamKmh);
+        if (movingHome && InCar(traveler, position.Value)) _lastCarSeen[traveler.Id] = now;
+        // Without proof for a while the trip is over, but the measurements stay: the next car speed starts a new trip at once
+        else if (driving && now - _lastCarSeen[traveler.Id] > CarProofValid) _lastCarSeen.Remove(traveler.Id);
 
-        if (!_driving.Contains(traveler.Id)) return null;
-        return RouteHome(traveler, approach, now) ?? approach.Estimate(now, distance);
+        if (!_lastCarSeen.ContainsKey(traveler.Id)) return null;
+        return approach.Estimate(now, distance, RouteKmh(traveler));
     }
 
     private void Stop(Traveler traveler, CarApproach approach)
     {
-        _driving.Remove(traveler.Id);
+        _lastCarSeen.Remove(traveler.Id);
         approach.Reset();
     }
 
-    /// <summary>The distance and the arrival of the route from the person to home of the ANWB, when it has them and they are in the future.</summary>
-    private CarRide? RouteHome(Traveler traveler, CarApproach approach, DateTimeOffset now)
+    /// <summary>Whether the car is with the person and running: the car is away from home, within reach of the phone, and the engine is on (or Android Auto).</summary>
+    private bool InCar(Traveler traveler, (double Lat, double Lng) position)
+    {
+        if (traveler.Phone == PhoneOwner.Vincent && Vincent.IsDriving) return true;
+        var tracker = HaContext.GetState(CarMonitor.Tracker);
+        if (StateOf(CarMonitor.Engine) != "on" || tracker is null || tracker.State == "home" ||
+            CoordinatesOf(tracker.AttributesJson) is not { } car) return false;
+        // The car reports its place every so often, so it can be some kilometers behind a phone that drives
+        return CarApproach.DistanceM(position.Lat, position.Lng, car.Lat, car.Lng) <= CarReach;
+    }
+
+    /// <summary>Whether the calendar says the person is not on their way home: at an appointment or at the office until later.</summary>
+    private bool ExpectedAway(Traveler traveler, DateTimeOffset now) =>
+        TripPlausibility.IsExpectedAway(StateOf($"input_text.afspraak_{traveler.Id}"),
+            StateOf($"input_datetime.kantoor_vertrek_{traveler.Id}"), now);
+
+    /// <summary>
+    /// The average speed of the car on the route of the ANWB, which knows the traffic: its distance over its travel time. The route goes from
+    /// the office, not from where the person is now, so its distance and arrival time say nothing about this trip.
+    /// </summary>
+    private double? RouteKmh(Traveler traveler)
     {
         if (traveler.AnwbRoute is not { } route) return null;
-        if (!double.TryParse(HaContext.GetState($"{route}_afstand")?.State, NumberStyles.Float, CultureInfo.InvariantCulture, out var km) ||
-            !DateTimeOffset.TryParse(HaContext.GetState($"{route}_aankomsttijd")?.State, CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var arrival) || arrival <= now) return null;
+        var km = Number(StateOf($"{route}_afstand"));
+        var minutes = Number(StateOf($"{route}_reistijd"));
+        return km > 0 && minutes > 0 ? km / minutes * 60 : null;
+    }
 
-        var meters = km * 1000;
-        return new CarRide(km, arrival, approach.PercentOf(meters), Estimated: false);
+    private static double? Number(string? state) =>
+        double.TryParse(state, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+    // ---- asking the phone where it is
+
+    /// <summary>
+    /// The Companion app reports its place only every few minutes: too rare to see a train that passes a zone or a car on the road. While
+    /// someone is boarding, in a train or in a car, or just left a station, we ask the phone for its place every two minutes.
+    /// </summary>
+    private void KeepLocationFresh(Traveler traveler, DateTimeOffset now)
+    {
+        var status = StateOf(traveler.TrainSensor);
+        var wanted = status is "boarding" or "on_train" || _left.ContainsKey(traveler.Id) || _zoneTrips.ContainsKey(traveler.Id) ||
+                     _lastCarSeen.ContainsKey(traveler.Id) ||
+                     (traveler.Zones is { } zones && InZone(zones.TrackZone, traveler.Person));
+        if (!wanted || _askedLocation.TryGetValue(traveler.Id, out var asked) && now - asked < AskLocationEvery) return;
+        _askedLocation[traveler.Id] = now;
+        Notify.RequestLocationUpdate(traveler.Phone);
     }
 
     private static (double Lat, double Lng)? CoordinatesOf(JsonElement? attributes) =>
@@ -381,11 +430,12 @@ public class TravelLiveUpdates : BaseApp
             aankomst_tijd = TravelMessage.Clock(train?.Arrival ?? car?.Arrival),
             vertraging = train?.DelayMin,
             uitstappen = train?.ExitStation,
+            uitstappen_bekend = train?.ExitKnown,
             spoor = train?.Track,
             kant = train?.Side,
             haltes_te_gaan = train?.StopsLeft,
             km_te_gaan = car is null ? (double?)null : Math.Round(car.RemainingKm, 1),
-            schatting = car?.Estimated,
+            schatting = car is not null,
             naar_huis = train is not null && homeStation is not null || car is not null,
             vertrek_thuis = pickUp is null ? null : TravelMessage.Clock(pickUp.LeaveAt),
             kleur = card?.Color

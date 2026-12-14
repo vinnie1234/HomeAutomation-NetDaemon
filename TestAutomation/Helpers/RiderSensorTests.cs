@@ -45,7 +45,24 @@ public class RiderSensorTests
         Assert.Null(RiderSensor.Read(state, Attributes(OnTheTrain)));
 
     [Fact]
-    public void WithoutTheStationWhereTheyGetOffThereIsNoRide() =>
+    public void AnUnknownExitShowsTheEndOfTheLine()
+    {
+        var ride = RiderSensor.Read("on_train", Attributes(new
+        {
+            train = new { name = "IC 3148", direction = "Den Haag Centraal", delay_min = 1 },
+            next = new { name = "Ede-Wageningen", arrival = "2026-10-27T16:08:00+01:00", delay_min = 1 },
+            last = new { name = "Den Haag Centraal", arrival = "2026-10-27T17:20:00+01:00", planned_arrival = "2026-10-27T17:19:00+01:00", delay_min = 1 },
+            exit = (object?)null
+        }));
+
+        Assert.NotNull(ride);
+        Assert.False(ride.ExitKnown);
+        Assert.Equal("Den Haag Centraal", ride.ExitStation);
+        Assert.Equal(1, ride.DelayMin);
+    }
+
+    [Fact]
+    public void WithoutAnyStationThereIsNoRide() =>
         Assert.Null(RiderSensor.Read("on_train", Attributes(new { train = new { name = "IC 3148" }, exit = (object?)null })));
 
     [Fact]
