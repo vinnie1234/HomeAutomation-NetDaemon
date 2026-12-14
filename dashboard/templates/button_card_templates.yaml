@@ -3522,6 +3522,8 @@ top2000_nu:
 # De nummers waar wij op gestemd hebben (sensor.top_2000_stemmen van de integratie), per persoon op volgorde van uitzending: wanneer ze komen
 # (dag en tijd), de positie, en of ze al gedraaid zijn. Het eerstvolgende nummer van elk valt op. Vincent is blauw en Carleen roze, zoals op de
 # agenda. De stemmen zelf voeg je toe in de Top 2000-kaart (tabblad Lijst, tik een nummer, Gestemd door).
+# Standaard ingeklapt: de kop zegt hoeveel nummers er zijn en welk nummer als volgende komt, tik erop om de lijsten uit te klappen. Open of dicht
+# blijft zo als de kaart opnieuw getekend wordt (window.huisStemmenOpen); na het opnieuw laden van de pagina is hij weer dicht.
 top2000_stemmen:
   template: glass
   entity: sensor.top_2000_stemmen
@@ -3559,86 +3561,20 @@ top2000_stemmen:
               <div style="font-size:14px;font-weight:700;margin-bottom:8px;color:rgb(${kleur})">${naam} · ${tracks.length} ${tracks.length === 1 ? 'nummer' : 'nummers'}</div>
               <div style="display:flex;flex-direction:column;gap:6px">${tracks.length ? tracks.map(rij).join('') : '<div style="font-size:12px;opacity:0.7">Nog geen nummers gekozen</div>'}</div></div>`;
         };
-        return `<div style="display:flex;flex-wrap:wrap;gap:18px;text-align:left">${personen.map(blok).join('')}</div>`;
-      ]]]
-  styles:
-    grid:
-      - grid-template-areas: '"body"'
-    card:
-      - padding: 14px
-    custom_fields:
-      body:
-        - width: 100%
-
-# De nummers die vorig jaar nog in de Top 2000 stonden en dit jaar niet meer (sensor.top_2000_uit_de_lijst van de integratie, vanaf versie 1.3.0):
-# het aantal, hoeveel er nieuw waren, gestegen of gedaald, en de tien die vorig jaar het hoogst stonden, met hoe ze het vorig jaar deden
-# (positie, stijging of daling ten opzichte van het jaar ervoor, wanneer ze toen gedraaid werden). Alle nummers staan in de Top 2000-kaart
-# eronder, tabblad Uit de lijst, met zoeken, sorteren en de statistieken per nummer.
-top2000_uit:
-  template: glass
-  entity: sensor.top_2000_uit_de_lijst
-  triggers_update: all
-  show_icon: false
-  show_name: false
-  variables:
-    accent: '#ff7a8a'
-  tap_action:
-    action: none
-  custom_fields:
-    body: |
-      [[[
-        const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-        const melding = tekst => `<div style="opacity:0.7;text-align:left;padding:4px 2px;white-space:normal;line-height:1.35">${tekst}</div>`;
-        if (!entity || entity.state === 'unknown' || entity.state === 'unavailable') {
-          return melding('De Top 2000 van vorig jaar is niet beschikbaar, dus het is niet bekend welke nummers eruit zijn.');
-        }
-        const a = entity.attributes ?? {};
-        const tracks = Array.isArray(a.tracks) ? a.tracks : [];
-        const vorig = a.previous_year, dit = a.year;
-        if (!tracks.length) return melding(`Er is niets uit de lijst van ${vorig} gegaan.`);
-        const getal = new Intl.NumberFormat('nl-NL');
-        const dag = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
-        const tijd = new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
-        const aantal = soort => tracks.filter(t => t.movement === soort).length;
-        // Hoe het nummer het vorig jaar deed ten opzichte van het jaar ervoor
-        const beweging = t => {
-          if (t.movement === 'new') return [`Nieuw in ${vorig}`, '#5b9dff'];
-          const was = `was #${getal.format(t.previous_position)} in ${vorig - 1}`;
-          if (t.movement === 'risen') return [`▲ ${getal.format(t.change)} · ${was}`, '#4ade80'];
-          if (t.movement === 'fallen') return [`▼ ${getal.format(-t.change)} · ${was}`, '#ff6b6b'];
-          return [`Ongewijzigd · ${was}`, 'inherit'];
-        };
-        const rij = t => {
-          const [tekst, kleur] = beweging(t);
-          const at = t.broadcast ? new Date(t.broadcast) : null;
-          const cover = /^https:\/\//.test(t.cover ?? '')
-            ? `<img src="${esc(t.cover)}" style="width:44px;height:44px;border-radius:8px;object-fit:cover;flex:0 0 auto" loading="lazy">`
-            : '<div style="width:44px;height:44px;border-radius:8px;flex:0 0 auto;background:rgba(255,255,255,0.08)"></div>';
-          return `<div style="display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,0.04)">
-              ${cover}
-              <div style="flex:1;min-width:0">
-                <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title)}</div>
-                <div style="font-size:13px;opacity:0.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.artist)}</div>
-                <div style="font-size:12px;color:${kleur};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(tekst)}</div>
-              </div>
-              <div style="flex:0 0 auto;text-align:right">
-                <div style="font-size:17px;font-weight:800">#${getal.format(t.position)}</div>
-                <div style="font-size:11px;opacity:0.65">in ${vorig}${at ? `<br>${esc(dag.format(at))} · ${esc(tijd.format(at))}` : ''}</div>
-              </div></div>`;
-        };
-        const delen = [
-          [aantal('new'), 'nieuw in ' + vorig],
-          [aantal('risen'), 'gestegen'],
-          [aantal('fallen'), 'gedaald'],
-          [aantal('stale'), 'ongewijzigd']
-        ].filter(([n]) => n > 0).map(([n, tekst]) => `${getal.format(n)} ${tekst}`).join(' · ');
-        return `<div style="text-align:left">
-            <div style="font-size:15px"><b>${getal.format(tracks.length)}</b> nummers uit de Top 2000 van ${vorig} staan niet meer in die van ${dit}</div>
-            <div style="font-size:12px;opacity:0.7;margin:2px 0 10px">${esc(delen)}. Positie en pijl zijn van ${vorig}.</div>
-            <div style="font-size:12px;font-weight:700;opacity:0.8;margin-bottom:6px">Het hoogst in ${vorig}</div>
-            <div style="display:flex;flex-direction:column;gap:6px">${tracks.slice(0, 10).map(rij).join('')}</div>
-            <div style="font-size:12px;opacity:0.6;margin-top:10px">Alle ${getal.format(tracks.length)} staan in de kaart hieronder, tabblad Uit de lijst.</div>
-          </div>`;
+        const aantal = personen.map(([id, naam]) => `${naam} ${(perPersoon[id] ?? []).length}`).join(' · ');
+        const volgende = personen
+          .flatMap(([id, naam]) => (perPersoon[id] ?? []).map(t => ({ ...t, naam })))
+          .filter(t => t.broadcast && Date.parse(t.broadcast) > nu)
+          .sort((a, b) => Date.parse(a.broadcast) - Date.parse(b.broadcast))[0];
+        const volgendeRegel = volgende
+          ? `<span style="display:block;font-size:12px;font-weight:400;opacity:0.75;margin-top:2px">Volgende: ${esc(volgende.naam)} · ${dag.format(new Date(volgende.broadcast))} · ${tijd.format(new Date(volgende.broadcast))} · #${volgende.position} ${esc(volgende.artist)} – ${esc(volgende.title)}</span>`
+          : '';
+        const open = window.huisStemmenOpen ? 'open' : '';
+        // De kop vangt de tik zelf af: anders opent button-card er de tik-actie van de kaart bij
+        const stop = 'onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation()"';
+        return `<details ${open} ontoggle="window.huisStemmenOpen=this.open" style="pointer-events:auto;text-align:left">
+            <summary ${stop} style="pointer-events:auto;cursor:pointer;font-weight:700;padding:2px 0">Onze stemmen · ${esc(aantal)}${volgendeRegel}</summary>
+            <div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:12px">${personen.map(blok).join('')}</div></details>`;
       ]]]
   styles:
     grid:
