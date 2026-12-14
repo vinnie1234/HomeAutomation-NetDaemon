@@ -28,7 +28,9 @@ public static class TravelMessage
     {
         var lines = new List<string>();
         if (ride.Next is { } next) lines.Add($"📍 Volgende halte: {next.Name} {Clock(next.At)}{Delay(next.DelayMin)}");
-        lines.Add($"🚪 Uitstappen: {ride.ExitStation} {Clock(ride.Arrival)}{Delay(ride.DelayMin)}{Platform(ride)}");
+        lines.Add(ride.ExitKnown
+            ? $"🚪 Uitstappen: {ride.ExitStation} {Clock(ride.Arrival)}{Delay(ride.DelayMin)}{Platform(ride)}"
+            : $"🏁 Eindstation: {ride.ExitStation} {Clock(ride.Arrival)}{Delay(ride.DelayMin)}");
         if (ride.StopsLeft is { } left) lines.Add(left <= 1 ? "⚠️ De volgende halte is om uit te stappen" : $"🔢 Nog {left} haltes");
         lines.Add(ride.DelayMin > 0 ? $"⏱️ {ride.DelayMin} min vertraging" : "✅ Op tijd");
 
@@ -75,16 +77,15 @@ public static class TravelMessage
     public static LiveUpdate ForCar(string travelerId, string name, CarRide ride, DateTimeOffset now)
     {
         var minutes = Math.Max(0, (int)Math.Round((ride.Arrival - now).TotalMinutes));
-        var approx = ride.Estimated ? "ongeveer " : "";
         var lines = new List<string>
         {
-            $"📏 Nog {ride.RemainingKm.ToString("0", CultureInfo.GetCultureInfo("nl-NL"))} km",
-            $"🏠 Thuis {approx}om {Clock(ride.Arrival)} (over {minutes} min)"
+            $"📏 Nog ongeveer {ride.RemainingKm.ToString("0", CultureInfo.GetCultureInfo("nl-NL"))} km",
+            $"🏠 Thuis ongeveer om {Clock(ride.Arrival)} (over {minutes} min)"
         };
         return new LiveUpdate(TagOf(travelerId), $"🚗 {name} komt naar huis", string.Join("\n", lines))
         {
             Percent = ride.Percent,
-            CountdownTo = ride.Arrival,
+            CountdownTo = ride.Arrival.AddSeconds(-ride.Arrival.Second),
             ShortText = Clock(ride.Arrival),
             Icon = "mdi:car",
             Color = ride.RemainingKm <= AlmostHomeKm ? LiveColors.Green : LiveColors.Blue,

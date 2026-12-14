@@ -8183,9 +8183,9 @@ live_trip:
         if (trein && a.kant) chips.push(chip(`Deuren ${a.kant === 'left' ? 'links' : 'rechts'}`, 'rgba(255,255,255,0.12)'));
         if (trein && a.haltes_te_gaan != null) chips.push(chip(`${a.haltes_te_gaan} ${a.haltes_te_gaan === 1 ? 'halte' : 'haltes'} te gaan`, 'rgba(255,255,255,0.12)'));
         if (trein && a.vertrek_thuis) chips.push(chip(`Vertrek thuis ${a.vertrek_thuis}`, 'rgba(56,189,248,0.3)'));
-        if (!trein && a.schatting) chips.push(chip('Schatting', 'rgba(255,255,255,0.12)'));
+        
         const groot = trein ? a.aankomst_tijd : (a.km_te_gaan != null ? `${String(a.km_te_gaan).replace('.', ',')} km` : a.aankomst_tijd);
-        const klein = trein ? `Uitstappen ${a.uitstappen ?? ''}` : `Thuis om ${a.aankomst_tijd}`;
+        const klein = trein ? `${a.uitstappen_bekend === false ? 'Eindstation' : 'Uitstappen'} ${a.uitstappen ?? ''}` : `Thuis ongeveer om ${a.aankomst_tijd}`;
         const regels = (a.regels ?? []).map(r => `<div style="padding:3px 0">${r}</div>`).join('');
         return `
           <div style="text-align:left">

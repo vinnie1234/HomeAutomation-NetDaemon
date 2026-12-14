@@ -77,9 +77,33 @@ public class CarApproachTests
 
         var ride = approach.Estimate(Start, 30_000);
 
-        Assert.True(ride.Estimated);
-        Assert.Equal(39, ride.RemainingKm, 1); // 30 km as the crow flies, 30% longer by road
-        Assert.Equal(Start.AddMinutes(39), ride.Arrival);
+        Assert.Equal(40.5, ride.RemainingKm, 1); // 30 km as the crow flies, 35% longer by road
+        Assert.Equal(Start.AddMinutes(40.5), ride.Arrival);
+    }
+
+    [Fact]
+    public void TheEstimateUsesTheSpeedOfTheRouteWhenThatIsSensible()
+    {
+        var approach = new CarApproach();
+        approach.Add(Start, 30_000);
+
+        Assert.Equal(Start.AddMinutes(30.375), approach.Estimate(Start, 30_000, 80).Arrival);
+        Assert.Equal(Start.AddMinutes(40.5), approach.Estimate(Start, 30_000, 5).Arrival); // a nonsense speed is ignored
+    }
+
+    [Fact]
+    public void TheDistanceAndTheArrivalGetShorterAsThePersonComesCloser()
+    {
+        var approach = new CarApproach();
+        approach.Add(Start, 30_000);
+        approach.Add(Start.AddMinutes(10), 20_000);
+
+        var far = approach.Estimate(Start, 30_000);
+        var near = approach.Estimate(Start.AddMinutes(10), 20_000);
+
+        Assert.True(near.RemainingKm < far.RemainingKm);
+        Assert.True(near.Arrival - Start.AddMinutes(10) < far.Arrival - Start);
+        Assert.Equal(33, near.Percent);
     }
 
     [Fact]
