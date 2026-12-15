@@ -33,7 +33,8 @@ public class TravelLiveUpdates : BaseApp
         string Person,
         string TrainSensor,
         string? AnwbRoute,
-        ZoneRoute? Zones);
+        ZoneRoute? Zones,
+        string? WorkZone = null);
 
     /// <summary>The station and the passive zone on the track where the train home starts, and where it ends.</summary>
     private sealed record ZoneRoute(string StationZone, string TrackZone, string FromStation, string HomeStationZone);
@@ -42,11 +43,14 @@ public class TravelLiveUpdates : BaseApp
 
     private sealed record Shown(LiveUpdate Update, DateTimeOffset SentAt);
 
+    /// <summary>A train ride as it was seen: since when without a gap, whether it has lasted long enough to show, and the last time it was there.</summary>
+    private sealed record Track(DateTimeOffset Since, bool Shown, TrainRide Ride, DateTimeOffset LastSeen);
+
     private static readonly Traveler[] Travelers =
     [
         new("carleen", "Carleen", PhoneOwner.Carleen, PhoneOwner.Vincent, "person.carleen", "sensor.ns_carleen_trein",
             "sensor.anwb_route_carleen_vincent_carleen",
-            new ZoneRoute("zone.station_nijmegen", "zone.trein_nijmegen_arnhem", "Nijmegen", "zone.de_klomp")),
+            new ZoneRoute("zone.station_nijmegen", "zone.trein_nijmegen_arnhem", "Nijmegen", "zone.de_klomp"), "zone.werk_carleen"),
         new("vincent", "Vincent", PhoneOwner.Vincent, PhoneOwner.Carleen, "person.vincent_maarschalkerweerd",
             "sensor.ns_vincent_trein", null, null)
     ];
@@ -69,6 +73,9 @@ public class TravelLiveUpdates : BaseApp
     /// <summary>A trip that is gone for a moment (a train that drops out of the feed) is not over yet.</summary>
     private static readonly TimeSpan Grace = TimeSpan.FromMinutes(2);
 
+    /// <summary>A ride is shown only when it has been there this long: a ride that flickers for a moment (a position that jumps) is not a trip.</summary>
+    private static readonly TimeSpan ConfirmAfter = TimeSpan.FromSeconds(60);
+
     /// <summary>A phone is not updated more often than this: iOS throttles live activities that change all the time.</summary>
     private static readonly TimeSpan MinBetweenUpdates = TimeSpan.FromSeconds(20);
 
@@ -86,7 +93,7 @@ public class TravelLiveUpdates : BaseApp
     private readonly IEntityManager _entityManager;
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Shown> _shown = [];
-    private readonly Dictionary<string, DateTimeOffset> _goneSince = [];
+    private readonly Dictionary<string, Track> _tracks = [];
     private readonly Dictionary<string, CarApproach> _approach = [];
     private readonly Dictionary<string, DateTimeOffset> _lastCarSeen = [];
     private readonly Dictionary<string, DateTimeOffset> _askedLocation = [];
@@ -161,8 +168,10 @@ public class TravelLiveUpdates : BaseApp
         var now = Scheduler.Now;
         FollowZones(traveler, now);
 
-        var train = CurrentTrainRide(traveler, now);
-        var car = train is null && StateOf(traveler.TrainSensor) != "boarding" ? CurrentCarRide(traveler, now) : null;
+        // At the office until it is time to go home, nobody is on their way: a train that leaves from the station next to it is not theirs
+        var atWork = AtWork(traveler, now);
+        var train = Steady(traveler.Id, atWork ? null : CurrentTrainRide(traveler, now), now);
+        var car = train is null && !atWork && StateOf(traveler.TrainSensor) != "boarding" ? CurrentCarRide(traveler, now) : null;
         var partnerHome = IsHome(traveler.Partner);
         var homeStation = train is null || !train.ExitKnown ? null : HomeStationOf(train);
 
@@ -176,7 +185,30 @@ public class TravelLiveUpdates : BaseApp
         Sync($"{traveler.Id}|own", traveler.Phone, own, now);
         Sync($"{traveler.Id}|partner", traveler.Partner, forPartner, now);
         Publish(traveler, train, car, homeStation, now);
-        KeepLocationFresh(traveler, now);
+        KeepLocationFresh(traveler, now, atWork);
+    }
+
+    /// <summary>Whether the person is at their work and the calendar says they stay until later.</summary>
+    private bool AtWork(Traveler traveler, DateTimeOffset now) =>
+        traveler.WorkZone is { } zone && InZone(zone, traveler.Person) && ExpectedAway(traveler, now);
+
+    /// <summary>
+    /// The ride that is shown: only after it has been there for a minute, and still for a short while after it is gone. The notification and the
+    /// dashboard both follow this, so they never say different things.
+    /// </summary>
+    private TrainRide? Steady(string id, TrainRide? ride, DateTimeOffset now)
+    {
+        _tracks.TryGetValue(id, out var track);
+        if (ride is not null)
+        {
+            var since = track?.Since ?? now;
+            _tracks[id] = new Track(since, track?.Shown == true || now - since >= ConfirmAfter, ride, now);
+            return _tracks[id].Shown ? ride : null;
+        }
+
+        if (track is { Shown: true } && now - track.LastSeen < Grace) return track.Ride;
+        _tracks.Remove(id);
+        return null;
     }
 
     private bool IsHome(PhoneOwner who) => who == PhoneOwner.Vincent ? Vincent.IsHome : Carleen.IsHome;
@@ -192,12 +224,11 @@ public class TravelLiveUpdates : BaseApp
             : null;
     }
 
-    /// <summary>Shows the notification, updates it when it changed, or removes it when the trip has been gone for a while.</summary>
+    /// <summary>Shows the notification, updates it when it changed, or removes it when there is no trip to show.</summary>
     private void Sync(string key, PhoneOwner phone, LiveUpdate? update, DateTimeOffset now)
     {
         if (update is not null)
         {
-            _goneSince.Remove(key);
             if (_shown.TryGetValue(key, out var shown) && (shown.Update == update || now - shown.SentAt < MinBetweenUpdates)) return;
             Notify.NotifyLiveUpdate(phone, update);
             _shown[key] = new Shown(update, now);
@@ -205,16 +236,8 @@ public class TravelLiveUpdates : BaseApp
         }
 
         if (!_shown.TryGetValue(key, out var old)) return;
-        if (!_goneSince.TryGetValue(key, out var since))
-        {
-            _goneSince[key] = now;
-            return;
-        }
-
-        if (now - since < Grace) return;
         Notify.ClearLiveUpdate(phone, old.Update.Tag);
         _shown.Remove(key);
-        _goneSince.Remove(key);
     }
 
     // ---- the ride in a train
@@ -388,12 +411,12 @@ public class TravelLiveUpdates : BaseApp
     /// The Companion app reports its place only every few minutes: too rare to see a train that passes a zone or a car on the road. While
     /// someone is boarding, in a train or in a car, or just left a station, we ask the phone for its place every two minutes.
     /// </summary>
-    private void KeepLocationFresh(Traveler traveler, DateTimeOffset now)
+    private void KeepLocationFresh(Traveler traveler, DateTimeOffset now, bool atWork)
     {
         var status = StateOf(traveler.TrainSensor);
-        var wanted = status is "boarding" or "on_train" || _left.ContainsKey(traveler.Id) || _zoneTrips.ContainsKey(traveler.Id) ||
+        var wanted = !atWork && (status is "boarding" or "on_train" || _left.ContainsKey(traveler.Id) || _zoneTrips.ContainsKey(traveler.Id) ||
                      _lastCarSeen.ContainsKey(traveler.Id) ||
-                     (traveler.Zones is { } zones && InZone(zones.TrackZone, traveler.Person));
+                     (traveler.Zones is { } zones && InZone(zones.TrackZone, traveler.Person)));
         if (!wanted || _askedLocation.TryGetValue(traveler.Id, out var asked) && now - asked < AskLocationEvery) return;
         _askedLocation[traveler.Id] = now;
         Notify.RequestLocationUpdate(traveler.Phone);
