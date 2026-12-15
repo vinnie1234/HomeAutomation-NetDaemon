@@ -24,6 +24,8 @@ public class AppConfig
     /// <summary>Optional: the Christmas playlist for the Kerstmuziek button (no button without it).</summary>
     [Url]
     public string? SpotifyKerstUrl { get; set; }
+    /// <summary>Optional explicit base URL for ASUS Router Studio (used when Supervisor discovery is skipped or overridden).</summary>
+    public string? RouterStudioUrl { get; set; }
     public DiscordConfig Discord { get; set; } = new();
     public RoombaConfig Roomba { get; set; } = new();
     public TwitterConfig Twitter { get; set; } = new();
