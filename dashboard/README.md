@@ -156,6 +156,11 @@ een keer is gestart.
   attribuut `kalenders`). Het element `huis-advent` staat in `www/advent.js` (kopieer het naar `/config/www/huis/`; `?v=` in de template `advent_lijst` ophogen na een wijziging) en
   stuurt wat je doet via de helpers `input_text.advent_opdracht`, `advent_url` en `advent_naam` en `input_button.advent_toevoegen` (NetDaemon maakt ze zelf aan). Er is
   geen standaard takenlijst van Home Assistant voor nodig.
+- WiFi (bij Huis, onder Agenda en taken): standaard een ingeklapte knop "WiFi" zodat netwerken en wachtwoorden verborgen blijven. Een tik op "WiFi" vraagt live de actuele
+  gegevens van `Het Kraaiennest` en `Beunhazen` op bij de add-on ASUS Router Studio (`WifiNetworks` via de Supervisor API, gepubliceerd in `sensor.wifi_netwerken`, en handmatig
+  vernieuwd via `input_button.wifi_vernieuwen`). Tik vervolgens op een netwerk om lokaal in de browser de bijbehorende QR-code (en optioneel het wachtwoord) te tonen. Het element
+  `huis-wifi` staat in `www/wifi.js` (kopieer het naar `/config/www/huis/`; `?v=` in de template `wifi_qr` ophogen na een wijziging). De rekenregels hebben tests:
+  `node --test dashboard/www/wifi.test.mjs`.
 - Autokaart: status, tank, locatie en beurt; knoppen om te vergrendelen, ontgrendelen (met bevestiging) en de lichten.
 - Luchtontvochtiger (heeft geen vaste ruimte, dus bij Huis onder Wasmachine): ring met de luchtvochtigheid, tik opent de bediening
   (aan of uit, doel, stand Continu, Auto of Slaap, snelheid, timer, ionisator en kinderslot). Op Home staat een chip zolang hij aan staat.

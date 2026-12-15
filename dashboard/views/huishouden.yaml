@@ -732,6 +732,14 @@ sections:
       - !include ../cards/taak_knop.yaml
       - !include ../cards/boodschappen_knop.yaml
       - !include ../cards/agenda.yaml
+      - type: heading
+        heading: WiFi
+        heading_style: title
+        icon: mdi:wifi
+      - type: custom:button-card
+        template: wifi_qr
+        grid_options:
+          columns: full
 
   # Pop-up: wasmachine bedienen en instellen (opent via de wasmachinekaart)
   - type: grid

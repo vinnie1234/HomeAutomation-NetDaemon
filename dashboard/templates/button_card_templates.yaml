@@ -5735,6 +5735,38 @@ advent_lijst:
         - width: 100%
         - min-width: 0
 
+# WiFi-netwerken met QR-codes (www/wifi.js, element huis-wifi): leest live gegevens uit ASUS Router Studio via
+# sensor.wifi_netwerken (NetDaemon WifiNetworks) en vernieuwt bij aanklikken via input_button.wifi_vernieuwen.
+# Standaard ingeklapt tot alleen de knop "WiFi"; ?v= ophogen na een wijziging van wifi.js.
+wifi_qr:
+  template: glass
+  show_icon: false
+  show_name: false
+  show_label: false
+  variables:
+    accent: '#5b9dff'
+  tap_action:
+    action: none
+  hold_action:
+    action: none
+  custom_fields:
+    wifi: |
+      [[[
+        if (!window.huisWifi) window.huisWifi = import('/local/huis/wifi.js?v=1').catch(() => { window.huisWifi = null; });
+        return '<huis-wifi></huis-wifi>';
+      ]]]
+  styles:
+    card:
+      - padding: 12px 14px
+      - cursor: default
+    grid:
+      - grid-template-areas: '"wifi"'
+      - grid-template-columns: 1fr
+    custom_fields:
+      wifi:
+        - width: 100%
+        - min-width: 0
+
 # Er staan open issues of pull requests in een van de GitHub-repositories (sensor.git_open_items, zie ha/template.yaml). Eén melding voor alle
 # repositories; tik opent het overzicht op de pagina Vincent. Oranje bij open issues, paars als er alleen pull requests wachten.
 git_alert:

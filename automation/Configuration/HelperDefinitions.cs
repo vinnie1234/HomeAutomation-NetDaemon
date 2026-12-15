@@ -31,7 +31,11 @@ public static class HelperDefinitions
         // Twee ramen in de woonkamer (bij de tv en bij de tafel) en een in de slaapkamer.
         Boolean("raam_woonkamer_tv", "Raam woonkamer tv", icon: "mdi:window-open-variant"),
         Boolean("raam_woonkamer_tafel", "Raam woonkamer tafel", icon: "mdi:window-open-variant"),
+        // De optie om een herinnering te sturen die via WhatsApp kan worden afgevinkt (WhatsAppAssistant)
         Boolean("raam_slaapkamer", "Raam slaapkamer", icon: "mdi:window-open-variant"),
+
+        // Vernieuwt de WiFi-netwerken en wachtwoorden live vanuit ASUS Router Studio (WifiNetworks)
+        Button("wifi_vernieuwen", "WiFi vernieuwen", icon: "mdi:wifi-refresh"),
 
         // Werkrooster per persoon (WorkSchedule). Vincent neemt zijn oude instellingen over; Carleen en het weekend beginnen op Vrij.
         WorkDay("werkdag_vincent_maandag", "Werkdag Vincent maandag", copyFrom: "input_boolean.officeday_monday"),
