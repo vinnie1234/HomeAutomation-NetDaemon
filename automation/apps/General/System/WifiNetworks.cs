@@ -135,6 +135,15 @@ public class WifiNetworks : BaseApp
     private async Task<(RouterStudioSnapshot? Snapshot, string? BaseUrl, string? Error)> FetchSnapshotAsync(
         CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrEmpty(_cachedBaseUrl))
+        {
+            var cachedResult = await TryBaseUrlAsync(_cachedBaseUrl, cancellationToken);
+            if (cachedResult.Snapshot is not null)
+                return (cachedResult.Snapshot, _cachedBaseUrl, null);
+            _cachedBaseUrl = null;
+            _ingressSession = null;
+        }
+
         var candidates = await GetCandidateUrlsAsync(cancellationToken);
         if (candidates.Count == 0)
             return (null, null, "Geen adres gevonden voor ASUS Router Studio.");
@@ -142,41 +151,44 @@ public class WifiNetworks : BaseApp
         if (candidates.Any(IsIngressUrl) && string.IsNullOrEmpty(_ingressSession))
             _ingressSession = await CreateIngressSessionAsync(cancellationToken);
 
-        using var client = _httpClientFactory.CreateClient(nameof(WifiNetworks));
-        client.Timeout = HttpTimeout;
-
         string? lastFailure = null;
         foreach (var baseUrl in candidates)
         {
-            var isIngress = IsIngressUrl(baseUrl);
-            var session = isIngress ? _ingressSession : null;
-            // ASUS Router Studio already polls WLANs every few seconds; /api/snapshot returns immediately without stalling on heavy SSH
-            var snapshotUrl = $"{baseUrl}/api/snapshot";
-            var (snapshot, unauthorized) = await TryGetSnapshotAsync(client, snapshotUrl, session, cancellationToken, msg =>
-            {
-                lastFailure = msg;
-                Logger.LogWarning("WiFi bron {Url} niet gelukt: {Reason}", snapshotUrl, msg);
-            });
-            if (isIngress && unauthorized)
-            {
-                _ingressSession = await CreateIngressSessionAsync(cancellationToken);
-                if (!string.IsNullOrEmpty(_ingressSession))
-                {
-                    (snapshot, _) = await TryGetSnapshotAsync(client, snapshotUrl, _ingressSession, cancellationToken, msg =>
-                    {
-                        lastFailure = msg;
-                        Logger.LogWarning("WiFi bron {Url} (nieuwe sessie) niet gelukt: {Reason}", snapshotUrl, msg);
-                    });
-                }
-            }
-
-            if (snapshot is not null)
-                return (snapshot, baseUrl, null);
+            var result = await TryBaseUrlAsync(baseUrl, cancellationToken);
+            if (result.Snapshot is not null)
+                return (result.Snapshot, baseUrl, null);
+            if (result.Error is not null) lastFailure = result.Error;
         }
 
         _cachedBaseUrl = null;
         _ingressSession = null;
         return (null, null, lastFailure ?? "ASUS Router Studio reageert niet.");
+    }
+
+    private async Task<(RouterStudioSnapshot? Snapshot, string? Error)> TryBaseUrlAsync(
+        string baseUrl,
+        CancellationToken cancellationToken)
+    {
+        using var client = _httpClientFactory.CreateClient(nameof(WifiNetworks));
+        client.Timeout = HttpTimeout;
+
+        var isIngress = IsIngressUrl(baseUrl);
+        var session = isIngress ? _ingressSession : null;
+        // ASUS Router Studio already polls WLANs every few seconds; /api/snapshot returns immediately without stalling on heavy SSH
+        var snapshotUrl = $"{baseUrl}/api/snapshot";
+        string? error = null;
+        var (snapshot, unauthorized) = await TryGetSnapshotAsync(client, snapshotUrl, session, cancellationToken, msg => error = msg);
+        if (isIngress && unauthorized)
+        {
+            _ingressSession = await CreateIngressSessionAsync(cancellationToken);
+            if (!string.IsNullOrEmpty(_ingressSession))
+                (snapshot, _) = await TryGetSnapshotAsync(client, snapshotUrl, _ingressSession, cancellationToken, msg => error = msg);
+        }
+
+        if (snapshot is null && error is not null)
+            Logger.LogDebug("WiFi bron {Url} niet gelukt: {Reason}", snapshotUrl, error);
+
+        return (snapshot, error);
     }
 
     private static bool IsIngressUrl(string url) =>
@@ -307,14 +319,14 @@ public class WifiNetworks : BaseApp
             using var resp = await client.SendAsync(req, cts.Token);
             if (!resp.IsSuccessStatusCode)
             {
-                Logger.LogWarning("Supervisor HTTP {Endpoint} gaf {Status}", endpoint, (int)resp.StatusCode);
+                Logger.LogDebug("Supervisor HTTP {Endpoint} gaf {Status}", endpoint, (int)resp.StatusCode);
                 return null;
             }
             return await resp.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: cts.Token);
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "Supervisor HTTP {Endpoint} mislukt", endpoint);
+            Logger.LogDebug(ex, "Supervisor HTTP {Endpoint} niet bereikbaar", endpoint);
             return null;
         }
     }
