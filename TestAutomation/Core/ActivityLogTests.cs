@@ -183,7 +183,7 @@ public class ActivityLogTests
     [InlineData("light.badkamer_spiegel", "Badkamer")]
     [InlineData("light.hal_2", "Gang")]
     [InlineData("light.plafondslaapkamer", "Slaapkamer")]
-    [InlineData("media_player.tv", "Woonkamer")]
+    [InlineData("media_player.woonkamer_samsung_tv_qe65q95tctxxh", "Woonkamer")]
     [InlineData("sensor.last_boot", "")]
     public void TheRoomFollowsFromTheWordsInTheEntity(string entity, string expected) =>
         string.Join(", ", ActivityLog.RoomsOf([entity])).Should().Be(expected);

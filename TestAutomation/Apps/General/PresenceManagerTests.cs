@@ -98,7 +98,7 @@ public class PresenceManagerTests
         ctx.ChangeStateFor("person.timo").FromState("home").ToState("not_home");
         ctx.HaContextMock.ProcessPendingOperations();
 
-        ctx.VerifyCallService("media_player", "turn_off", "tv");
+        ctx.VerifyCallService("media_player", "turn_off", "woonkamer_samsung_tv_qe65q95tctxxh");
         ctx.VerifyCallService("media_player", "media_stop", "hele_huis");
         // The kitchen and bathroom speakers aren't playing, so no (failing) stop is sent to them
         ctx.VerifyCallService("media_player", "media_stop", "nestmini9818", times: 0);

@@ -24,7 +24,8 @@ public class GamingTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("media_player", "select_source", "tv");
+        // The LocalThings TV has no HDMI source, so no source is chosen: the PS5 wakes the TV over HDMI-CEC
+        ctx.VerifyNotCallService("media_player.select_source");
         ctx.VerifyNotCallService("media_player.turn_on");
         ctx.VerifyCallService("light", "turn_off", "plafond_woonkamer");
         ctx.VerifyCallService("light", "turn_off", "plafondslaapkamer");

@@ -44,7 +44,7 @@ public class TabletScreen : BaseApp
         WakeOnImportantAlerts();
 
         // Screen off
-        Entities.MediaPlayer.Tv.StateChanges()
+        Entities.MediaPlayer.LivingRoomTv.StateChanges()
             .Where(x => !IsTvOnState(x.Old?.State) && IsTvOnState(x.New?.State))
             .Subscribe(_ => ScreenOff("de tv gaat aan"));
         Entities.InputBoolean.Sleepingvincent.StateChanges().Where(x => x.New.IsOn()).Subscribe(_ => ScreenOffIfAllAsleep());
@@ -53,7 +53,7 @@ public class TabletScreen : BaseApp
 
     private static bool IsTvOnState(string? state) => state is "on" or "playing" or "paused" or "idle";
 
-    private bool IsTvOn => IsTvOnState(Entities.MediaPlayer.Tv.State);
+    private bool IsTvOn => IsTvOnState(Entities.MediaPlayer.LivingRoomTv.State);
 
     /// <summary>
     /// At the wake-up time of whoever has an office or home work day (from their work schedule), the tablet comes on too.

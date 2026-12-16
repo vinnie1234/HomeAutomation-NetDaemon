@@ -5,7 +5,7 @@ icon: mdi:play-circle-outline
 name: |
   [[[
     const music = variables.now;
-    const tv = states['media_player.tv'];
+    const tv = states['media_player.woonkamer_samsung_tv_qe65q95tctxxh'];
     const tvOn = tv && !['off', 'unavailable', 'unknown'].includes(tv.state);
     const ps5 = !['standby', 'off', 'unavailable', 'unknown'].includes(states['media_player.playstation_5']?.state ?? 'off');
     const google = states['remote.tv_in_woonkamer']?.state === 'on';

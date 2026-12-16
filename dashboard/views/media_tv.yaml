@@ -30,7 +30,7 @@ sections:
       - type: conditional
         conditions:
           - condition: state
-            entity: media_player.tv
+            entity: media_player.woonkamer_samsung_tv_qe65q95tctxxh
             state_not:
               - "off"
               - unavailable
@@ -38,7 +38,7 @@ sections:
         card:
           type: custom:bubble-card
           card_type: media-player
-          entity: media_player.tv
+          entity: media_player.woonkamer_samsung_tv_qe65q95tctxxh
           name: Samsung TV
           icon: mdi:television
           cover_background: true
@@ -65,8 +65,8 @@ sections:
             card:
               type: custom:universal-remote-card
               platform: Samsung TV
-              remote_id: remote.tv
-              media_player_id: media_player.tv
+              remote_id: remote.woonkamer_samsung_tv_qe65q95tctxxh_afstandsbediening
+              media_player_id: media_player.woonkamer_samsung_tv_qe65q95tctxxh
               rows:
                 - - power
                   - back
@@ -146,15 +146,16 @@ sections:
         features:
           - type: select-options
 
-  # Geluid
-  - type: grid
-    cards:
-      - type: heading
-        heading: Geluid
-        heading_style: title
-        icon: mdi:soundbar
-      - type: custom:bubble-card
-        card_type: media-player
-        entity: media_player.soundbar
-        name: Soundbar
-        icon: mdi:soundbar
+  # Soundbar-tegel weg: LocalThings geeft de HW-Q950A geen media_player (geen aan/uit, volume of ingang) en SmartThings is verwijderd
+  # # Geluid
+  # - type: grid
+  #   cards:
+  #     - type: heading
+  #       heading: Geluid
+  #       heading_style: title
+  #       icon: mdi:soundbar
+  #     - type: custom:bubble-card
+  #       card_type: media-player
+  #       entity: media_player.soundbar
+  #       name: Soundbar
+  #       icon: mdi:soundbar

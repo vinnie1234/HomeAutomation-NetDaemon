@@ -43,9 +43,9 @@ public class Gaming : BaseApp
 
         if (!DisableLightAutomations)
         {
-            // The Samsung cannot be turned on through HA (no turn_on); the PS5 wakes it over HDMI-CEC. Its sources are only "TV" and "HDMI"
-            // (not a particular HDMI input). The soundbar (input and volume) is left to the Soundbar app.
-            Entities.MediaPlayer.Tv.SelectSource("HDMI");
+            // The PS5 wakes the TV over HDMI-CEC, which also switches it to the PS5. The LocalThings TV only knows the sources "Tv" and
+            // "Soundbar", so the old SelectSource("HDMI") of the SamsungTV integration has no equivalent: left out.
+            // Entities.MediaPlayer.LivingRoomTv.SelectSource("HDMI");
             Entities.Light.PlafondWoonkamer.TurnOff();
             Entities.Light.Plafondslaapkamer.TurnOff();
             Entities.Light.Nachtkastje.TurnOff();

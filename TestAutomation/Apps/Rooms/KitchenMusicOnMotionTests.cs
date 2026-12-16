@@ -15,7 +15,7 @@ public class KitchenMusicOnMotionTests
     private const string Motion = "binary_sensor.motionwoonkamer";
     private const string KitchenPlayer = "media_player.nestmini9818";
     private const string SpotifyPlayer = "media_player.spotify_vincent_maarschalkerweerd";
-    private const string Tv = "media_player.tv";
+    private const string Tv = "media_player.woonkamer_samsung_tv_qe65q95tctxxh";
     private const string AwayVincent = "input_boolean.awayvincent";
     private const string Working = "input_boolean.working";
     private const string SleepingVincent = "input_boolean.sleepingvincent";

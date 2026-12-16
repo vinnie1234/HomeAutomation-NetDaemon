@@ -11,8 +11,9 @@ tap_action:
         hass.callService('remote', 'turn_off', { entity_id: 'remote.tv_in_woonkamer' });
         return;
       }
-      hass.callService('media_player', 'turn_on', { entity_id: 'media_player.soundbar' });
-      // De Samsung kan niet zelf aan via HA (geen turn_on): de Google TV aanzetten wekt hem via HDMI-CEC
+      // De soundbar is niet meer te bedienen via HA (LocalThings geeft geen media_player): geen turn_on meer
+      // hass.callService('media_player', 'turn_on', { entity_id: 'media_player.soundbar' });
+      // De Google TV aanzetten wekt de tv via HDMI-CEC
       hass.callService('remote', 'turn_on', { entity_id: 'remote.tv_in_woonkamer' });
     ]]]
 state:

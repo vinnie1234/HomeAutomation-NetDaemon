@@ -602,7 +602,7 @@ weather_hero:
     - person.timo
     - sensor.flightradar24_current_in_area
     - media_player.spotify_vincent_maarschalkerweerd
-    - media_player.tv
+    - media_player.woonkamer_samsung_tv_qe65q95tctxxh
     - media_player.woonkamer
     - media_player.nestmini9818
     - media_player.googlehome0351
@@ -611,7 +611,7 @@ weather_hero:
     - media_player.hele_huis
     - media_player.googlehome7421
     - media_player.googlehome8627
-    - media_player.soundbar
+    # - media_player.soundbar  # weg: SmartThings is vervangen door LocalThings, dat de soundbar geen media_player geeft
     - sensor.weer_thuis_temperatuur
     - sensor.weer_thuis_bewolking
     - sensor.weer_thuis_windsnelheid
@@ -764,7 +764,7 @@ weather_hero:
           if (scenario === 'onweer') weather('lightning-rainy', 100, 19, 40);
           if (scenario === 'sneeuw') weather('snowy', 100, -1, 10);
           if (scenario === 'mist') weather('fog', 100, 6, 3);
-          if (scenario === 'muziek en tv') { set('media_player.woonkamer', 'playing'); set('media_player.tv', 'on'); }
+          if (scenario === 'muziek en tv') { set('media_player.woonkamer', 'playing'); set('media_player.woonkamer_samsung_tv_qe65q95tctxxh', 'on'); }
           if (scenario === 'was buiten') set('input_boolean.laundryhangingoutside', 'on');
           if (scenario === 'afval buiten') { set('sensor.afval_vandaag', 'PMD'); set('sensor.afval_morgen', 'Papier'); set('sensor.afval_buiten_zetten', 'Papier'); }
           if (scenario === 'niemand thuis') set('input_boolean.away', 'on');
@@ -867,7 +867,7 @@ weather_hero:
             'input_boolean.away', 'input_boolean.laundryhangingoutside', 'input_boolean.pixelskipnextautofeed',
             'sensor.afval_vandaag', 'sensor.afval_morgen', 'sensor.afval_buiten_zetten', 'input_datetime.pixelfeedfirsttime', 'input_datetime.pixelfeedsecondtime',
             'input_datetime.pixelfeedthirdtime', 'input_datetime.pixelfeedfourthtime', 'media_player.spotify_vincent_maarschalkerweerd',
-            'media_player.tv', 'media_player.woonkamer', 'media_player.nestmini9818', 'media_player.googlehome0351', 'media_player.friends_speakers', 'media_player.hub_vincent', 'media_player.hele_huis', 'media_player.googlehome7421', 'media_player.googlehome8627', 'media_player.soundbar'].map(id => states[id]?.state)
+            'media_player.woonkamer_samsung_tv_qe65q95tctxxh', 'media_player.woonkamer', 'media_player.nestmini9818', 'media_player.googlehome0351', 'media_player.friends_speakers', 'media_player.hub_vincent', 'media_player.hele_huis', 'media_player.googlehome7421', 'media_player.googlehome8627', 'media_player.soundbar'].map(id => states[id]?.state)
         ]);
         if (this._heroSky?.signature === skySignature) return this._heroSky.html;
 
@@ -1376,7 +1376,7 @@ weather_hero:
         const spotifyNow = states['media_player.spotify_vincent_maarschalkerweerd'];
         const musicOn = homeSpeakers.some(id => states[id]?.state === 'playing')
           || (spotifyNow?.state === 'playing' && homeSpeakers.some(id => (states[id]?.attributes.friendly_name ?? '').toLowerCase() === String(spotifyNow.attributes.source ?? '').toLowerCase()));
-        const tvOn = !['off', 'unavailable', 'unknown', undefined].includes(states['media_player.tv']?.state);
+        const tvOn = !['off', 'unavailable', 'unknown', undefined].includes(states['media_player.woonkamer_samsung_tv_qe65q95tctxxh']?.state);
         let scene = '';
         if (theme === 'kerst') {
           [[8, 30], [16, 22], [94, 24]].forEach(([x, s]) => { scene += tree(x, s); });
@@ -3262,7 +3262,7 @@ music_now:
         window.huisMuziekLijst3 = window.huisMuziekLijst3 ?? (states => {
           const speakers = [['media_player.hele_huis', 'Hele huis'], ['media_player.friends_speakers', 'Gang'], ['media_player.woonkamer', 'Woonkamer'],
             ['media_player.nestmini9818', 'Keuken'], ['media_player.googlehome0351', 'Badkamer'], ['media_player.hub_vincent', 'Slaapkamer'],
-            ['media_player.googlehome7421', 'Gang'], ['media_player.googlehome8627', 'Gang'], ['media_player.soundbar', 'Soundbar']];
+            ['media_player.googlehome7421', 'Gang'], ['media_player.googlehome8627', 'Gang']];
           const from = (s, room, app, kind) => ({ entity: s.entity_id, room, title: s.attributes.media_title, picture: s.attributes.entity_picture, kind,
             artist: s.attributes.media_artist ?? s.attributes.media_album_artist, app: app ?? s.attributes.app_name });
           const items = [];
@@ -3303,7 +3303,7 @@ music_now:
         window.huisMuziekLijst3 = window.huisMuziekLijst3 ?? (states => {
           const speakers = [['media_player.hele_huis', 'Hele huis'], ['media_player.friends_speakers', 'Gang'], ['media_player.woonkamer', 'Woonkamer'],
             ['media_player.nestmini9818', 'Keuken'], ['media_player.googlehome0351', 'Badkamer'], ['media_player.hub_vincent', 'Slaapkamer'],
-            ['media_player.googlehome7421', 'Gang'], ['media_player.googlehome8627', 'Gang'], ['media_player.soundbar', 'Soundbar']];
+            ['media_player.googlehome7421', 'Gang'], ['media_player.googlehome8627', 'Gang']];
           const from = (s, room, app, kind) => ({ entity: s.entity_id, room, title: s.attributes.media_title, picture: s.attributes.entity_picture, kind,
             artist: s.attributes.media_artist ?? s.attributes.media_album_artist, app: app ?? s.attributes.app_name });
           const items = [];
@@ -7888,24 +7888,27 @@ jelly_overlay:
       [[[
         const TV = 'media_player.tv_in_woonkamer';
         // Alles klaarzetten voor de Google TV: de tv aan op HDMI 2, de syncbox aan op "Nintendo Switch" (daar zit de Google TV
-        // op), de soundbar aan op HDMI 1 en volume 10. Staat de tv uit, dan eerst 8 seconden wachten tot hij opgestart is.
+        // op), de soundbar (niet meer door HA te bedienen). Staat de tv uit, dan eerst 8 seconden wachten tot hij opgestart is.
         const live = () => document.querySelector('home-assistant')?.hass ?? hass;
         const prepareTv = async toast => {
           const h = live(), wait = ms => new Promise(r => setTimeout(r, ms));
-          const tvOn = !['off', 'unavailable', 'unknown', undefined].includes(h.states['media_player.tv']?.state);
-          const soundbarOn = !['off', 'unavailable', 'unknown', undefined].includes(h.states['media_player.soundbar']?.state);
-          // De Samsung kan niet zelf aan via HA: de Google TV aanzetten wekt hem via HDMI-CEC
+          const tvOn = !['off', 'unavailable', 'unknown', undefined].includes(h.states['media_player.woonkamer_samsung_tv_qe65q95tctxxh']?.state);
+          // De soundbar is niet meer te bedienen (aan/uit, volume): LocalThings geeft de HW-Q950A geen media_player
+          // const soundbarOn = !['off', 'unavailable', 'unknown', undefined].includes(h.states['media_player.soundbar']?.state);
+          // De Google TV aanzetten wekt de tv via HDMI-CEC
           if (!tvOn) { toast('De tv gaat aan…'); h.callService('remote', 'turn_on', { entity_id: 'remote.tv_in_woonkamer' }); }
-          if (!soundbarOn) h.callService('media_player', 'turn_on', { entity_id: 'media_player.soundbar' });
+          // if (!soundbarOn) h.callService('media_player', 'turn_on', { entity_id: 'media_player.soundbar' });
           if (h.states['switch.sync_box_power']?.state !== 'on') h.callService('switch', 'turn_on', { entity_id: 'switch.sync_box_power' });
           h.callService('select', 'select_option', { entity_id: 'select.sync_box_hdmi_input', option: 'Nintendo Switch' });
-          if (!tvOn || !soundbarOn) await wait(8000);
-          toast('Tv, syncbox en soundbar klaarzetten…');
-          const results = await Promise.allSettled([
-            // De Samsung kent alleen de bronnen TV en HDMI; de soundbar heeft geen bronnen om te kiezen
-            h.callService('media_player', 'select_source', { entity_id: 'media_player.tv', source: 'HDMI' }),
-            h.callService('media_player', 'volume_set', { entity_id: 'media_player.soundbar', volume_level: 0.1 })
-          ]);
+          if (!tvOn) await wait(8000);
+          toast('Tv en syncbox klaarzetten…');
+          // De tv (LocalThings) kent alleen de bronnen Tv en Soundbar, geen HDMI, en de soundbar heeft geen volume meer te zetten:
+          // de bron en het volume worden niet meer ingesteld
+          // const results = await Promise.allSettled([
+          //   h.callService('media_player', 'select_source', { entity_id: 'media_player.woonkamer_samsung_tv_qe65q95tctxxh', source: 'HDMI' }),
+          //   h.callService('media_player', 'volume_set', { entity_id: 'media_player.soundbar', volume_level: 0.1 })
+          // ]);
+          const results = [];
           return results.filter(r => r.status === 'rejected').map(r => r.reason?.message ?? String(r.reason));
         };
         // Afspelen in de Jellyfin-app op de Google TV: de app openen en dan elke 2 seconden jellyha.session_play proberen tot de

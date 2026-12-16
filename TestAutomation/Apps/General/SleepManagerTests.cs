@@ -89,7 +89,7 @@ public class SleepManagerTests
         
         TestExceptionCatcher.CaughtException.Should().BeNull("because Sleeping() should not throw: " + TestExceptionCatcher.CaughtException);
 
-        ctx.VerifyCallService("media_player", "turn_off", "tv", times: 1);
+        ctx.VerifyCallService("media_player", "turn_off", "woonkamer_samsung_tv_qe65q95tctxxh", times: 1);
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public class SleepManagerTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         ctx.VerifyNotCallService("humidifier.set_mode");
-        ctx.VerifyCallService("media_player", "turn_off", "tv");
+        ctx.VerifyCallService("media_player", "turn_off", "woonkamer_samsung_tv_qe65q95tctxxh");
     }
 
     /// <summary>Storage that really keeps what the app saves (the dehumidifier remembers its mode and target there), and in which the PetSnowy was cleaned today.</summary>
@@ -713,7 +713,7 @@ public class SleepManagerTests
         ctx.HaContext.GetState("input_boolean.sleepingcarleen").Returns(new EntityState { State = "on" });
         ctx.InitApp<SleepManager>();
 
-        ctx.ChangeStateFor("media_player.tv").FromState("off").ToState("on");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("off").ToState("on");
 
 
         ctx.VerifyCallService("input_boolean", "turn_off", "sleepingvincent", times: 1);

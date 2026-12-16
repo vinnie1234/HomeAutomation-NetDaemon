@@ -147,7 +147,7 @@ public class SleepManager : BaseApp
             ChangeRelevantHouseState();
             TurnAllLightsOut();
             SendBatteryWarning();
-            Entities.MediaPlayer.Tv.TurnOff();
+            Entities.MediaPlayer.LivingRoomTv.TurnOff();
             DehumidifierToSleepMode();
             // Entities.Cover.Rollerblind0003.SetCoverPosition(0); // rollerblind not moved for now
             var now = Scheduler.NowNl();
@@ -305,7 +305,7 @@ public class SleepManager : BaseApp
     /// </summary>
     private void AwakeExtraChecks()
     {
-        Entities.MediaPlayer.Tv.WhenTurnsOn(_ =>
+        Entities.MediaPlayer.LivingRoomTv.WhenTurnsOn(_ =>
         {
             if (Entities.InputBoolean.Sleepingvincent.IsOn()) 
                 Entities.InputBoolean.Sleepingvincent.TurnOff();

@@ -206,7 +206,7 @@ public class PresenceManager : BaseApp
     private void TurnEverythingOff()
     {
         Entities.Light.TurnAllOff(null, LightsThatStayOn());
-        Entities.MediaPlayer.Tv.TurnOff();
+        Entities.MediaPlayer.LivingRoomTv.TurnOff();
         Entities.MediaPlayer.AvSoundbar.TurnOff();
         Entities.MediaPlayer.HeleHuis.StopIfPlaying();
         Entities.MediaPlayer.Nestmini9818.StopIfPlaying();

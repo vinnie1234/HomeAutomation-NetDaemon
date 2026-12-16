@@ -144,7 +144,7 @@ public class WorkLaptop : BaseApp
         Logger.LogDebug("The work laptop started: work mode");
         Entities.Light.Nachtkastje.TurnOff();
         Entities.Light.Plafondslaapkamer.TurnOn();
-        if (Entities.MediaPlayer.Tv.IsOn()) Entities.MediaPlayer.Tv.TurnOff();
+        if (Entities.MediaPlayer.LivingRoomTv.IsOn()) Entities.MediaPlayer.LivingRoomTv.TurnOff();
     }
 
     /// <summary>The laptop went off: within the margin before the end that is the end of the work, earlier than the hours say.</summary>

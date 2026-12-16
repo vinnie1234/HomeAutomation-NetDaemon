@@ -37,6 +37,6 @@ public class PcManagerTests
         ctx.VerifyCallService("light", "turn_on", "bureau", times: 1);
         ctx.VerifyCallService("light", "turn_off", "nachtkastje", times: 1);
         ctx.VerifyCallService("light", "turn_on", "plafondslaapkamer", times: 1);
-        ctx.VerifyCallService("media_player", "turn_off", "tv", times: 1);
+        ctx.VerifyCallService("media_player", "turn_off", "woonkamer_samsung_tv_qe65q95tctxxh", times: 1);
     }
 }

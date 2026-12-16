@@ -22,7 +22,7 @@ public class TabletScreenTests
         SetState("input_boolean.sleepingcarleen", sleepingCarleen);
         SetState("input_boolean.onvacation", "off");
         SetState("input_boolean.away", "off");
-        SetState("media_player.tv", tv);
+        SetState("media_player.woonkamer_samsung_tv_qe65q95tctxxh", tv);
         _ctx.InitApp<TabletScreen>();
     }
 
@@ -142,7 +142,7 @@ public class TabletScreenTests
     {
         Start();
 
-        Change("media_player.tv", "off", "on");
+        Change("media_player.woonkamer_samsung_tv_qe65q95tctxxh", "off", "on");
 
         Commands().Should().Equal("switch.turn_off");
     }

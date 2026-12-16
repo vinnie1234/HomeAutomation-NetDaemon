@@ -547,6 +547,8 @@ public partial class MediaPlayerEntities
     public MediaPlayerEntity TvInWoonkamer2 => new(_haContext, "media_player.tv_in_woonkamer_2");
     ///<summary>Woonkamer</summary>
     public MediaPlayerEntity Woonkamer => new(_haContext, "media_player.woonkamer");
+    ///<summary>Samsung Tv (QE65Q95TCTXXH)</summary>
+    public MediaPlayerEntity WoonkamerSamsungTvQe65q95tctxxh => new(_haContext, "media_player.woonkamer_samsung_tv_qe65q95tctxxh");
 }
 
 public partial class AutomationEntities

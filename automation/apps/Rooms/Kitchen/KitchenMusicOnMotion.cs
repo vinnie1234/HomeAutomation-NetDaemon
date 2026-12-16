@@ -30,7 +30,7 @@ public class KitchenMusicOnMotion : BaseApp
     /// Gets a value indicating whether the TV is currently in use.
     /// </summary>
     private bool IsTvOn =>
-        Entities.MediaPlayer.Tv.State is "on" or "playing" or "paused";
+        Entities.MediaPlayer.LivingRoomTv.State is "on" or "playing" or "paused";
 
     /// <summary>
     /// Gets a value indicating whether the kitchen speaker is already playing.
@@ -109,7 +109,7 @@ public class KitchenMusicOnMotion : BaseApp
         Entities.InputBoolean.Awayvincent.WhenTurnsOn(_ => { if (IsHouseEmpty) StopKitchenMusicIfPlaying(); });
         Entities.InputBoolean.Awaycarleen.WhenTurnsOn(_ => { if (IsHouseEmpty) StopKitchenMusicIfPlaying(); });
 
-        Entities.MediaPlayer.Tv
+        Entities.MediaPlayer.LivingRoomTv
             .StateChanges()
             .Where(x => x.New?.State is "on" or "playing" or "paused")
             .Subscribe(_ => StopKitchenMusicIfPlaying());

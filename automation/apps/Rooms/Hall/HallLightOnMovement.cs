@@ -114,7 +114,7 @@ public class HallLightOnMovement : BaseApp
                     if (!Entities.Light.Hal.IsOn())
                         Entities.Light.Hal.TurnOn(brightnessPct: FullBrightnessPct, transition: 2);
 
-                    if (Entities.MediaPlayer.Tv.IsOff() && !Entities.Light.GangSigaret.IsOn())
+                    if (Entities.MediaPlayer.LivingRoomTv.IsOff() && !Entities.Light.GangSigaret.IsOn())
                         Entities.Light.GangSigaret.TurnOn(brightnessPct: FullBrightnessPct, transition: 2);
                 }
 

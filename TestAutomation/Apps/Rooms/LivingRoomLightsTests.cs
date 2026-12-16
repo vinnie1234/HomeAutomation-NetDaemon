@@ -22,7 +22,7 @@ public class LivingRoomLightsTests
         ctx.HaContext.GetState("light.woonkamer").Returns(
             new EntityState { EntityId = "light.woonkamer", State = "on" });
         ctx.WithEntityState("binary_sensor.motionwoonkamer", "on")
-            .WithEntityState("media_player.tv", tvState);
+            .WithEntityState("media_player.woonkamer_samsung_tv_qe65q95tctxxh", tvState);
         return ctx;
     }
 
