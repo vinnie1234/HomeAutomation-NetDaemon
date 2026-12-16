@@ -200,12 +200,18 @@ public class WorkTimeTracker : BaseApp
         _storage.Save(StorageKey, _days);
     }
 
-    private static object Minutes(WorkTotals t) => new { b = t.Gross, p = t.WithBreak, n = t.Net, th = t.Home, ko = t.Office, ov = t.Other, m = t.Manual };
+    // d = days worked, dk = office days, dt = home days, nk and nt = the net minutes of those days (for the average per office and per home day)
+    private static object Minutes(WorkTotals t) => new
+    {
+        b = t.Gross, p = t.WithBreak, n = t.Net, th = t.Home, ko = t.Office, ov = t.Other, m = t.Manual,
+        d = t.Days, dk = t.OfficeDays, dt = t.HomeDays, nk = t.OfficeNet, nt = t.HomeNet
+    };
 
     private static object Row(WorkPeriod p) => new
     {
         k = p.Key, van = p.From, tot = p.To, b = p.Totals.Gross, p = p.Totals.WithBreak, n = p.Totals.Net,
-        th = p.Totals.Home, ko = p.Totals.Office, ov = p.Totals.Other, m = p.Totals.Manual, first = p.First, last = p.Last
+        th = p.Totals.Home, ko = p.Totals.Office, ov = p.Totals.Other, m = p.Totals.Manual, first = p.First, last = p.Last,
+        d = p.Totals.Days, dk = p.Totals.OfficeDays, dt = p.Totals.HomeDays, nk = p.Totals.OfficeNet, nt = p.Totals.HomeNet
     };
 
     /// <summary>Writes the figures to the sensor: the state is the gross hours of today, the attributes have everything else.</summary>
@@ -216,9 +222,11 @@ public class WorkTimeTracker : BaseApp
         var days = WorkTimeReport.Days(_days, 40);
         var weeks = WorkTimeReport.Weeks(_days, 14);
         var months = WorkTimeReport.Months(_days, 14);
+        var years = WorkTimeReport.Years(_days, 3);
         var todayTotals = days.FirstOrDefault(d => d.Key == today)?.Totals ?? WorkTotals.Zero;
         var thisWeek = weeks.FirstOrDefault(w => string.CompareOrdinal(w.From, today) <= 0 && string.CompareOrdinal(w.To, today) >= 0)?.Totals ?? WorkTotals.Zero;
         var thisMonth = months.FirstOrDefault(m => m.Key == today[..7])?.Totals ?? WorkTotals.Zero;
+        var thisYear = years.FirstOrDefault(y => y.Key == today[..4])?.Totals ?? WorkTotals.Zero;
 
         _lastPublishedMinute = now.Minute;
         _entityManager.SetState(Sensor, Math.Round(todayTotals.Gross / 60.0, 1).ToString(CultureInfo.InvariantCulture), new
@@ -227,9 +235,11 @@ public class WorkTimeTracker : BaseApp
             vandaag = Minutes(todayTotals),
             week = Minutes(thisWeek),
             maand = Minutes(thisMonth),
+            jaar = Minutes(thisYear),
             dagen = days.Select(Row),
             weken = weeks.Select(Row),
-            maanden = months.Select(Row)
+            maanden = months.Select(Row),
+            jaren = years.Select(Row)
         });
     }
 }
