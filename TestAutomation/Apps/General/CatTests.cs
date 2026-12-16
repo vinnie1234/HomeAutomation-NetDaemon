@@ -233,8 +233,8 @@ public class CatTests
 
     private void NotFedNotification(int times) =>
         _notify.Received(times).NotifyPhoneVincentCarleen("Pixel is NIET gevoerd", Arg.Any<string>(), true, Arg.Any<double?>(),
-            Arg.Is<List<Automation.Models.ActionModel>?>(a => a != null && a.Count == 1 && a[0].Title.StartsWith("Alsnog voeren")),
-            Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Cat.PixelPage);
+            Arg.Is<List<Automation.Models.ActionModel>?>(a => a != null && a.Count == 2 && a[0].Title.StartsWith("Alsnog voeren") && a[1].Title == "Zelf gevoerd"),
+            Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Cat.PixelPage, Arg.Any<int?>(), Cat.MissedTag);
 
     [Fact]
     public void ButtonFeedCat_AsksTheFeeder_ButCountsNothingUntilTheFeederConfirms()
@@ -360,8 +360,27 @@ public class CatTests
         PassTheConfirmTime();
 
         _notify.Received(1).NotifyPhoneVincentCarleen("Alsnog voeren is OOK mislukt", Arg.Any<string>(), true, Arg.Any<double?>(),
-            Arg.Any<List<Automation.Models.ActionModel>?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Cat.PixelPage);
+            Arg.Any<List<Automation.Models.ActionModel>?>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>(), Cat.PixelPage,
+            Arg.Any<int?>(), Cat.MissedTag);
         _entityManager.DidNotReceive().SetState(Cat.MissedSensor, 0, Arg.Any<object?>());
+    }
+
+    [Fact]
+    public void WhenPixelWasFedAnotherWay_TheMissedFeedingAndItsNotificationGo()
+    {
+        CreateApp();
+        _ctx.AdvanceTimeBy(TimeSpan.FromHours(7).Ticks + TimeSpan.FromSeconds(1).Ticks);
+        _ctx.HaContextMock.ProcessPendingOperations();
+        PassTheConfirmTime();
+        _entityManager.ClearReceivedCalls();
+
+        _ctx.ChangeStateFor(Cat.ClearMissedButton).FromState("unknown").ToState("2026-11-11T12:00:00+00:00");
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _entityManager.Received().SetState(Cat.MissedSensor, 0, Arg.Any<object?>());
+        _storage.Received().Save(Cat.MissedStorageKey, Arg.Is<List<Cat.MissedFeed>>(l => l.Count == 0));
+        _notify.Received().ClearNotificationOnPhones(Cat.MissedTag);
+        _ctx.VerifyCallService("number", "set_value", "zedar_a600_voeden", times: 1); // only the automatic try, nothing new
     }
 
     [Fact]

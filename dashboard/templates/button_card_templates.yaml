@@ -7248,8 +7248,11 @@ pixel_voeding_alert:
       [[[
         const porties = parseInt(entity?.state) || 0;
         if (!porties) return;
-        if (!window.confirm(`Pixel nu ${porties} ${porties === 1 ? 'portie' : 'porties'} geven?`)) return;
-        hass.callService('input_button', 'press', { entity_id: 'input_button.pixel_alsnog_voeren' });
+        if (window.confirm(`Pixel nu ${porties} ${porties === 1 ? 'portie' : 'porties'} geven?`)) {
+          hass.callService('input_button', 'press', { entity_id: 'input_button.pixel_alsnog_voeren' });
+        } else if (window.confirm('Is Pixel al op een andere manier gevoerd? Dan haal ik de melding weg.')) {
+          hass.callService('input_button', 'press', { entity_id: 'input_button.pixel_gemist_wissen' });
+        }
       ]]]
   hold_action:
     action: navigate
@@ -7259,7 +7262,7 @@ pixel_voeding_alert:
     [[[
       const porties = parseInt(entity?.state) || 0;
       const momenten = (entity?.attributes?.momenten ?? []).map(m => m.tijd).join(', ');
-      return `${porties} ${porties === 1 ? 'portie' : 'porties'} gemist (${momenten}) · tik om alsnog te voeren`;
+      return `${porties} ${porties === 1 ? 'portie' : 'porties'} gemist (${momenten}) · tik om te voeren of weg te halen`;
     ]]]
   styles:
     card:

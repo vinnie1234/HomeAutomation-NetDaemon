@@ -23,7 +23,13 @@ public partial class Cat
     /// <summary>Feeds what was missed.</summary>
     public const string CatchUpButton = "input_button.pixel_alsnog_voeren";
 
+    /// <summary>Takes away what was missed without feeding: Pixel was fed another way.</summary>
+    public const string ClearMissedButton = "input_button.pixel_gemist_wissen";
+
     public const string MissedStorageKey = "PixelMissedFeeds";
+
+    /// <summary>The tag of the notification that Pixel was not fed, so it can be replaced and taken away again.</summary>
+    public const string MissedTag = "pixel-niet-gevoerd";
 
     /// <summary>Where a tap on the notification goes (the page of Pixel, with the feeding moments).</summary>
     public const string PixelPage = "/dashboard-huis/pixel";
@@ -48,6 +54,27 @@ public partial class Cat
         new Entity(HaContext, CatchUpButton).StateChanges()
             .Where(x => DateTimeOffset.TryParse(x.New?.State, out _))
             .Subscribe(_ => FeedMissed());
+        new Entity(HaContext, ClearMissedButton).StateChanges()
+            .Where(x => DateTimeOffset.TryParse(x.New?.State, out _))
+            .Subscribe(_ => ClearMissed());
+    }
+
+    /// <summary>
+    /// Pixel was fed another way (by hand, with the app of the feeder): what was missed is no longer missed. The red cross and the alert on the
+    /// dashboard go, and so does the notification on both phones. Nothing is dispensed.
+    /// </summary>
+    private void ClearMissed()
+    {
+        var total = MissedTotal;
+        _missed.Clear();
+        SaveMissed();
+        PublishMissed();
+        Notify.ClearNotificationOnPhones(MissedTag);
+        if (total > 0)
+        {
+            Logger.LogInformation("The {Total} missed portions are cleared: Pixel was fed another way", total);
+            Core.ActivityContext.Note($"Gemiste voeding ({Portions(total)}) weggehaald: Pixel is op een andere manier gevoerd");
+        }
     }
 
     private async Task CreateMissedSensorAsync()
@@ -178,8 +205,12 @@ public partial class Cat
 
     private void NotifyNotFed(string title, string message) =>
         Notify.NotifyPhoneVincentCarleen(title, message, true,
-            action: [new ActionModel("PIXEL_ALSNOG", $"Alsnog voeren ({Portions(MissedTotal)})", func: FeedMissed)],
-            vibrationPattern: "100, 1000, 100, 1000, 100", clickAction: PixelPage);
+            action:
+            [
+                new ActionModel("PIXEL_ALSNOG", $"Alsnog voeren ({Portions(MissedTotal)})", func: FeedMissed),
+                new ActionModel("PIXEL_AL_GEVOERD", "Zelf gevoerd", func: ClearMissed)
+            ],
+            vibrationPattern: "100, 1000, 100, 1000, 100", clickAction: PixelPage, tag: MissedTag);
 
     private static string Portions(int amount) => $"{amount} {(amount == 1 ? "portie" : "porties")}";
 
@@ -216,6 +247,7 @@ public partial class Cat
                 Entities.InputNumber.Pixellastamountmanualfeed.SetValue(total);
                 Entities.InputDatetime.Pixellastmanualfeed.SetDatetime(new InputDatetimeSetDatetimeParameters { Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds() });
                 Logger.LogInformation("Pixel was fed afterwards: {Total} portions", total);
+                Notify.ClearNotificationOnPhones(MissedTag);
                 Notify.NotifyPhoneVincentCarleen("Pixel is alsnog gevoerd", $"De voeder heeft {Portions(total)} uitgegeven.", true);
             },
             onFailed: () =>
