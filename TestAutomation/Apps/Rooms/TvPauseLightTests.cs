@@ -16,7 +16,7 @@ public class TvPauseLightTests
         _ctx.HaContext.GetState("input_boolean.away").Returns(new EntityState { State = "off" });
         _ctx.HaContext.GetState("input_boolean.sleepingvincent").Returns(new EntityState { State = "off" });
         _ctx.HaContext.GetState("input_boolean.sleepingcarleen").Returns(new EntityState { State = "off" });
-        _ctx.HaContext.GetState("media_player.tv").Returns(new EntityState { State = tv });
+        _ctx.HaContext.GetState("media_player.woonkamer_samsung_tv_qe65q95tctxxh").Returns(new EntityState { State = tv });
         _ctx.HaContext.GetState("light.hanglamp").Returns(new EntityState { State = hanglamp });
         _ctx.InitApp<TvPauseLight>();
     }

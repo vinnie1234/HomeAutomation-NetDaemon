@@ -41,7 +41,7 @@ public class SoundbarTests
         var ctx = AppTestContext.NewWithScheduler();
         Set(ctx, "input_boolean.disablelightautomationlivingroom", disabled);
         Set(ctx, "media_player.soundbar", soundbar, soundbarSource);
-        Set(ctx, "media_player.tv", "off");
+        Set(ctx, "media_player.woonkamer_samsung_tv_qe65q95tctxxh", "off");
         Set(ctx, "media_player.google_tv", "off");
         Set(ctx, "device_tracker.sony", "not_home");
         ctx.InitApp<Soundbar>();
@@ -59,7 +59,7 @@ public class SoundbarTests
     private static void TvTurnsOn(AppTestContext ctx, string tvSource)
     {
         Emit(ctx, "media_player.google_tv", State("media_player.google_tv", "off"), State("media_player.google_tv", "on", tvSource));
-        Emit(ctx, "media_player.tv", State("media_player.tv", "off"), State("media_player.tv", "on"));
+        Emit(ctx, "media_player.woonkamer_samsung_tv_qe65q95tctxxh", State("media_player.woonkamer_samsung_tv_qe65q95tctxxh", "off"), State("media_player.woonkamer_samsung_tv_qe65q95tctxxh", "on"));
     }
 
     private static void Ps5TurnsOn(AppTestContext ctx)
@@ -163,7 +163,7 @@ public class SoundbarTests
         SoundbarTurnsOn(ctx, "hdmi1");
 
         // Act
-        Emit(ctx, "media_player.tv", State("media_player.tv", "off"), State("media_player.tv", "on"));
+        Emit(ctx, "media_player.woonkamer_samsung_tv_qe65q95tctxxh", State("media_player.woonkamer_samsung_tv_qe65q95tctxxh", "off"), State("media_player.woonkamer_samsung_tv_qe65q95tctxxh", "on"));
 
         // Assert
         ctx.VerifyNotCallService("media_player.select_source");
@@ -236,7 +236,7 @@ public class SoundbarTests
         // Arrange - the PS5 drops off the network for half a minute while someone watches TV
         var ctx = Setup(soundbar: "off", soundbarSource: null);
         SoundbarTurnsOn(ctx, "digital");
-        Set(ctx, "media_player.tv", "on");
+        Set(ctx, "media_player.woonkamer_samsung_tv_qe65q95tctxxh", "on");
         Set(ctx, "media_player.google_tv", "on", "digital_tv");
         Set(ctx, "device_tracker.sony", "home");
 

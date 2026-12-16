@@ -61,7 +61,7 @@ public class LivingRoomPresenceService : ILivingRoomPresenceService, IDisposable
         _isOccupiedSubject = new BehaviorSubject<bool>(ReadInitialAnchorState());
 
         var anchorChanges = _entities.BinarySensor.Motionwoonkamer.StateChanges().Select(_ => Unit.Default)
-                .Merge(_entities.MediaPlayer.Tv.StateChanges().Select(_ => Unit.Default))
+                .Merge(_entities.MediaPlayer.LivingRoomTv.StateChanges().Select(_ => Unit.Default))
             .Select(_ => HasActiveAnchor())
             .DistinctUntilChanged();
 
@@ -121,7 +121,7 @@ public class LivingRoomPresenceService : ILivingRoomPresenceService, IDisposable
     private bool IsMotionDetected() => _entities.BinarySensor.Motionwoonkamer.IsOn();
 
     private bool IsTvActive() =>
-        _entities.MediaPlayer.Tv.State is { } state
+        _entities.MediaPlayer.LivingRoomTv.State is { } state
         && ActiveTvStates.Contains(state, StringComparer.OrdinalIgnoreCase);
 
     public void Dispose()

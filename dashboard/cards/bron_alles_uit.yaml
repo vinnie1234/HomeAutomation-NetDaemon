@@ -1,13 +1,13 @@
 # TV uit: de Tv-app zet daarna zelf de soundbar uit
 type: custom:button-card
 template: action
-entity: media_player.tv
+entity: media_player.woonkamer_samsung_tv_qe65q95tctxxh
 name: Alles uit
 icon: mdi:power
 tap_action:
   action: perform-action
   perform_action: media_player.turn_off
   target:
-    entity_id: media_player.tv
+    entity_id: media_player.woonkamer_samsung_tv_qe65q95tctxxh
 grid_options:
   columns: 4

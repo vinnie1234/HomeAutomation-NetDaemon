@@ -33,7 +33,7 @@ public class PcManager : BaseApp
                 Entities.Light.Bureau.TurnOn();
                 Entities.Light.Nachtkastje.TurnOff();
                 Entities.Light.Plafondslaapkamer.TurnOn();
-                Entities.MediaPlayer.Tv.TurnOff();
+                Entities.MediaPlayer.LivingRoomTv.TurnOff();
             });
 
     }

@@ -33,7 +33,7 @@ sections:
           color: 122, 162, 255
         label: |
           [[[
-            const tv = states['media_player.tv'];
+            const tv = states['media_player.woonkamer_samsung_tv_qe65q95tctxxh'];
             if (!tv || ['off', 'unavailable', 'unknown'].includes(tv.state)) return 'Uit · afstandsbediening en ambilight';
             const ps5 = !['standby', 'off', 'unavailable', 'unknown'].includes(states['media_player.playstation_5']?.state ?? 'off');
             const google = states['remote.tv_in_woonkamer']?.state === 'on';
@@ -138,7 +138,7 @@ sections:
       - type: conditional
         conditions:
           - condition: state
-            entity: media_player.tv
+            entity: media_player.woonkamer_samsung_tv_qe65q95tctxxh
             state_not:
               - "off"
               - unavailable
@@ -146,7 +146,7 @@ sections:
         card:
           type: custom:bubble-card
           card_type: media-player
-          entity: media_player.tv
+          entity: media_player.woonkamer_samsung_tv_qe65q95tctxxh
           name: Samsung TV
           icon: mdi:television
           cover_background: true

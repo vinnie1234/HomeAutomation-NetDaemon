@@ -1185,7 +1185,7 @@ sections:
       - type: conditional
         conditions:
           - condition: state
-            entity: media_player.tv
+            entity: media_player.woonkamer_samsung_tv_qe65q95tctxxh
             state_not:
               - "off"
               - unavailable
@@ -1193,7 +1193,7 @@ sections:
         card:
           type: custom:bubble-card
           card_type: media-player
-          entity: media_player.tv
+          entity: media_player.woonkamer_samsung_tv_qe65q95tctxxh
           name: TV
           icon: mdi:television
           cover_background: true

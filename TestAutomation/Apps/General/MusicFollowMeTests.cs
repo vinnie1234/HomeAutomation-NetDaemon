@@ -30,7 +30,7 @@ public class MusicFollowMeTests
         State("input_boolean.awayvincent", "off");
         State("input_boolean.awaycarleen", carleenHome ? "off" : "on");
         State("input_boolean.datenight", "off");
-        State("media_player.tv", "off");
+        State("media_player.woonkamer_samsung_tv_qe65q95tctxxh", "off");
         _ctx.InitApp<MusicFollowMe>();
     }
 

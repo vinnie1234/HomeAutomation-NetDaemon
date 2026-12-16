@@ -126,7 +126,7 @@ public class MusicFollowMe : BaseApp
     private void MotionIn(Room room)
     {
         if (!On(FollowSwitch) || !HouseIsQuiet || On("input_boolean.datenight")) return;
-        if (Entities.MediaPlayer.Tv.State is "on" or "playing" or "paused") return;
+        if (Entities.MediaPlayer.LivingRoomTv.State is "on" or "playing" or "paused") return;
         if (Scheduler.Now - _lastMove < MoveCooldown) return;
 
         var source = PlayingRoom();

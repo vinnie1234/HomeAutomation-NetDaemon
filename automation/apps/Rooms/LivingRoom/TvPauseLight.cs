@@ -74,7 +74,7 @@ public class TvPauseLight : BaseApp
 
     private bool MayChangeLights =>
         Entities.InputBoolean.Disablelightautomationlivingroom.IsOff() &&
-        Entities.MediaPlayer.Tv.State is "on" or "playing" or "paused" or "idle" &&
+        Entities.MediaPlayer.LivingRoomTv.State is "on" or "playing" or "paused" or "idle" &&
         !IsSleepMode && Entities.InputBoolean.Away.IsOff();
 
     private void Paused()

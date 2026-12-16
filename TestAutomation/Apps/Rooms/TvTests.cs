@@ -22,7 +22,7 @@ public class TvTests
     /// <summary>The TV goes on and stays on until the movie scene starts.</summary>
     private static void TurnTvOn(AppTestContext ctx)
     {
-        ctx.ChangeStateFor("media_player.tv").FromState("off").ToState("on");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
         ctx.AdvanceTimeBy(Tv.TurnOnDelay.Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
@@ -38,7 +38,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("off").ToState("on");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
         ctx.AdvanceTimeBy(Tv.TurnOnDelay.Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
@@ -58,7 +58,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("on").ToState("off");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("on").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert - soundbar still off, but no living room scene
@@ -75,7 +75,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("playing").ToState("off");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("playing").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
@@ -91,7 +91,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("off").ToState("on");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
         ctx.AdvanceTimeBy(Tv.TurnOnDelay.Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
@@ -156,7 +156,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("off").ToState("on");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
         ctx.AdvanceTimeBy(Tv.TurnOnDelay.Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
@@ -175,7 +175,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("off").ToState("on");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
         ctx.AdvanceTimeBy(Tv.TurnOnDelay.Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
@@ -195,7 +195,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("off").ToState("on");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
         ctx.AdvanceTimeBy(Tv.TurnOnDelay.Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
@@ -217,7 +217,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("on").ToState("off");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("on").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
         Thread.Sleep(50);
 
@@ -235,7 +235,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("on").ToState("off");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("on").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
         Thread.Sleep(50);
 
@@ -253,7 +253,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("on").ToState("off");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("on").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
         Thread.Sleep(50);
 
@@ -271,7 +271,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("on").ToState("off");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("on").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
         Thread.Sleep(50);
 
@@ -288,7 +288,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("on").ToState("off");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("on").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
         Thread.Sleep(50);
 
@@ -306,7 +306,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("on").ToState("off");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("on").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
         Thread.Sleep(50);
 
@@ -324,7 +324,7 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("on").ToState("off");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("on").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
         Thread.Sleep(50);
 
@@ -343,10 +343,10 @@ public class TvTests
         ctx.InitApp<Tv>();
 
         // Act
-        ctx.ChangeStateFor("media_player.tv").FromState("off").ToState("on");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
         ctx.AdvanceTimeBy(TimeSpan.FromSeconds(15).Ticks);
-        ctx.ChangeStateFor("media_player.tv").FromState("on").ToState("off");
+        ctx.ChangeStateFor("media_player.woonkamer_samsung_tv_qe65q95tctxxh").FromState("on").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
         ctx.AdvanceTimeBy(TimeSpan.FromMinutes(1).Ticks);
         ctx.HaContextMock.ProcessPendingOperations();

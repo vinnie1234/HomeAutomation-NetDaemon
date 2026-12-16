@@ -7,8 +7,8 @@ using Microsoft.Extensions.Options;
 namespace Automation.apps.Rooms.LivingRoom;
 
 /// <summary>
-/// Keeps the Samsung soundbar (HW-Q950A, through SmartThings: <c>media_player.soundbar</c>) on the right input and sets its volume once
-/// when it turns on.
+/// Keeps the Samsung soundbar (HW-Q950A, formerly through SmartThings: <c>media_player.soundbar</c>) on the right input and sets its volume once
+/// when it turns on. Currently switched off, see the comment at the class.
 /// </summary>
 /// <remarks>
 /// Nothing is done to a soundbar that is on already: it was set by hand then. The input and the volume are only chosen when it turns on
@@ -18,7 +18,10 @@ namespace Automation.apps.Rooms.LivingRoom;
 /// <c>media_player.av_soundbar</c> is the Google Cast side of the same soundbar and is never touched here: turning it on launches a cast
 /// receiver, which moves the soundbar to its Wi-Fi input and, when that ends, back to whatever input it used before.
 /// </remarks>
-[NetDaemonApp(Id = nameof(Soundbar))]
+// Switched off: SmartThings was replaced by LocalThings, and LocalThings gives the HW-Q950A no power, volume or input control (no media_player,
+// only sensors, EQ, bass and switches), so media_player.soundbar no longer exists. Put the attribute back, and point this app at a new
+// entity, when the soundbar can be controlled again.
+// [NetDaemonApp(Id = nameof(Soundbar))]
 public class Soundbar : BaseApp
 {
     /// <summary>The input of the TV over ARC: "D.IN / TV ARC" in the SmartThings app.</summary>
@@ -82,7 +85,7 @@ public class Soundbar : BaseApp
         // The TV turns on, the TV changes input (its SmartThings entity reports it as "source": digital_tv or hdmi3) or the PS5 turns on:
         // the input is chosen at once, and again if the situation changes a moment later (the TV and PS5 wake each other over HDMI-CEC)
         Observable.Merge(
-                Entities.MediaPlayer.Tv.StateChanges()
+                Entities.MediaPlayer.LivingRoomTv.StateChanges()
                     .Where(x => !Tv.IsTvOnState(x.Old?.State) && Tv.IsTvOnState(x.New?.State))
                     .Select(_ => true),
                 // Another input of a TV that is on does not turn on a soundbar that someone turned off
@@ -106,7 +109,7 @@ public class Soundbar : BaseApp
         if (DisableLightAutomations) return;
 
         // The SmartThings entity of the TV reports it turned on a few seconds before the TV itself does
-        var tvOn = Tv.IsTvOnState(Entities.MediaPlayer.Tv.State) || Entities.MediaPlayer.GoogleTv.State == "on";
+        var tvOn = Tv.IsTvOnState(Entities.MediaPlayer.LivingRoomTv.State) || Entities.MediaPlayer.GoogleTv.State == "on";
         var tvSource = tvOn ? TextAttribute(Entities.MediaPlayer.GoogleTv.EntityState, "source") : null;
         string? input = null;
         if (!string.IsNullOrEmpty(tvSource))

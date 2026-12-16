@@ -56,8 +56,8 @@ public class Tv : BaseApp
     {
         // The TV also reports playing/paused/idle while it is on, not only "on". It sometimes flashes "on" for a few seconds without
         // anyone switching it on (the lights then went out for no reason), so the movie scene only starts when it stays on.
-        Entities.MediaPlayer.Tv.StateChanges().Subscribe(x => _tvIsOn = IsTvOnState(x.New?.State));
-        Entities.MediaPlayer.Tv.StateChanges()
+        Entities.MediaPlayer.LivingRoomTv.StateChanges().Subscribe(x => _tvIsOn = IsTvOnState(x.New?.State));
+        Entities.MediaPlayer.LivingRoomTv.StateChanges()
             .Where(x => x.Old?.State == "off" && IsTvOnState(x.New?.State))
             .Do(_ => _turnOnPending = true)
             .Select(_ => Observable.Timer(TurnOnDelay, Scheduler))
@@ -65,7 +65,7 @@ public class Tv : BaseApp
             .Do(_ => _turnOnPending = false)
             .Where(_ => _tvIsOn)
             .Subscribe(_ => MovieTime());
-        Entities.MediaPlayer.Tv.StateChanges()
+        Entities.MediaPlayer.LivingRoomTv.StateChanges()
             .Where(x => IsTvOnState(x.Old?.State) && x.New?.State == "off")
             .Subscribe(_ =>
             {
