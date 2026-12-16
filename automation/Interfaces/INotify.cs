@@ -47,7 +47,8 @@ public interface INotify
         string? channel = null,
         string? vibrationPattern = null,
         string? clickAction = null,
-        int? timeoutSeconds = null);
+        int? timeoutSeconds = null,
+        string? tag = null);
 
 
     // ReSharper disable once UnusedMember.Global
@@ -62,6 +63,9 @@ public interface INotify
 
     /// <summary>Removes the live notification with this tag from the phone.</summary>
     void ClearLiveUpdate(PhoneOwner phone, string tag);
+
+    /// <summary>Removes the notification with this tag from both phones (a notification that was sent with that <c>tag</c>).</summary>
+    void ClearNotificationOnPhones(string tag);
 
     /// <summary>Asks the Companion app of the phone to report its location now (it otherwise does so every few minutes or at a zone change).</summary>
     void RequestLocationUpdate(PhoneOwner phone);

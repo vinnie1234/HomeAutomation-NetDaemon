@@ -216,7 +216,8 @@ public class Notify : INotify
         string? channel = null,
         string? vibrationPattern = null,
         string? clickAction = null,
-        int? timeoutSeconds = null)
+        int? timeoutSeconds = null,
+        string? tag = null)
     {
         var canSendNotification = CanSend(canAlwaysSendNotification, title, sendAfterMinutes);
         if (!canSendNotification) return;
@@ -224,7 +225,7 @@ public class Notify : INotify
         SaveNotification(_storage, title, message);
 
         var data = ConstructData(action, image: image, channel: channel, vibrationPattern: vibrationPattern, clickAction: clickAction,
-            timeoutSeconds: timeoutSeconds);
+            timeoutSeconds: timeoutSeconds, tag: tag);
         _services.Notify.MobileAppVincentPhone(new NotifyMobileAppVincentPhoneParameters
             { Title = title, Message = message, Data = data });
         
@@ -435,6 +436,8 @@ public class Notify : INotify
     /// Removes the notification with the given tag from Vincent's and Carleen's phone.
     /// </summary>
     /// <param name="tag">The tag of the notification to clear.</param>
+    public void ClearNotificationOnPhones(string tag) => ClearNotification(tag);
+
     private void ClearNotification(string tag)
     {
         var data = new { tag };
@@ -463,13 +466,14 @@ public class Notify : INotify
         string? channel = null,
         string? vibrationPattern = null,
         string? clickAction = null,
-        int? timeoutSeconds = null)
+        int? timeoutSeconds = null,
+        string? tag = null)
     {
         //construct the data here
         RecordNotifyData data = new(
             priority: GetName(priority)?.ToLower(),
             ttl: 0,
-            tag: null,
+            tag: tag,
             color: "",
             sticky: "true");
 
@@ -490,7 +494,7 @@ public class Notify : INotify
             if (actions.Count > 3) throw new ArgumentException("To many actions");
 
             // A tag is needed to be able to clear the notification once one of its actions is pressed
-            var tag = $"actionable-{Guid.NewGuid()}";
+            tag ??= $"actionable-{Guid.NewGuid()}";
             data.Tag = tag;
 
             // All button subscriptions of this notification: disposed once one button is handled, or after a day
