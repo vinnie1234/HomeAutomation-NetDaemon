@@ -123,6 +123,41 @@ public class WorkTimeReportTests
     }
 
     [Fact]
+    public void ADayMostlyAtTheOffice_IsAnOfficeDay_AndMostlyAtHome_AHomeDay()
+    {
+        var office = WorkTimeReport.Of(Day(homeHours: 1, officeHours: 7));
+        var home = WorkTimeReport.Of(Day(homeHours: 8));
+        var elsewhere = WorkTimeReport.Of(Day(otherHours: 8));
+        var nothing = WorkTimeReport.Of(Day());
+
+        (office.Days, office.OfficeDays, office.HomeDays, office.OfficeNet, office.HomeNet).Should().Be((1, 1, 0, 430, 0));
+        (home.Days, home.OfficeDays, home.HomeDays, home.OfficeNet, home.HomeNet).Should().Be((1, 0, 1, 0, 430));
+        (elsewhere.Days, elsewhere.OfficeDays, elsewhere.HomeDays).Should().Be((1, 0, 0));
+        (nothing.Days, nothing.OfficeDays, nothing.HomeDays).Should().Be((0, 0, 0));
+    }
+
+    [Fact]
+    public void TheAveragesPerDay_CanBeMadeOfAWeekMonthAndYear_AlsoPerOfficeAndHomeDay()
+    {
+        var days = new Dictionary<string, WorkDay>
+        {
+            ["2026-11-02"] = Day(officeHours: 8), // an office day of 430 net minutes
+            ["2026-11-03"] = Day(homeHours: 8),   // a home day
+            ["2026-11-04"] = Day(homeHours: 6),   // a home day: 6 h, 310 net minutes
+            ["2026-12-01"] = Day(officeHours: 8)
+        };
+
+        var november = WorkTimeReport.Months(days, 5).Single(m => m.Key == "2026-11").Totals;
+        var year = WorkTimeReport.Years(days, 3).Single().Totals;
+
+        (november.Days, november.OfficeDays, november.HomeDays).Should().Be((3, 1, 2));
+        november.OfficeNet.Should().Be(430);
+        november.HomeNet.Should().Be(430 + 310);
+        (year.Days, year.OfficeDays, year.HomeDays).Should().Be((4, 2, 2));
+        WorkTimeReport.Years(days, 3).Single().Key.Should().Be("2026");
+    }
+
+    [Fact]
     public void TheWeeksAreMondayToSunday_AndTheMonthsAreCalendarMonths_NotTheLast30Days()
     {
         var days = new Dictionary<string, WorkDay>

@@ -6370,7 +6370,8 @@ werktijd_status:
         const label = {
           dag: row => date(row.k).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }),
           week: row => `Week ${Number(String(row.k).split('-W')[1])} · ${date(row.van).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} t/m ${date(row.tot).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}`,
-          maand: row => { const s = date(`${row.k}-01`).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1); }
+          maand: row => { const s = date(`${row.k}-01`).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1); },
+          jaar: row => row.k
         };
         // Wat met de hand is toegevoegd (of eraf gehaald) met een plus of min ervoor
         const hand = m => `${m < 0 ? '−' : '+'}${fmt(Math.abs(m))}`;
@@ -6385,20 +6386,47 @@ werktijd_status:
             <span style="opacity:.75">Met pauze (30 min eraf, vanaf de lunch)</span><b>${fmt(row.p)}</b>
             <span style="opacity:.75">Met pauze en roken (nog tot 20 min eraf)</span><b style="color:#4ade80">${fmt(row.n)}</b>
             ${row.m ? `<span style="opacity:.75">Waarvan handmatig toegevoegd</span><b>${hand(row.m)}</b>` : ''}</div>`;
-        const empty = { b: 0, p: 0, n: 0, th: 0, ko: 0, ov: 0 };
-        const titles = { dag: 'Vandaag', week: 'Deze week', maand: 'Deze maand' };
-        const current = { dag: 'vandaag', week: 'week', maand: 'maand' };
-        const lists = { dag: 'dagen', week: 'weken', maand: 'maanden' };
+        const empty = { b: 0, p: 0, n: 0, th: 0, ko: 0, ov: 0, d: 0, dk: 0, dt: 0, nk: 0, nt: 0 };
+        const titles = { dag: 'Vandaag', week: 'Deze week', maand: 'Deze maand', jaar: 'Dit jaar' };
+        const current = { dag: 'vandaag', week: 'week', maand: 'maand', jaar: 'jaar' };
+        const lists = { dag: 'dagen', week: 'weken', maand: 'maanden', jaar: 'jaren' };
+        const heads = { dag: 'Per dag', week: 'Per week', maand: 'Per maand', jaar: 'Per jaar' };
+        // Gemiddelden per gewerkte dag: d = gewerkte dagen, dk en dt = kantoor- en thuisdagen (het grootste deel van de dag op kantoor of thuis),
+        // nk en nt = de netto minuten van die dagen. Een kantoordag en een thuisdag worden zo los van elkaar gemiddeld.
+        const perDay = (minutes, days) => (days ? minutes / days : null);
+        const days = n => `${n} ${n === 1 ? 'dag' : 'dagen'}`;
+        const sumRows = rows => rows.reduce((t, r) => { for (const k of Object.keys(empty)) t[k] += r[k] ?? 0; return t; }, { ...empty });
+        const average = row => row.d ? `gem. ${fmt(perDay(row.n, row.d))} per dag (${days(row.d)})` : '';
+        const compare = (row, big) => {
+          const office = perDay(row.nk, row.dk), home = perDay(row.nt, row.dt);
+          if (office === null && home === null) return '';
+          const diff = office !== null && home !== null ? office - home : null;
+          const sign = m => `${m < 0 ? '−' : '+'}${fmt(Math.abs(m))}`;
+          const cell = (color, name, value, n) => `<div style="flex:1;min-width:120px"><div style="font-size:12px;opacity:.75"><span style="color:${color}">●</span> ${name}</div>
+              <div style="font-size:${big ? 20 : 15}px;font-weight:700">${value === null ? '–' : fmt(value)}</div><div style="font-size:11px;opacity:.65">${n ? days(n) : 'geen dagen'}</div></div>`;
+          return `<div style="display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:${big ? 10 : 6}px">${cell('#60a5fa', 'Kantoor', office, row.dk)}${cell('#4ade80', 'Thuis', home, row.dt)}
+              ${diff === null ? '' : `<div style="flex:1;min-width:120px"><div style="font-size:12px;opacity:.75">Verschil</div>
+              <div style="font-size:${big ? 20 : 15}px;font-weight:700;color:${diff >= 0 ? '#60a5fa' : '#4ade80'}">${sign(diff)}</div>
+              <div style="font-size:11px;opacity:.65">${Math.abs(Math.round(diff)) < 1 ? 'even lang' : diff > 0 ? 'langer op kantoor' : 'langer thuis'}</div></div>`}</div>`;
+        };
         const tabContent = tab => {
           const a = attributes();
           const now = a[current[tab]] ?? empty;
           const rows = (a[lists[tab]] ?? []).map(row => `<div style="padding:10px 0;border-top:1px solid rgba(255,255,255,0.08)">
               <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span style="font-weight:600">${esc(label[tab](row))}</span><b style="font-size:16px;color:#4ade80">${fmt(row.n)}</b></div>
-              <div style="font-size:12px;opacity:.7;margin-top:2px">zonder pauze ${fmt(row.b)} · met pauze ${fmt(row.p)}${row.m ? ` · handmatig ${hand(row.m)}` : ''}${row.first ? ` · ${esc(row.first)} - ${esc(row.last)}` : ''}</div>${split(row)}</div>`).join('');
+              <div style="font-size:12px;opacity:.7;margin-top:2px">zonder pauze ${fmt(row.b)} · met pauze ${fmt(row.p)}${row.m ? ` · handmatig ${hand(row.m)}` : ''}${row.first ? ` · ${esc(row.first)} - ${esc(row.last)}` : ''}</div>
+              ${tab === 'dag' ? '' : `<div style="font-size:12px;opacity:.9;margin-top:2px">${average(row)}${row.dk || row.dt ? ` · kantoor ${row.dk ? fmt(perDay(row.nk, row.dk)) : '–'} (${row.dk}) · thuis ${row.dt ? fmt(perDay(row.nt, row.dt)) : '–'} (${row.dt})` : ''}</div>`}${split(row)}</div>`).join('');
+          // Op het tabblad Dag zijn de gemiddelden die van de dagen in de lijst (de laatste veertig)
+          const listed = a[lists[tab]] ?? [];
+          const base = tab === 'dag' ? sumRows(listed) : now;
+          const averageBox = base.d ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.1)">
+              <div style="font-size:13px;opacity:.75">Gemiddeld per gewerkte dag${tab === 'dag' ? ` (laatste ${listed.length} dagen)` : ''} · ${days(base.d)}</div>
+              <div style="font-size:22px;font-weight:700;color:#4ade80">${fmt(perDay(base.n, base.d))}</div>
+              <div style="font-size:12px;opacity:.75">zonder pauze ${fmt(perDay(base.b, base.d))} · met pauze ${fmt(perDay(base.p, base.d))}</div>${compare(base, true)}</div>` : '';
           return `<div style="padding:12px 14px;border-radius:16px;background:rgba(74,222,128,0.08);border:1px solid rgba(74,222,128,0.3);margin-bottom:6px">
               <div style="font-size:13px;opacity:.75">${titles[tab]}</div>
-              <div style="font-size:28px;font-weight:700;color:#4ade80">${fmt(now.n)}</div>${figures(now)}${split(now)}</div>
-            <div style="font-weight:600;margin:12px 0 0;font-size:13px;opacity:.7;text-transform:uppercase;letter-spacing:.04em">${tab === 'dag' ? 'Per dag' : tab === 'week' ? 'Per week' : 'Per maand'}</div>
+              <div style="font-size:28px;font-weight:700;color:#4ade80">${fmt(now.n)}</div>${figures(now)}${split(now)}${averageBox}</div>
+            <div style="font-weight:600;margin:12px 0 0;font-size:13px;opacity:.7;text-transform:uppercase;letter-spacing:.04em">${heads[tab]}</div>
             ${rows || '<div style="opacity:.7;padding:12px 0">Nog niets geteld.</div>'}`;
         };
         // Uren toevoegen die de laptop niet telde (buiten de gewone uren): datum, minuten en plek. NetDaemon (WorkTimeTracker) telt ze erbij
@@ -6429,8 +6457,8 @@ werktijd_status:
           const el = document.createElement('div');
           el.id = 'huis-werktijd';
           el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,8,16,0.8);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
-          const tabs = ['dag', 'week', 'maand'].map(t => `<span data-tab="${t}" style="cursor:pointer;padding:7px 18px;border-radius:12px;font-weight:600;font-size:14px;
-              background:${t === tab ? 'rgba(122,162,255,0.3)' : 'rgba(255,255,255,0.07)'};border:1px solid ${t === tab ? 'rgba(147,178,255,0.6)' : 'rgba(255,255,255,0.12)'}">${{ dag: 'Dag', week: 'Week', maand: 'Maand' }[t]}</span>`).join('');
+          const tabs = ['dag', 'week', 'maand', 'jaar'].map(t => `<span data-tab="${t}" style="cursor:pointer;padding:7px 18px;border-radius:12px;font-weight:600;font-size:14px;
+              background:${t === tab ? 'rgba(122,162,255,0.3)' : 'rgba(255,255,255,0.07)'};border:1px solid ${t === tab ? 'rgba(147,178,255,0.6)' : 'rgba(255,255,255,0.12)'}">${{ dag: 'Dag', week: 'Week', maand: 'Maand', jaar: 'Jaar' }[t]}</span>`).join('');
           el.innerHTML = `<div style="width:min(560px,100%);max-height:88vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:18px 20px 24px;color:#f2f4f8;font-size:14px;line-height:1.45;text-align:left">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div style="font-size:18px;font-weight:700">Werktijd</div>
                 <span data-close style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
@@ -6488,6 +6516,7 @@ werktijd_status:
             <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:22px;opacity:.6"></ha-icon>
           </div>
           <div style="margin-top:8px;font-size:12px;opacity:.75">Zonder pauze ${fmt(today.b)} · deze week ${fmt(week.n)} · deze maand ${fmt(month.n)}</div>
+          ${month.d ? `<div style="margin-top:2px;font-size:12px;opacity:.75">Gemiddeld per dag deze maand ${fmt(month.n / month.d)}${month.dk && month.dt ? ` · kantoor ${fmt(month.nk / month.dk)} · thuis ${fmt(month.nt / month.dt)}` : ''}</div>` : ''}
         </div>`;
       ]]]
   styles:
