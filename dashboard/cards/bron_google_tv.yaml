@@ -11,8 +11,7 @@ tap_action:
         hass.callService('remote', 'turn_off', { entity_id: 'remote.tv_in_woonkamer' });
         return;
       }
-      // De soundbar is niet meer te bedienen via HA (LocalThings geeft geen media_player): geen turn_on meer
-      // hass.callService('media_player', 'turn_on', { entity_id: 'media_player.soundbar' });
+      hass.callService('media_player', 'turn_on', { entity_id: 'media_player.woonkamer_samsung_soundbar_hw_q950a' });
       // De Google TV aanzetten wekt de tv via HDMI-CEC
       hass.callService('remote', 'turn_on', { entity_id: 'remote.tv_in_woonkamer' });
     ]]]

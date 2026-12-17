@@ -146,16 +146,15 @@ sections:
         features:
           - type: select-options
 
-  # Soundbar-tegel weg: LocalThings geeft de HW-Q950A geen media_player (geen aan/uit, volume of ingang) en SmartThings is verwijderd
-  # # Geluid
-  # - type: grid
-  #   cards:
-  #     - type: heading
-  #       heading: Geluid
-  #       heading_style: title
-  #       icon: mdi:soundbar
-  #     - type: custom:bubble-card
-  #       card_type: media-player
-  #       entity: media_player.soundbar
-  #       name: Soundbar
-  #       icon: mdi:soundbar
+  # Geluid
+  - type: grid
+    cards:
+      - type: heading
+        heading: Geluid
+        heading_style: title
+        icon: mdi:soundbar
+      - type: custom:bubble-card
+        card_type: media-player
+        entity: media_player.woonkamer_samsung_soundbar_hw_q950a
+        name: Soundbar
+        icon: mdi:soundbar

@@ -36,11 +36,11 @@ public class SoundbarTests
     }
 
     /// <summary>The soundbar, TV and PS5 as they are before anything happens; the TV is off and the PS5 is not home.</summary>
-    private static AppTestContext Setup(string soundbar = "on", string? soundbarSource = "digital", string disabled = "off")
+    private static AppTestContext Setup(string soundbar = "on", string? soundbarSource = "optical", string disabled = "off")
     {
         var ctx = AppTestContext.NewWithScheduler();
         Set(ctx, "input_boolean.disablelightautomationlivingroom", disabled);
-        Set(ctx, "media_player.soundbar", soundbar, soundbarSource);
+        Set(ctx, "media_player.woonkamer_samsung_soundbar_hw_q950a", soundbar, soundbarSource);
         Set(ctx, "media_player.woonkamer_samsung_tv_qe65q95tctxxh", "off");
         Set(ctx, "media_player.google_tv", "off");
         Set(ctx, "device_tracker.sony", "not_home");
@@ -51,11 +51,11 @@ public class SoundbarTests
     /// <summary>The soundbar turns on (by itself over HDMI-CEC, or because it was asked to) on the input it was left on.</summary>
     private static void SoundbarTurnsOn(AppTestContext ctx, string leftOn)
     {
-        Emit(ctx, "media_player.soundbar", State("media_player.soundbar", "off"), State("media_player.soundbar", "on", leftOn));
+        Emit(ctx, "media_player.woonkamer_samsung_soundbar_hw_q950a", State("media_player.woonkamer_samsung_soundbar_hw_q950a", "off"), State("media_player.woonkamer_samsung_soundbar_hw_q950a", "on", leftOn));
         Wait(ctx, Soundbar.PowerOnDelay);
     }
 
-    /// <summary>The TV turns on and its SmartThings entity reports an input.</summary>
+    /// <summary>The TV turns on and the Google TV streamer reports an input.</summary>
     private static void TvTurnsOn(AppTestContext ctx, string tvSource)
     {
         Emit(ctx, "media_player.google_tv", State("media_player.google_tv", "off"), State("media_player.google_tv", "on", tvSource));
@@ -66,7 +66,7 @@ public class SoundbarTests
         => Emit(ctx, "device_tracker.sony", State("device_tracker.sony", "not_home"), State("device_tracker.sony", "home"));
 
     private static void VerifySelected(AppTestContext ctx, string input) =>
-        ctx.VerifyCallServiceWithData("media_player", "select_source", "soundbar", new MediaPlayerSelectSourceParameters { Source = input });
+        ctx.VerifyCallServiceWithData("media_player", "select_source", "woonkamer_samsung_soundbar_hw_q950a", new MediaPlayerSelectSourceParameters { Source = input });
 
     [Fact]
     public void SoundbarTurnsOn_SetsTheVolumeOnce()
@@ -75,10 +75,28 @@ public class SoundbarTests
         var ctx = Setup(soundbar: "off", soundbarSource: null);
 
         // Act
-        SoundbarTurnsOn(ctx, "digital");
+        SoundbarTurnsOn(ctx, "optical");
 
         // Assert
-        ctx.VerifyCallServiceWithData("media_player", "volume_set", "soundbar", new MediaPlayerVolumeSetParameters { VolumeLevel = Soundbar.StartVolume });
+        ctx.VerifyCallServiceWithData("media_player", "volume_set", "woonkamer_samsung_soundbar_hw_q950a", new MediaPlayerVolumeSetParameters { VolumeLevel = Soundbar.StartVolume });
+    }
+
+    [Theory]
+    [InlineData("playing")]
+    [InlineData("paused")]
+    [InlineData("idle")]
+    [InlineData("buffering")]
+    public void SoundbarTurnsOnPlayingAStream_CountsAsTurnedOn(string state)
+    {
+        // Arrange - LocalThings reports what the soundbar plays, not only "on"
+        var ctx = Setup(soundbar: "off", soundbarSource: null);
+
+        // Act
+        Emit(ctx, "media_player.woonkamer_samsung_soundbar_hw_q950a", State("media_player.woonkamer_samsung_soundbar_hw_q950a", "off"), State("media_player.woonkamer_samsung_soundbar_hw_q950a", state, "Wi-Fi"));
+        Wait(ctx, Soundbar.PowerOnDelay);
+
+        // Assert
+        ctx.VerifyCallServiceWithData("media_player", "volume_set", "woonkamer_samsung_soundbar_hw_q950a", new MediaPlayerVolumeSetParameters { VolumeLevel = Soundbar.StartVolume });
     }
 
     [Fact]
@@ -86,14 +104,14 @@ public class SoundbarTests
     {
         // Arrange - the soundbar is on and got its volume; the TV and the PS5 then come on (they used to set it again)
         var ctx = Setup(soundbar: "off", soundbarSource: null);
-        SoundbarTurnsOn(ctx, "digital");
+        SoundbarTurnsOn(ctx, "optical");
 
         // Act
         TvTurnsOn(ctx, "hdmi3");
         Ps5TurnsOn(ctx);
 
         // Assert
-        ctx.VerifyCallService("media_player", "volume_set", "soundbar", times: 1);
+        ctx.VerifyCallService("media_player", "volume_set", "woonkamer_samsung_soundbar_hw_q950a", times: 1);
     }
 
     [Fact]
@@ -103,7 +121,7 @@ public class SoundbarTests
         var ctx = Setup(soundbar: "unavailable", soundbarSource: null);
 
         // Act
-        Emit(ctx, "media_player.soundbar", State("media_player.soundbar", "unavailable"), State("media_player.soundbar", "on", "hdmi1"));
+        Emit(ctx, "media_player.woonkamer_samsung_soundbar_hw_q950a", State("media_player.woonkamer_samsung_soundbar_hw_q950a", "unavailable"), State("media_player.woonkamer_samsung_soundbar_hw_q950a", "on", "hdmi1"));
         Wait(ctx, Soundbar.PowerOnDelay);
 
         // Assert
@@ -123,7 +141,7 @@ public class SoundbarTests
 
         // Assert - at once, nothing was waited for
         VerifySelected(ctx, Soundbar.TvInput);
-        ctx.VerifyCallService("media_player", "select_source", "soundbar", times: 1);
+        ctx.VerifyCallService("media_player", "select_source", "woonkamer_samsung_soundbar_hw_q950a", times: 1);
     }
 
     [Fact]
@@ -131,7 +149,7 @@ public class SoundbarTests
     {
         // Arrange - the Google TV streamer or the PS5 woke the TV: it shows them on HDMI
         var ctx = Setup(soundbar: "off", soundbarSource: null);
-        SoundbarTurnsOn(ctx, "digital");
+        SoundbarTurnsOn(ctx, "optical");
 
         // Act
         TvTurnsOn(ctx, "hdmi3");
@@ -145,7 +163,7 @@ public class SoundbarTests
     {
         // Arrange
         var ctx = Setup(soundbar: "off", soundbarSource: null);
-        SoundbarTurnsOn(ctx, "digital");
+        SoundbarTurnsOn(ctx, "optical");
 
         // Act
         TvTurnsOn(ctx, "digital_tv");
@@ -190,7 +208,7 @@ public class SoundbarTests
     {
         // Arrange - it came on, and some time later someone put it on the input they wanted
         var ctx = Setup(soundbar: "off", soundbarSource: null);
-        SoundbarTurnsOn(ctx, "digital");
+        SoundbarTurnsOn(ctx, "optical");
         Wait(ctx, Soundbar.FreshPowerOn + TimeSpan.FromMinutes(1));
 
         // Act
@@ -221,7 +239,7 @@ public class SoundbarTests
         // Arrange - the soundbar woke with the PS5, on the input of the TV
         var ctx = Setup(soundbar: "off", soundbarSource: null);
         Set(ctx, "device_tracker.sony", "home");
-        SoundbarTurnsOn(ctx, "digital");
+        SoundbarTurnsOn(ctx, "optical");
 
         // Act
         Ps5TurnsOn(ctx);
@@ -235,7 +253,7 @@ public class SoundbarTests
     {
         // Arrange - the PS5 drops off the network for half a minute while someone watches TV
         var ctx = Setup(soundbar: "off", soundbarSource: null);
-        SoundbarTurnsOn(ctx, "digital");
+        SoundbarTurnsOn(ctx, "optical");
         Set(ctx, "media_player.woonkamer_samsung_tv_qe65q95tctxxh", "on");
         Set(ctx, "media_player.google_tv", "on", "digital_tv");
         Set(ctx, "device_tracker.sony", "home");
@@ -257,16 +275,16 @@ public class SoundbarTests
         TvTurnsOn(ctx, "hdmi3");
 
         // Assert - turned on once through SmartThings (not the cast device), no input yet
-        ctx.VerifyCallService("media_player", "turn_on", "soundbar", times: 1);
+        ctx.VerifyCallService("media_player", "turn_on", "woonkamer_samsung_soundbar_hw_q950a", times: 1);
         ctx.VerifyCallService("media_player", "turn_on", "av_soundbar", times: 0);
         ctx.VerifyNotCallService("media_player.select_source");
 
         // Act - it comes on
-        SoundbarTurnsOn(ctx, "digital");
+        SoundbarTurnsOn(ctx, "optical");
 
         // Assert
         VerifySelected(ctx, Soundbar.ExternalInput);
-        ctx.VerifyCallService("media_player", "volume_set", "soundbar", times: 1);
+        ctx.VerifyCallService("media_player", "volume_set", "woonkamer_samsung_soundbar_hw_q950a", times: 1);
     }
 
     [Fact]
