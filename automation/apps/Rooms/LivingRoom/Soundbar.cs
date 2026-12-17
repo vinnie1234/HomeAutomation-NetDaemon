@@ -7,8 +7,8 @@ using Microsoft.Extensions.Options;
 namespace Automation.apps.Rooms.LivingRoom;
 
 /// <summary>
-/// Keeps the Samsung soundbar (HW-Q950A, formerly through SmartThings: <c>media_player.soundbar</c>) on the right input and sets its volume once
-/// when it turns on. Currently switched off, see the comment at the class.
+/// Keeps the Samsung soundbar (HW-Q950A, through LocalThings: <c>media_player.woonkamer_samsung_soundbar_hw_q950a</c>) on the right input and
+/// sets its volume once when it turns on.
 /// </summary>
 /// <remarks>
 /// Nothing is done to a soundbar that is on already: it was set by hand then. The input and the volume are only chosen when it turns on
@@ -18,16 +18,13 @@ namespace Automation.apps.Rooms.LivingRoom;
 /// <c>media_player.av_soundbar</c> is the Google Cast side of the same soundbar and is never touched here: turning it on launches a cast
 /// receiver, which moves the soundbar to its Wi-Fi input and, when that ends, back to whatever input it used before.
 /// </remarks>
-// Switched off: SmartThings was replaced by LocalThings, and LocalThings gives the HW-Q950A no power, volume or input control (no media_player,
-// only sensors, EQ, bass and switches), so media_player.soundbar no longer exists. Put the attribute back, and point this app at a new
-// entity, when the soundbar can be controlled again.
-// [NetDaemonApp(Id = nameof(Soundbar))]
+[NetDaemonApp(Id = nameof(Soundbar))]
 public class Soundbar : BaseApp
 {
-    /// <summary>The input of the TV over ARC: "D.IN / TV ARC" in the SmartThings app.</summary>
-    public const string TvInput = "digital";
+    /// <summary>The input of the TV over ARC: "D.IN / TV ARC" in the Samsung apps (LocalThings calls it optical).</summary>
+    public const string TvInput = "optical";
 
-    /// <summary>The input of the PS5 and the Google TV streamer: "Externe apparaat (HDMI 1)" in the SmartThings app.</summary>
+    /// <summary>The input of the PS5 and the Google TV streamer: "Externe apparaat (HDMI 1)" in the Samsung apps.</summary>
     public const string ExternalInput = "hdmi1";
 
     /// <summary>The volume the soundbar gets, once, when it turns on.</summary>
@@ -42,10 +39,10 @@ public class Soundbar : BaseApp
     /// </summary>
     public static readonly TimeSpan FreshPowerOn = TimeSpan.FromSeconds(30);
 
-    /// <summary>How long the same input is not asked for again: the TV and its SmartThings entity both report that it turned on, a moment apart.</summary>
+    /// <summary>How long the same input is not asked for again: the TV and the Google TV streamer both report that it turned on, a moment apart.</summary>
     public static readonly TimeSpan RepeatGuard = TimeSpan.FromSeconds(5);
 
-    /// <summary>How long after asking for an input the soundbar is checked: SmartThings reports the new input only after a while.</summary>
+    /// <summary>How long after asking for an input the soundbar is checked: the soundbar reports the new input only after a while.</summary>
     public static readonly TimeSpan VerifyDelay = TimeSpan.FromSeconds(10);
 
     private DateTimeOffset _poweredOnAt = DateTimeOffset.MinValue;
@@ -75,14 +72,14 @@ public class Soundbar : BaseApp
         : base(ha, logger, notify, scheduler, config)
     {
         // Only off -> on counts as turning on: unavailable -> on is NetDaemon or Home Assistant restarting while someone is listening
-        Entities.MediaPlayer.Soundbar.StateChanges()
-            .Where(x => x.Old?.State == "off" && x.New?.State == "on")
+        Entities.MediaPlayer.LivingRoomSoundbar.StateChanges()
+            .Where(x => x.Old?.State == "off" && IsOnState(x.New?.State))
             .Do(_ => _poweredOnAt = Scheduler.Now)
             .Select(_ => Observable.Timer(PowerOnDelay, Scheduler))
             .Switch()
             .Subscribe(_ => PoweredOn());
 
-        // The TV turns on, the TV changes input (its SmartThings entity reports it as "source": digital_tv or hdmi3) or the PS5 turns on:
+        // The TV turns on, the Google TV streamer changes input (it reports it as "source") or the PS5 turns on:
         // the input is chosen at once, and again if the situation changes a moment later (the TV and PS5 wake each other over HDMI-CEC)
         Observable.Merge(
                 Entities.MediaPlayer.LivingRoomTv.StateChanges()
@@ -108,7 +105,6 @@ public class Soundbar : BaseApp
     {
         if (DisableLightAutomations) return;
 
-        // The SmartThings entity of the TV reports it turned on a few seconds before the TV itself does
         var tvOn = Tv.IsTvOnState(Entities.MediaPlayer.LivingRoomTv.State) || Entities.MediaPlayer.GoogleTv.State == "on";
         var tvSource = tvOn ? TextAttribute(Entities.MediaPlayer.GoogleTv.EntityState, "source") : null;
         string? input = null;
@@ -119,21 +115,22 @@ public class Soundbar : BaseApp
 
         if (input is null) return;
 
-        switch (Entities.MediaPlayer.Soundbar.State)
+        var soundbar = Entities.MediaPlayer.LivingRoomSoundbar.State;
+        switch (soundbar)
         {
             case "off" when allowTurnOn:
                 // The input is chosen again once it is on (PoweredOn)
                 if (Scheduler.Now - _lastTurnOnAt >= RepeatGuard)
                 {
                     _lastTurnOnAt = Scheduler.Now;
-                    Entities.MediaPlayer.Soundbar.TurnOn();
+                    Entities.MediaPlayer.LivingRoomSoundbar.TurnOn();
                 }
 
                 break;
-            case "on" when Scheduler.Now - _poweredOnAt <= FreshPowerOn:
+            case var on when IsOnState(on) && Scheduler.Now - _poweredOnAt <= FreshPowerOn:
                 SelectInput(input);
                 break;
-            case "on":
+            case var on when IsOnState(on):
                 Logger.LogDebug("Soundbar was on already: left as it is");
                 break;
         }
@@ -146,7 +143,7 @@ public class Soundbar : BaseApp
     {
         if (DisableLightAutomations) return;
 
-        Entities.MediaPlayer.Soundbar.VolumeSet(StartVolume);
+        Entities.MediaPlayer.LivingRoomSoundbar.VolumeSet(StartVolume);
         ChooseInput(allowTurnOn: false);
     }
 
@@ -162,18 +159,18 @@ public class Soundbar : BaseApp
         _lastAsked = input;
         _lastAskedAt = Scheduler.Now;
         Logger.LogInformation("Soundbar from {From} to {To}", CurrentInput ?? "unknown", input);
-        Entities.MediaPlayer.Soundbar.SelectSource(input);
+        Entities.MediaPlayer.LivingRoomSoundbar.SelectSource(input);
         Observable.Timer(VerifyDelay, Scheduler)
             .Subscribe(_ =>
             {
                 if (CurrentInput != input)
-                    Logger.LogWarning("Soundbar did not switch to {Input} (it is on {Current}): does media_player.select_source work for this soundbar?", input, CurrentInput ?? "unknown");
+                    Logger.LogWarning("Soundbar did not switch to {Input} (it is on {Current}): is the source name right for this soundbar?", input, CurrentInput ?? "unknown");
             });
     }
 
     /// <summary>
-    /// Whether the TV (its SmartThings entity) turned on or off or switched to another input. Other attributes (volume, ...) change all the
-    /// time and are no reason to choose the soundbar input again, which would undo a choice made in the SmartThings app.
+    /// Whether the Google TV streamer turned on or off or switched to another input. Other attributes (volume, ...) change all the
+    /// time and are no reason to choose the soundbar input again, which would undo a choice made by hand.
     /// </summary>
     /// <param name="old">The state before the change.</param>
     /// <param name="new">The state after the change.</param>
@@ -182,9 +179,16 @@ public class Soundbar : BaseApp
         old?.State != @new?.State || TextAttribute(old, "source") != TextAttribute(@new, "source");
 
     /// <summary>
+    /// Whether a soundbar state means it is on: "on" on a wired input, and what it plays or has paused on a stream.
+    /// </summary>
+    /// <param name="state">The state of the soundbar.</param>
+    /// <returns>True when the soundbar is on.</returns>
+    private static bool IsOnState(string? state) => state is "on" or "playing" or "paused" or "idle" or "buffering";
+
+    /// <summary>
     /// Gets the input the soundbar reports now, or null when it reports none.
     /// </summary>
-    private string? CurrentInput => TextAttribute(Entities.MediaPlayer.Soundbar.EntityState, "source");
+    private string? CurrentInput => TextAttribute(Entities.MediaPlayer.LivingRoomSoundbar.EntityState, "source");
 
     /// <summary>
     /// Reads a text attribute of an entity state.
