@@ -24,17 +24,17 @@ public class DashboardMessages : BaseApp, IDisposable
     public const int MaxActiveSlots = 5;
     public const string HistorySensor = "sensor.dashboard_berichten_geschiedenis";
 
-    public const string BerichtTekstHelper = "input_text.bericht_tekst";
-    public const string BerichtVoorHelper = "input_select.bericht_voor";
-    public const string BerichtDuurHelper = "input_select.bericht_duur";
+    public const string BerichtTekstHelper = "input_text.bericht_voor_dashboard";
+    public const string BerichtVoorHelper = "input_select.bericht_voor_wie";
+    public const string BerichtDuurHelper = "input_select.hoe_lang_tonen";
     public const string BerichtAfzenderHelper = "input_text.bericht_afzender";
-    public const string BerichtVersturenButton = "input_button.bericht_versturen";
+    public const string BerichtVersturenButton = "input_button.bericht_op_dashboard_zetten";
     public const string BerichtGelezenHelper = "input_text.bericht_gelezen_id";
 
-    public const string OmroepTekstHelper = "input_text.omroep_tekst";
+    public const string OmroepTekstHelper = "input_text.omroeptekst";
     public const string OmroepRuimteHelper = "input_select.omroep_ruimte";
     public const string OmroepAfzenderHelper = "input_text.omroep_afzender";
-    public const string OmroepVersturenButton = "input_button.omroep_versturen";
+    public const string OmroepVersturenButton = "input_button.omroepen";
 
     private static readonly TimeSpan ButtonDelay = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan ExpiryCheckInterval = TimeSpan.FromMinutes(1);

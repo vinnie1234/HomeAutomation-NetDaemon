@@ -12,7 +12,7 @@ cards:
       - entity: input_select.omroep_ruimte
         name: Ruimte
         icon: mdi:speaker-multiple
-      - entity: input_text.omroep_tekst
+      - entity: input_text.omroeptekst
         name: Wat wil je omroepen?
         icon: mdi:microphone-message
   - type: custom:button-card
@@ -27,7 +27,7 @@ cards:
             : user.id === '0d3e17e157c247858fd93001d40168c6' ? 'Vincent'
             : (user.name || '');
           if (sender) hass.callService('input_text', 'set_value', { entity_id: 'input_text.omroep_afzender', value: sender });
-          hass.callService('input_button', 'press', { entity_id: 'input_button.omroep_versturen' });
+          hass.callService('input_button', 'press', { entity_id: 'input_button.omroepen' });
           history.replaceState(null, '', location.pathname + location.search);
           window.dispatchEvent(new CustomEvent('location-changed'));
         ]]]

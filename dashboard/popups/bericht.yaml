@@ -10,13 +10,13 @@ icon: mdi:message-badge-outline
 cards:
   - type: entities
     entities:
-      - entity: input_select.bericht_voor
+      - entity: input_select.bericht_voor_wie
         name: Voor wie
         icon: mdi:account-arrow-right-outline
-      - entity: input_text.bericht_tekst
+      - entity: input_text.bericht_voor_dashboard
         name: Bericht
         icon: mdi:message-text-outline
-      - entity: input_select.bericht_duur
+      - entity: input_select.hoe_lang_tonen
         name: Hoe lang tonen
         icon: mdi:timer-outline
   - type: custom:button-card
@@ -31,7 +31,7 @@ cards:
             : user.id === '0d3e17e157c247858fd93001d40168c6' ? 'Vincent'
             : (user.name || '');
           if (sender) hass.callService('input_text', 'set_value', { entity_id: 'input_text.bericht_afzender', value: sender });
-          hass.callService('input_button', 'press', { entity_id: 'input_button.bericht_versturen' });
+          hass.callService('input_button', 'press', { entity_id: 'input_button.bericht_op_dashboard_zetten' });
           history.replaceState(null, '', location.pathname + location.search);
           window.dispatchEvent(new CustomEvent('location-changed'));
         ]]]
