@@ -138,8 +138,8 @@ public class WorkLaptop : BaseApp
         var today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         CheckWork();
 
-        // The laptop starts on a working day while Vincent is home and awake: work mode, once a day
-        if (VincentSchedule.IsDayOff(now.DayOfWeek) || !Vincent.IsHome || Vincent.IsSleeping || _workModeDay == today) return;
+        // The laptop starts on a working day while Vincent is home and nobody sleeps: work mode, once a day
+        if (VincentSchedule.IsDayOff(now.DayOfWeek) || !Vincent.IsHome || IsSleepMode || _workModeDay == today) return;
         _workModeDay = today;
         Logger.LogDebug("The work laptop started: work mode");
         Entities.Light.Nachtkastje.TurnOff();

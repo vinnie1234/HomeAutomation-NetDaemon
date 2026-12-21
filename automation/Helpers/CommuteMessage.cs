@@ -294,7 +294,7 @@ public static partial class CommuteMessage
 
     private static string Clock(DateTimeOffset time) => Extensions.SchedulerExtensions.ToDutchTime(time).ToString("HH:mm", Dutch);
     private static System.Text.RegularExpressions.Regex? WorkRegexInstance;
-    private static System.Text.RegularExpressions.Regex WorkRegex() => WorkRegexInstance ??= new("werk|kantoor", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static System.Text.RegularExpressions.Regex WorkRegex() => WorkRegexInstance ??= new(@"(?<![a-z])(werk|kantoor)(?![a-z])", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static System.Text.RegularExpressions.Regex? HomeRegexInstance;
-    private static System.Text.RegularExpressions.Regex HomeRegex() => HomeRegexInstance ??= new("thuis|huis", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static System.Text.RegularExpressions.Regex HomeRegex() => HomeRegexInstance ??= new(@"(?<![a-z])(thuis|huis)(?![a-z])", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 }

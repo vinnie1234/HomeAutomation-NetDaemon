@@ -3761,7 +3761,7 @@ commute_card:
             const directionOf = s => {
               const name = String(s.attributes.friendly_name ?? s.entity_id);
               // Alleen een naam met werk (kantoor) én thuis (huis) is een route tussen die twee
-              const work = name.search(/werk|kantoor/i), home = name.search(/thuis|huis/i);
+              const work = name.search(/(?<![a-z])(werk|kantoor)(?![a-z])/i), home = name.search(/(?<![a-z])(thuis|huis)(?![a-z])/i);
               return work >= 0 && home >= 0 ? (work < home ? 'home' : 'work') : null;
             };
             const hoursOf = id => { const m = String(states[id]?.state ?? '').match(/^(\d+):(\d+)/); return m ? +m[1] + m[2] / 60 : null; };
@@ -3800,14 +3800,27 @@ commute_card:
               if (!m || states[`input_boolean.afspraak_route_${key}`]?.state !== 'on' || states[`input_boolean.afspraak_aangekomen_${key}`]?.state === 'on') return false;
               return nowDate < new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
             };
+            // Automatische afspraakroutes (AppointmentRoutes): blijven zichtbaar zolang de afspraak actief is
+            const autoAppointmentFor = s => {
+              const rid = s.attributes?.route_id;
+              if (!rid) return null;
+              return ['vincent', 'carleen', 'samen']
+                .map(k => states[`sensor.afspraak_vertrek_${k}`])
+                .find(st => st?.attributes?.actief && (st.attributes.route_heen_id === rid || st.attributes.route_terug_id === rid)) ?? null;
+            };
             // Een route met alleen een werk- of thuisnaam (dir 'other') is geen werkroute: die is er voor als je een afspraak hebt
-            /* Een overige route (bijvoorbeeld bij een afspraak) is standaard met het OV: de auto komt pas in beeld als voor vandaag de auto is gekozen */ const otherKind = s => states[`input_select.vervoer_vandaag_${personKey(s)}`]?.state === 'Auto' ? 'car' : 'ov'; /* Een route van thuis naar de ander staat er alleen als de persoon thuis is, een route naar thuis alleen als de persoon weg is */ const otherPlace = s => { const parts = String(s.attributes.friendly_name ?? '').replace(/^(9292|ANWB Route)\s+/i, '').split(/->|=>|→/).map(x => x.trim()); if (parts.length < 2) return true; const away = states[`input_boolean.away${personKey(s)}`]?.state === 'on'; if (/^(thuis|huis)$/i.test(parts[0])) return !away; if (/^(thuis|huis)\b/i.test(parts[1])) return away; return true; }; /* "Niet tonen" bij een overige route geldt voor de afspraak waarvoor hij kwam: een andere afspraak laat hem weer zien */ const hiddenFor = key => { const h = String(states[`input_text.afspraak_verborgen_${key}`]?.state ?? ''); return h !== '' && h !== 'unknown' && h === String(states[`input_text.afspraak_${key}`]?.state ?? ''); }; const flagged = s => s.dir === 'other' ? hiddenFor(personKey(s)) : states[`input_boolean.reis_niet_${personKey(s)}_${s.dir}`]?.state === 'on';
+            /* Een overige route (bijvoorbeeld bij een afspraak) is standaard met het OV: de auto komt pas in beeld als voor vandaag de auto is gekozen */ const otherKind = s => states[`input_select.vervoer_vandaag_${personKey(s)}`]?.state === 'Auto' ? 'car' : 'ov'; /* Een route van thuis naar de ander staat er alleen als de persoon thuis is, een route naar thuis alleen als de persoon weg is */ const otherPlace = (s, ap = null) => { const parts = String(s.attributes.friendly_name ?? '').replace(/^(9292|ANWB Route)\s+/i, '').split(/->|=>|→/).map(x => x.trim()); if (parts.length < 2) return true; const owner = ap?.attributes?.eigenaar; const away = owner === 'samen' ? (states['input_boolean.awayvincent']?.state === 'on' || states['input_boolean.awaycarleen']?.state === 'on') : states[`input_boolean.away${owner ?? personKey(s)}`]?.state === 'on'; if (/^(thuis|huis)$/i.test(parts[0])) return !away; if (/^(thuis|huis)\b/i.test(parts[1])) return away; return true; }; /* "Niet tonen" bij een overige route geldt voor de afspraak waarvoor hij kwam: een andere afspraak laat hem weer zien */ const hiddenFor = key => { const h = String(states[`input_text.afspraak_verborgen_${key}`]?.state ?? ''); return h !== '' && h !== 'unknown' && h === String(states[`input_text.afspraak_${key}`]?.state ?? ''); }; const flagged = s => s.dir === 'other' ? (autoAppointmentFor(s) ? false : hiddenFor(personKey(s))) : states[`input_boolean.reis_niet_${personKey(s)}_${s.dir}`]?.state === 'on';
             const dirOrder = { work: 0, home: 1, other: 2 };
             const candidates = Object.values(states)
               .filter(s => /^sensor\.(anwb_route_.*_route|9292_.*_lijnen)$/.test(s.entity_id) && s.attributes.person)
               .map(s => ({ entity_id: s.entity_id, attributes: s.attributes, dir: directionOf(s) ?? 'other', kind: s.entity_id.startsWith('sensor.9292_') ? 'ov' : 'car' }))
-              .filter(s => variables.mode === 'all' || isAsked(s)
-                || (s.dir === 'other' ? appointmentSoon(personKey(s)) && s.kind === otherKind(s) && otherPlace(s) : wanted(s)))
+              .filter(s => {
+                if (variables.mode === 'all' || isAsked(s)) return true;
+                if (s.dir !== 'other') return wanted(s);
+                const ap = autoAppointmentFor(s);
+                if (ap) return otherPlace(s, ap) && s.kind === (ap.attributes.vervoer === 'auto' ? 'car' : 'ov');
+                return appointmentSoon(personKey(s)) && s.kind === otherKind(s) && otherPlace(s);
+              })
               .filter((s, i, all) => variables.mode === 'all' || isAsked(s) || s.dir === 'other' || s.kind === chosenKind(s)
                 || !all.some(o => o.attributes.person === s.attributes.person && o.dir === s.dir && o.kind === chosenKind(s)))
               .sort((a, b) => String(a.attributes.person).localeCompare(String(b.attributes.person)) || dirOrder[a.dir] - dirOrder[b.dir] || (a.kind === 'car' ? -1 : 1));
@@ -3843,7 +3856,7 @@ commute_card:
         const directionOf = s => {
           const name = String(s.attributes.friendly_name ?? s.entity_id);
           // Alleen een naam met werk (kantoor) én thuis (huis) is een route tussen die twee
-          const work = name.search(/werk|kantoor/i), home = name.search(/thuis|huis/i);
+          const work = name.search(/(?<![a-z])(werk|kantoor)(?![a-z])/i), home = name.search(/(?<![a-z])(thuis|huis)(?![a-z])/i);
           return work >= 0 && home >= 0 ? (work < home ? 'home' : 'work') : null;
         };
         const hoursOf = id => { const m = String(states[id]?.state ?? '').match(/^(\d+):(\d+)/); return m ? +m[1] + m[2] / 60 : null; };
@@ -3882,14 +3895,27 @@ commute_card:
           if (!m || states[`input_boolean.afspraak_route_${key}`]?.state !== 'on' || states[`input_boolean.afspraak_aangekomen_${key}`]?.state === 'on') return false;
           return nowDate < new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
         };
+        // Automatische afspraakroutes (AppointmentRoutes): blijven zichtbaar zolang de afspraak actief is
+        const autoAppointmentFor = s => {
+          const rid = s.attributes?.route_id;
+          if (!rid) return null;
+          return ['vincent', 'carleen', 'samen']
+            .map(k => states[`sensor.afspraak_vertrek_${k}`])
+            .find(st => st?.attributes?.actief && (st.attributes.route_heen_id === rid || st.attributes.route_terug_id === rid)) ?? null;
+        };
         // Een route met alleen een werk- of thuisnaam (dir 'other') is geen werkroute: die is er voor als je een afspraak hebt
-        /* Een overige route (bijvoorbeeld bij een afspraak) is standaard met het OV: de auto komt pas in beeld als voor vandaag de auto is gekozen */ const otherKind = s => states[`input_select.vervoer_vandaag_${personKey(s)}`]?.state === 'Auto' ? 'car' : 'ov'; /* Een route van thuis naar de ander staat er alleen als de persoon thuis is, een route naar thuis alleen als de persoon weg is */ const otherPlace = s => { const parts = String(s.attributes.friendly_name ?? '').replace(/^(9292|ANWB Route)\s+/i, '').split(/->|=>|→/).map(x => x.trim()); if (parts.length < 2) return true; const away = states[`input_boolean.away${personKey(s)}`]?.state === 'on'; if (/^(thuis|huis)$/i.test(parts[0])) return !away; if (/^(thuis|huis)\b/i.test(parts[1])) return away; return true; }; /* "Niet tonen" bij een overige route geldt voor de afspraak waarvoor hij kwam: een andere afspraak laat hem weer zien */ const hiddenFor = key => { const h = String(states[`input_text.afspraak_verborgen_${key}`]?.state ?? ''); return h !== '' && h !== 'unknown' && h === String(states[`input_text.afspraak_${key}`]?.state ?? ''); }; const flagged = s => s.dir === 'other' ? hiddenFor(personKey(s)) : states[`input_boolean.reis_niet_${personKey(s)}_${s.dir}`]?.state === 'on';
+        /* Een overige route (bijvoorbeeld bij een afspraak) is standaard met het OV: de auto komt pas in beeld als voor vandaag de auto is gekozen */ const otherKind = s => states[`input_select.vervoer_vandaag_${personKey(s)}`]?.state === 'Auto' ? 'car' : 'ov'; /* Een route van thuis naar de ander staat er alleen als de persoon thuis is, een route naar thuis alleen als de persoon weg is */ const otherPlace = (s, ap = null) => { const parts = String(s.attributes.friendly_name ?? '').replace(/^(9292|ANWB Route)\s+/i, '').split(/->|=>|→/).map(x => x.trim()); if (parts.length < 2) return true; const owner = ap?.attributes?.eigenaar; const away = owner === 'samen' ? (states['input_boolean.awayvincent']?.state === 'on' || states['input_boolean.awaycarleen']?.state === 'on') : states[`input_boolean.away${owner ?? personKey(s)}`]?.state === 'on'; if (/^(thuis|huis)$/i.test(parts[0])) return !away; if (/^(thuis|huis)\b/i.test(parts[1])) return away; return true; }; /* "Niet tonen" bij een overige route geldt voor de afspraak waarvoor hij kwam: een andere afspraak laat hem weer zien */ const hiddenFor = key => { const h = String(states[`input_text.afspraak_verborgen_${key}`]?.state ?? ''); return h !== '' && h !== 'unknown' && h === String(states[`input_text.afspraak_${key}`]?.state ?? ''); }; const flagged = s => s.dir === 'other' ? (autoAppointmentFor(s) ? false : hiddenFor(personKey(s))) : states[`input_boolean.reis_niet_${personKey(s)}_${s.dir}`]?.state === 'on';
         const dirOrder = { work: 0, home: 1, other: 2 };
         const candidates = Object.values(states)
           .filter(s => /^sensor\.(anwb_route_.*_route|9292_.*_lijnen)$/.test(s.entity_id) && s.attributes.person)
           .map(s => ({ entity_id: s.entity_id, attributes: s.attributes, dir: directionOf(s) ?? 'other', kind: s.entity_id.startsWith('sensor.9292_') ? 'ov' : 'car' }))
-          .filter(s => variables.mode === 'all' || isAsked(s)
-            || (s.dir === 'other' ? appointmentSoon(personKey(s)) && s.kind === otherKind(s) && otherPlace(s) : wanted(s)))
+          .filter(s => {
+            if (variables.mode === 'all' || isAsked(s)) return true;
+            if (s.dir !== 'other') return wanted(s);
+            const ap = autoAppointmentFor(s);
+            if (ap) return otherPlace(s, ap) && s.kind === (ap.attributes.vervoer === 'auto' ? 'car' : 'ov');
+            return appointmentSoon(personKey(s)) && s.kind === otherKind(s) && otherPlace(s);
+          })
           .filter((s, i, all) => variables.mode === 'all' || isAsked(s) || s.dir === 'other' || s.kind === chosenKind(s)
             || !all.some(o => o.attributes.person === s.attributes.person && o.dir === s.dir && o.kind === chosenKind(s)))
           .sort((a, b) => String(a.attributes.person).localeCompare(String(b.attributes.person)) || dirOrder[a.dir] - dirOrder[b.dir] || (a.kind === 'car' ? -1 : 1));
@@ -4106,13 +4132,18 @@ commute_card:
           const lines = (next.legs ?? []).filter(l => l.line).map(legLabel).join(' → ');
           const departure = new Date(next.departure_actual);
           const minutes = Math.max(0, Math.round((departure - Date.now()) / 60000));
+          const ap = s.dir === 'other' ? autoAppointmentFor(s) : null;
+          const apOut = ap && ap.attributes.route_heen_id === s.attributes.route_id;
           const wantedTime = s.dir === 'other' ? null : targetOf(`input_datetime.${s.dir === 'work' ? 'kantoor_aankomst' : 'kantoor_vertrek'}_${personKey(s)}`);
+          const apLine = ap ? (apOut && ap.attributes.afspraak_tijd
+            ? `Afspraak om ${ap.attributes.afspraak_tijd} (${ap.attributes.marge_minuten ?? 10} min marge)`
+            : !apOut && ap.attributes.afspraak_eind ? `Terug vanaf ${ap.attributes.afspraak_eind}` : null) : null;
           const later = trips.filter(t => t !== next).filter((t, i, all) => all.findIndex(o => o.departure_actual === t.departure_actual) === i).slice(0, 3).map(t => `${clock(new Date(t.departure_actual))}${t.cancelled ? ' ❌' : t.delay_min >= 1 ? ` (+${Math.round(t.delay_min)})` : ''}`).join(' · ');
           const tripLine = tr => `<b>${clock(new Date(tr.departure_actual))}</b> → ${clock(new Date(tr.arrival))} · ${span(tr.duration_min)}${tr.transfers ? ` · ${tr.transfers} overstap${tr.transfers === 1 ? '' : 'pen'}` : ''}${tr.delay_min >= 1 ? ` <span style="color:#ffb060">+${Math.round(tr.delay_min)}</span>` : ''}${tr.cancelled ? ' ❌' : ''}<div style="opacity:.8;font-size:13px">${(tr.legs ?? []).filter(l => l.line).map(legLabel).join(' → ')}</div>`;
           const earlierLine = earlier.filter(t => t !== next).map(t => `<b>${clock(new Date(t.departure_actual))}</b> → ${clock(new Date(t.arrival))}${t.cancelled ? ' ❌' : t.delay_min >= 1 ? ` (+${Math.round(t.delay_min)})` : ''}`).join(' · ');
           const slug = routeName(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
           const mapButton = `<div style="margin:4px 0 12px"><span style="display:inline-block;padding:7px 16px;border-radius:14px;cursor:pointer;background:rgba(122,162,255,0.25);border:1px solid rgba(147,178,255,0.45);font-weight:600" onclick="document.getElementById('huis-reis')?.remove();window.huisKaartOpen('ov',{slug:'${slug}',person:'${s.attributes.person}'})">🗺️ Kaart van deze reis</span></div>`;
-          const modalHtml = endpointsOf(s) + mapButton + (wantedTime == null ? '' : `<div style="font-weight:600;color:#7aa2ff;margin-bottom:6px">${s.dir === 'work' ? 'Op kantoor om' : 'Weg van kantoor om'} ${hm(wantedTime)}</div>`);
+          const modalHtml = endpointsOf(s) + mapButton + (wantedTime == null ? (apLine ? `<div style="font-weight:600;color:#7aa2ff;margin-bottom:6px">${apLine}</div>` : '') : `<div style="font-weight:600;color:#7aa2ff;margin-bottom:6px">${s.dir === 'work' ? 'Op kantoor om' : 'Weg van kantoor om'} ${hm(wantedTime)}</div>`);
           const key = register(s, `${ownerName} · ${title} · OV`, modalHtml, {
             routeId: s.attributes.route_id, choiceId, chosen: chosen ? choice : '',
             trips: [...earlier, ...trips].map(x => ({ id: x.id, planned: stamp(x), html: tripLine(x) }))
@@ -4124,7 +4155,7 @@ commute_card:
                       <div style="font-size:18px;font-weight:700">${span(next.duration_min)}
                         <span style="font-size:13px;font-weight:500;color:${color}">${next.cancelled ? 'vervalt' : delay >= 1 ? `+${Math.round(delay)} min` : 'op tijd'}</span></div>
                       <div style="font-size:13px;opacity:.85">Vertrek ${clock(departure)} (over ${span(minutes)}) · aankomst ${clock(new Date(next.arrival))}${next.transfers ? ` · ${next.transfers} overstap${next.transfers === 1 ? '' : 'pen'}` : ''}</div>
-                      ${wantedTime == null ? '' : `<div style="font-size:13px;font-weight:600;color:#7aa2ff">${s.dir === 'work' ? 'Op kantoor om' : 'Weg van kantoor om'} ${hm(wantedTime)}</div>`}
+                      ${wantedTime == null ? (apLine ? `<div style="font-size:13px;font-weight:600;color:#7aa2ff">${apLine}</div>` : '') : `<div style="font-size:13px;font-weight:600;color:#7aa2ff">${s.dir === 'work' ? 'Op kantoor om' : 'Weg van kantoor om'} ${hm(wantedTime)}</div>`}
                       ${lines ? `<div style="font-size:12px;opacity:.85">${lines}</div>` : ''}
                       ${chosen ? `<div style="font-size:12px;color:#7aa2ff">✓ Jouw gekozen reis</div>` : ''}
                       ${earlierLine ? `<div style="font-size:13px;color:#ffd479">Eerder: ${earlierLine}</div>` : ''}
@@ -4177,12 +4208,20 @@ commute_card:
           // De route is de snelste die de ANWB vindt: heeft hij geen vertraging terwijl de files op zijn wegen die wel hebben, dan rijdt hij eromheen
           const jamDelay = jams.reduce((n, j) => n + (j.attributes.delay_min ?? 0), 0);
           const goesAround = jamDelay >= 5 && delay < Math.max(3, jamDelay * 0.25);
-          // Advies: wanneer vertrekken om op tijd te zijn (heenreis), of wanneer je van kantoor weg kunt (terugreis)
+          // Advies: wanneer vertrekken om op tijd te zijn (heenreis of afspraak), of wanneer je van kantoor weg kunt (terugreis)
+          const ap = s.dir === 'other' ? autoAppointmentFor(s) : null;
+          const apOut = ap && ap.attributes.route_heen_id === s.attributes.route_id;
+          const apStart = ap && apOut && ap.attributes.afspraak_start_iso ? new Date(ap.attributes.afspraak_start_iso) : null;
+          const apTarget = apStart && !isNaN(apStart) ? new Date(apStart.getTime() - (ap.attributes.marge_minuten ?? 10) * 60000) : null;
+          const apLeave = apTarget ? new Date(apTarget.getTime() - duration * 60000) : null;
           const wantedTime = s.dir === 'other' ? null : targetOf(`input_datetime.${toWork ? 'kantoor_aankomst' : 'kantoor_vertrek'}_${personKey(s)}`);
           const leaveBy = wantedTime == null ? null : wantedTime - duration / 60;
-          const advice = wantedTime == null || (toWork && hourNow > wantedTime) ? ''
-            : toWork ? `<div style="font-size:13px;font-weight:600;color:#7aa2ff">Advies: ${leaveBy < hourNow ? 'nu vertrekken' : 'vertrek om ' + hm(leaveBy)} (op kantoor om ${hm(wantedTime)})</div>`
-            : `<div style="font-size:13px;font-weight:600;color:#7aa2ff">Weg van kantoor om ${hm(wantedTime)}</div>`;
+          const advice = ap ? (apLeave && nowDate < apStart
+            ? `<div style="font-size:13px;font-weight:600;color:#7aa2ff">Advies: ${apLeave <= nowDate ? 'nu vertrekken' : 'vertrek om ' + clock(apLeave)} (afspraak ${ap.attributes.afspraak_tijd}, ${ap.attributes.marge_minuten ?? 10} min marge)</div>`
+            : (!apOut && ap.attributes.afspraak_eind ? `<div style="font-size:13px;font-weight:600;color:#7aa2ff">Terug vanaf ${ap.attributes.afspraak_eind}</div>` : ''))
+            : (wantedTime == null || (toWork && hourNow > wantedTime) ? ''
+              : toWork ? `<div style="font-size:13px;font-weight:600;color:#7aa2ff">Advies: ${leaveBy < hourNow ? 'nu vertrekken' : 'vertrek om ' + hm(leaveBy)} (op kantoor om ${hm(wantedTime)})</div>`
+              : `<div style="font-size:13px;font-weight:600;color:#7aa2ff">Weg van kantoor om ${hm(wantedTime)}</div>`);
           const color = delay >= 10 ? '#ff6b6b' : goesAround ? '#a3e635' : delay >= 3 || jams.length ? '#ffb060' : '#4ade80';
           const status = jams.length ? `${jams.length} ${jams.length === 1 ? 'file' : 'files'} op ${goesAround ? 'de wegen van je route, de route rijdt eromheen' : 'je route'}`
             : delay >= 3 ? 'Drukker dan normaal' : 'Geen files op je route';

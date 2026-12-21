@@ -96,6 +96,38 @@ sections:
         grid_options:
           columns: full
 
+      # Afspraak uit de gezamenlijke agenda met adres of treinlocatie (AppointmentRoutes): 1 uur voor vertrek (10 min marge) tot onderweg of afgelopen
+      - type: custom:auto-entities
+        card:
+          type: grid
+          columns: 1
+          square: false
+        card_param: cards
+        show_empty: false
+        grid_options:
+          columns: full
+        filter:
+          include:
+            - entity_id: sensor.afspraak_vertrek_*
+              state: melding
+              options:
+                type: custom:button-card
+                template: alert
+                icon: '[[[ return entity?.attributes?.icoon ?? "mdi:car-clock"; ]]]'
+                name: '[[[ return entity?.attributes?.titel ?? ""; ]]]'
+                label: '[[[ return entity?.attributes?.label ?? ""; ]]]'
+                variables:
+                  color: '[[[ return entity?.attributes?.kleur ?? "122, 162, 255"; ]]]'
+                  pulse: '[[[ return Boolean(entity?.attributes?.pulse); ]]]'
+                tap_action:
+                  action: javascript
+                  javascript: |
+                    [[[
+                      const rs = entity?.attributes?.route_sensor;
+                      if (rs && window.huisReisDetail?.[`${rs}|other`]) window.huisReisOpen(`${rs}|other`);
+                      else window.location.assign('/dashboard-huis/weer');
+                    ]]]
+
       # Verkeer op de woon-werkroute: alleen op een kantoordag, 's ochtends naar kantoor en 's middags naar huis
       - type: custom:button-card
         template: commute_card
