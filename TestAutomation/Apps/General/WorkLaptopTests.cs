@@ -237,6 +237,19 @@ public class WorkLaptopTests
     }
 
     [Fact]
+    public void WhenCarleenIsHomeAndSleeping_LaptopStartDoesNotTurnOnBedroomLight()
+    {
+        SetState("input_boolean.awaycarleen", "off");
+        SetState("input_boolean.sleepingcarleen", "on");
+        Start(8, 0, laptopOn: false);
+
+        Laptop("unavailable", "10");
+
+        Calls("light", "turn_on", "light.plafondslaapkamer").Should().Be(0);
+        Calls("light", "turn_off", "light.nachtkastje").Should().Be(0);
+    }
+
+    [Fact]
     public void WhenHeLeaves_TheLaptopIsLocked()
     {
         Start(8, 0);

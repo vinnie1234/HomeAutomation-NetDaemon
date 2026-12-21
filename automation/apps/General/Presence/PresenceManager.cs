@@ -47,7 +47,8 @@ public class PresenceManager : BaseApp
     }
 
     /// <summary>
-    /// Turns the per-person away booleans off when a person arrives home and on when they leave.
+    /// Turns the per-person away booleans off when a person arrives home. Leaving home is handled
+    /// by <see cref="AutoAway"/> so brief tracker glitches do not mark someone away.
     /// </summary>
     private void TrackPersonPresence()
     {
@@ -60,14 +61,6 @@ public class PresenceManager : BaseApp
             .StateChanges()
             .Where(x => x.New?.State?.ToLower() == "home" && Entities.InputBoolean.Awaycarleen.IsOn())
             .Subscribe(_ => Entities.InputBoolean.Awaycarleen.TurnOff());
-
-        // Like the auto-away rule below: going for groceries ("boodschappen") is not being away
-        Entities.Person.Carleen
-            .StateChanges()
-            .Where(x => x.Old?.State?.ToLower() == "home" &&
-                        x.New?.State?.ToLower() is not ("home" or "boodschappen") &&
-                        Entities.InputBoolean.Awaycarleen.IsOff())
-            .Subscribe(_ => Entities.InputBoolean.Awaycarleen.TurnOn());
     }
 
     /// <summary>Home, or on the way to the shop: not away.</summary>

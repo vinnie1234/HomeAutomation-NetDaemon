@@ -104,6 +104,8 @@ public class SleepManager : BaseApp
     /// </summary>
     private void OpenRollerblind()
     {
+        if (IsSleepMode) return;
+
         // The rollerblind is not moved for now (commented out on purpose; only the bedroom light stays)
         if (VincentSchedule.IsDayOff(Scheduler.NowNl().DayOfWeek))
         {

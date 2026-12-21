@@ -266,7 +266,8 @@ public class BathRoomLights : BaseApp
                 if (!IsDouching && Vincent.IsHome)
                 {
                     Entities.MediaPlayer.Googlehome0351.StopIfPlaying();
-                    Entities.Light.Slaapkamer.TurnOn();
+                    if (!IsSleepMode)
+                        Entities.Light.Slaapkamer.TurnOn();
                 }
             });
     }

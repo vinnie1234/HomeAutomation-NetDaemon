@@ -58,6 +58,7 @@ internal static class AppServicesExtension
                         provider.GetRequiredService<IOptions<HomeAssistantConnectionOptions>>()))
                 .AddSingleton<IWhatsAppVoiceNoteCache, WhatsAppVoiceNoteCache>()
                 .AddSingleton<ITrafficAnswers, TrafficAnswers>()
+                .AddScoped<IAppointmentRouteClient, AppointmentRouteClient>()
                 .AddScoped<ITextToSpeechClient>(provider =>
                     new TextToSpeechClient(
                         provider.GetRequiredService<IHomeAssistantRunner>(),

@@ -137,6 +137,8 @@ public class CommuteMessageTests
     [InlineData("9292 Nijmegen -> Thuis (Carleen)")]
     [InlineData("Route naar werk")]
     [InlineData("Werk naar Utrecht")]
+    [InlineData("Thuis -> Werkborrel")]
+    [InlineData("Thuis -> Huisarts")]
     [InlineData("")]
     [InlineData(null)]
     public void DirectionOfName_IsNull_WhenTheNameDoesNotTell(string? name)

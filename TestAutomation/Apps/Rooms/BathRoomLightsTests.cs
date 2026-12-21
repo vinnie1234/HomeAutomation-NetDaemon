@@ -424,6 +424,28 @@ public class BathRoomLightsTests
         ctx.VerifyCallService("light", "turn_on", "slaapkamer");
     }
 
+    [Theory]
+    [InlineData("input_boolean.sleepingcarleen")]
+    [InlineData("input_boolean.sleepingvincent")]
+    public void Toothbrush_TurnsOff_DoesNotTurnOnBedroomLight_WhenSomeoneSleeps(string sleepingEntity)
+    {
+        // Arrange
+        var ctx = AppTestContext.NewWithScheduler();
+        SetupDefaultStates(ctx);
+        ctx.HaContext.GetState(sleepingEntity).Returns(new EntityState { State = "on" });
+        ctx.HaContext.GetState("media_player.googlehome0351").Returns(new EntityState { State = "playing" });
+        ctx.InitApp<BathRoomLights>(Substitute.For<ISpotcast>(), Options.Create(new AppConfig()));
+
+        // Act
+        ctx.ChangeStateFor("sensor.smart_series_4000_97ae_toothbrush_state").FromState("running").ToState("idle");
+        ctx.AdvanceTimeBy(TimeSpan.FromSeconds(30).Ticks);
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        // Assert - speaker stops, bedroom light stays off
+        ctx.VerifyCallService("media_player", "media_stop", "googlehome0351");
+        ctx.VerifyNotCallService("light.turn_on");
+    }
+
     [Fact]
     public void MotionOn_DoesNotTurnOnLights_WhenOnVacationWithoutHouseSitter()
     {

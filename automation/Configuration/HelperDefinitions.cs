@@ -89,6 +89,9 @@ public static class HelperDefinitions
         // Kantoortijden en vervoer per persoon (OfficeTimes, CommuteReport)
         .. OfficeHelpers("vincent", "Vincent"),
         .. OfficeHelpers("carleen", "Carleen"),
+        // Gedeelde afspraaktijden voor automatische 9292-routes uit de gezamenlijke agenda (AppointmentRoutes)
+        DateTime("afspraak_tijd_samen", "Afspraak tijd Samen", hasDate: true, hasTime: true, icon: "mdi:calendar-clock"),
+        DateTime("afspraak_eind_samen", "Afspraak eind Samen", hasDate: true, hasTime: true, icon: "mdi:calendar-check"),
 
         // input_boolean
         Boolean("away", "Away", icon: "mdi:shield-lock"),
@@ -297,6 +300,8 @@ public static class HelperDefinitions
         Boolean($"afspraak_route_{person}", $"Afspraak route {name}", icon: "mdi:map-marker-path"),
         Boolean($"afspraak_aangekomen_{person}", $"Afspraak aangekomen {name}", icon: "mdi:map-marker-check"),
         Text($"afspraak_{person}", $"Afspraak {name}", min: 0, max: 100, mode: "text", icon: "mdi:calendar-clock"),
+        DateTime($"afspraak_tijd_{person}", $"Afspraak tijd {name}", hasDate: true, hasTime: true, icon: "mdi:calendar-clock"),
+        DateTime($"afspraak_eind_{person}", $"Afspraak eind {name}", hasDate: true, hasTime: true, icon: "mdi:calendar-check"),
         // De afspraak waarvoor de overige routes met "Niet tonen" zijn verborgen: een andere afspraak toont ze weer
         Text($"afspraak_verborgen_{person}", $"Afspraak verborgen {name}", min: 0, max: 100, mode: "text", icon: "mdi:eye-off-outline"),
         // Welke overige route "Stuur door" doorstuurt (de sensor); leeg is de route van de dag

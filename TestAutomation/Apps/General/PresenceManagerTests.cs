@@ -120,15 +120,46 @@ public class PresenceManagerTests
     [Fact]
     public void CarleenPhoneFlaps_BackHomeWithinFiveMinutes_DoesNotMarkHerAway()
     {
-        // The phone went not_home and home again within a second (what happened on 1 November); five minutes later she was marked away
+        // The phone went not_home and home again within a second (what happened on 1 November and 21 December); must never mark her away
         var ctx = Arrange(awayVincent: "off", awayCarleen: "off", away: "off");
+        ctx.HaContext.GetState("person.carleen").Returns(
+            new NetDaemon.HassModel.Entities.EntityState { EntityId = "person.carleen", State = "not_home" });
         ctx.ChangeStateFor("person.carleen").FromState("home").ToState("not_home");
         ctx.HaContextMock.ProcessPendingOperations();
+
+        // Even immediately and after 19 seconds, she must not be marked away
+        ctx.AdvanceTimeBy(TimeSpan.FromSeconds(19).Ticks);
+        ctx.HaContextMock.ProcessPendingOperations();
+        ctx.VerifyNotCallService("input_boolean.turn_on");
+
         ctx.HaContext.GetState("person.carleen").Returns(
             new NetDaemon.HassModel.Entities.EntityState { EntityId = "person.carleen", State = "home" });
         ctx.ChangeStateFor("person.carleen").FromState("not_home").ToState("home");
         ctx.HaContextMock.ProcessPendingOperations();
-        ctx.HaContext.ClearReceivedCalls();
+
+        ctx.AdvanceTimeBy(TimeSpan.FromMinutes(6).Ticks);
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        ctx.VerifyNotCallService("input_boolean.turn_on");
+    }
+
+    [Fact]
+    public void VincentPhoneFlaps_BackHomeWithinFiveMinutes_DoesNotMarkHimAway()
+    {
+        var ctx = Arrange(awayVincent: "off", awayCarleen: "off", away: "off");
+        ctx.HaContext.GetState("person.vincent_maarschalkerweerd").Returns(
+            new NetDaemon.HassModel.Entities.EntityState { EntityId = "person.vincent_maarschalkerweerd", State = "not_home" });
+        ctx.ChangeStateFor("person.vincent_maarschalkerweerd").FromState("home").ToState("not_home");
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        ctx.AdvanceTimeBy(TimeSpan.FromSeconds(19).Ticks);
+        ctx.HaContextMock.ProcessPendingOperations();
+        ctx.VerifyNotCallService("input_boolean.turn_on");
+
+        ctx.HaContext.GetState("person.vincent_maarschalkerweerd").Returns(
+            new NetDaemon.HassModel.Entities.EntityState { EntityId = "person.vincent_maarschalkerweerd", State = "home" });
+        ctx.ChangeStateFor("person.vincent_maarschalkerweerd").FromState("not_home").ToState("home");
+        ctx.HaContextMock.ProcessPendingOperations();
 
         ctx.AdvanceTimeBy(TimeSpan.FromMinutes(6).Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
