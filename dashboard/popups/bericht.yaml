@@ -1,0 +1,44 @@
+# Pop-up bericht op het dashboard, opent via #bericht op de pagina van Vincent of Carleen.
+# NetDaemon (DashboardMessages) zet het bericht op Home, verwijdert het bij Gelezen of op de eindtijd (standaard 00:00),
+# en bewaart de geschiedenis voor Huis (sensor.dashboard_berichten_geschiedenis).
+type: custom:bubble-card
+card_type: pop-up
+popup_mode: fit-content
+hash: "#bericht"
+name: Bericht op dashboard
+icon: mdi:message-badge-outline
+cards:
+  - type: entities
+    entities:
+      - entity: input_select.bericht_voor
+        name: Voor wie
+        icon: mdi:account-arrow-right-outline
+      - entity: input_text.bericht_tekst
+        name: Bericht
+        icon: mdi:message-text-outline
+      - entity: input_select.bericht_duur
+        name: Hoe lang tonen
+        icon: mdi:timer-outline
+  - type: custom:button-card
+    template: action
+    name: Op dashboard zetten
+    icon: mdi:send
+    tap_action:
+      action: javascript
+      javascript: |
+        [[[
+          const sender = user.id === '9514100788474b41a07a5e773d81bac2' ? 'Carleen'
+            : user.id === '0d3e17e157c247858fd93001d40168c6' ? 'Vincent'
+            : (user.name || '');
+          if (sender) hass.callService('input_text', 'set_value', { entity_id: 'input_text.bericht_afzender', value: sender });
+          hass.callService('input_button', 'press', { entity_id: 'input_button.bericht_versturen' });
+          history.replaceState(null, '', location.pathname + location.search);
+          window.dispatchEvent(new CustomEvent('location-changed'));
+        ]]]
+  - type: custom:button-card
+    template: action
+    name: Geschiedenis bekijken (Huis)
+    icon: mdi:history
+    tap_action:
+      action: navigate
+      navigation_path: /dashboard-huis/huishouden

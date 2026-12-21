@@ -14,7 +14,13 @@ public enum MessageIntentKind
     Forward,
 
     /// <summary>The message asks about the traffic or a route.</summary>
-    Traffic
+    Traffic,
+
+    /// <summary>The message wants to post a message on the Home dashboard.</summary>
+    DashboardMessage,
+
+    /// <summary>The message wants to speak an announcement over the house speakers.</summary>
+    Announcement
 }
 
 /// <summary>
@@ -28,12 +34,24 @@ public enum MessageIntentKind
 /// <param name="ShowRoutes">Whether the sender wants to know which routes there are.</param>
 public sealed record TrafficQuestion(string Who, string Direction, string Mode, string? Route, bool ShowRoutes);
 
+/// <summary>A dashboard message extracted from a WhatsApp message.</summary>
+public sealed record DashboardMessageRequest(string Text, string Recipient, string? DurationOrEndTime);
+
+/// <summary>A spoken announcement extracted from a WhatsApp message.</summary>
+public sealed record AnnouncementRequest(string Text, string Room);
+
 /// <summary>
 /// The AI's reading of a message.
 /// </summary>
 /// <param name="Kind">What the message asks for.</param>
 /// <param name="Traffic">For <see cref="MessageIntentKind.Traffic"/> what it asks, otherwise null.</param>
-public sealed record MessageIntent(MessageIntentKind Kind, TrafficQuestion? Traffic = null);
+/// <param name="DashboardMessage">For <see cref="MessageIntentKind.DashboardMessage"/> what to post, otherwise null.</param>
+/// <param name="Announcement">For <see cref="MessageIntentKind.Announcement"/> what to announce, otherwise null.</param>
+public sealed record MessageIntent(
+    MessageIntentKind Kind,
+    TrafficQuestion? Traffic = null,
+    DashboardMessageRequest? DashboardMessage = null,
+    AnnouncementRequest? Announcement = null);
 
 /// <summary>
 /// Lets the AI read a message that is not a fixed sentence: the prompt to send to the conversation agent, and the reading of what it answers
@@ -62,18 +80,22 @@ public static class MessageIntentReader
         var prompt = new StringBuilder();
         prompt.AppendLine($"Je beoordeelt een WhatsApp-bericht van {askerName} aan de huisassistent van Vincent en Carleen. Bepaal wat het bericht vraagt.");
         prompt.AppendLine("Antwoord ALLEEN met één JSON-object, zonder uitleg en zonder opmaak, in dit formaat:");
-        prompt.AppendLine("{\"intent\":\"normaal|doorsturen|verkeer\",\"wie\":\"zelf|vincent|carleen\",\"richting\":\"naar_kantoor|naar_huis|onbekend\",\"vervoer\":\"auto|ov|beide|onbekend\",\"route\":\"\",\"routes_tonen\":false}");
+        prompt.AppendLine("{\"intent\":\"normaal|doorsturen|verkeer|dashboard_bericht|omroepen\",\"wie\":\"zelf|vincent|carleen\",\"richting\":\"naar_kantoor|naar_huis|onbekend\",\"vervoer\":\"auto|ov|beide|onbekend\",\"route\":\"\",\"routes_tonen\":false,\"bericht\":\"\",\"voor_wie\":\"algemeen|vincent|carleen\",\"duur\":\"\",\"ruimte\":\"hele_huis|woonkamer|keuken|badkamer|gang|slaapkamer\"}");
         prompt.AppendLine();
         prompt.AppendLine("intent:");
         prompt.AppendLine("- doorsturen: het bericht vraagt om je vorige antwoord door te sturen of door te geven aan de partner.");
         prompt.AppendLine("- verkeer: het bericht vraagt naar het verkeer, files, de reistijd, de route, wanneer iemand ergens aankomt, of de trein of bus (OV), naar of van kantoor, huis of een andere plek. " +
                           "Ook kort of indirect (\"hoe is het verkeer?\", \"hoe laat ben ik thuis?\", \"en met de trein?\", \"hoe komt Carleen thuis?\", \"welke routes heb je?\"). Gebruik de eerdere berichten om een korte vervolgvraag te begrijpen.");
+        prompt.AppendLine("- dashboard_bericht: het bericht vraagt om een melding of boodschap op het dashboard (Home) te zetten of te tonen (\"zet op het dashboard: ...\", \"dashboardbericht voor Carleen: ...\").");
+        prompt.AppendLine("- omroepen: het bericht vraagt om iets hardop om te roepen of uit te spreken via een speaker in huis (\"roep om: ...\", \"zeg in de woonkamer: ...\").");
         prompt.AppendLine("- normaal: al het andere (het huis bedienen, een vraag, een gesprek).");
         prompt.AppendLine($"Bij verkeer: wie = over wiens reis het gaat (zelf = {askerName}; \"mijn vrouw\", \"mijn man\", \"zij\" of een naam is de partner of die naam); " +
                           "richting = alleen als het bericht die noemt (naar kantoor of werk, naar huis), anders onbekend; " +
                           "vervoer = auto bij auto, rijden of file, ov bij trein, bus of OV, beide bij allebei, anders onbekend; " +
                           "route = de naam van een plek of route als het bericht er een noemt (bijvoorbeeld hockey), anders leeg; " +
                           "routes_tonen = true als de afzender wil weten welke routes er zijn.");
+        prompt.AppendLine("Bij dashboard_bericht: bericht = alleen de boodschap die op het dashboard moet staan; voor_wie = algemeen, vincent of carleen; duur = hoelang of tot hoelaat (bijvoorbeeld \"2 uur\", \"30 minuten\", \"tot 20:00\"), anders leeg.");
+        prompt.AppendLine("Bij omroepen: bericht = alleen wat er omgeroepen moet worden; ruimte = hele_huis als er geen ruimte genoemd wordt, anders woonkamer, keuken, badkamer, gang of slaapkamer.");
         AppendHistory(prompt, askerName, history);
         prompt.AppendLine($"Bericht van {askerName}: \"{userText}\"");
         prompt.Append($"Antwoord ALLEEN met het woord NORMAAL als je het niet kunt bepalen.");
@@ -97,6 +119,8 @@ public static class MessageIntentReader
         {
             "doorsturen" or "forward" => new MessageIntent(MessageIntentKind.Forward),
             "verkeer" or "traffic" => new MessageIntent(MessageIntentKind.Traffic, ReadTraffic(json.Value)),
+            "dashboard_bericht" or "dashboard" => new MessageIntent(MessageIntentKind.DashboardMessage, DashboardMessage: ReadDashboardMessage(json.Value)),
+            "omroepen" or "omroep" or "announce" => new MessageIntent(MessageIntentKind.Announcement, Announcement: ReadAnnouncement(json.Value)),
             _ => new MessageIntent(MessageIntentKind.Normal)
         };
     }
@@ -107,6 +131,23 @@ public static class MessageIntentReader
         OneOf(Text(json, "vervoer"), "onbekend", "auto", "ov", "beide"),
         Text(json, "route") is { Length: > 0 } route && !route.Equals("null", StringComparison.OrdinalIgnoreCase) ? route : null,
         json.TryGetProperty("routes_tonen", out var show) && show.ValueKind == JsonValueKind.True);
+
+    private static DashboardMessageRequest ReadDashboardMessage(JsonElement json)
+    {
+        var text = Text(json, "bericht") ?? "";
+        var recipient = DashboardMessagePlanner.NormalizeRecipient(Text(json, "voor_wie"));
+        var duration = Text(json, "duur");
+        if (string.IsNullOrWhiteSpace(duration) || duration.Equals("null", StringComparison.OrdinalIgnoreCase))
+            duration = null;
+        return new DashboardMessageRequest(text.Trim(), recipient, duration?.Trim());
+    }
+
+    private static AnnouncementRequest ReadAnnouncement(JsonElement json)
+    {
+        var text = Text(json, "bericht") ?? "";
+        var room = DashboardMessagePlanner.ResolveRoom(Text(json, "ruimte")).Name;
+        return new AnnouncementRequest(text.Trim(), room);
+    }
 
     /// <summary>The value if it is one of the allowed ones (in any case), otherwise the first one.</summary>
     private static string OneOf(string? value, params string[] allowed) =>

@@ -46,6 +46,32 @@ sections:
             return parts.join(' · ');
           ]]]
 
+  # Bericht op dashboard en omroepen in huis
+  - type: grid
+    cards:
+      - type: heading
+        heading: Bericht & omroep
+        heading_style: title
+        icon: mdi:message-badge-outline
+      - type: custom:button-card
+        template: action
+        name: Bericht op dashboard
+        icon: mdi:message-badge-outline
+        tap_action:
+          action: navigate
+          navigation_path: "#bericht"
+        grid_options:
+          columns: 6
+      - type: custom:button-card
+        template: action
+        name: Omroepen in huis
+        icon: mdi:bullhorn-outline
+        tap_action:
+          action: navigate
+          navigation_path: "#omroep"
+        grid_options:
+          columns: 6
+
   # Zoeken: de portemonnee (Google Find Hub) en de telefoon, met piepen en lokaliseren
   - type: grid
     cards:
@@ -397,4 +423,6 @@ sections:
   - type: grid
     cards:
       - !include ../popups/taak.yaml
+      - !include ../popups/bericht.yaml
+      - !include ../popups/omroep.yaml
       - !include ../popups/muziek_vincent.yaml

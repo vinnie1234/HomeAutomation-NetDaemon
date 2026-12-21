@@ -209,6 +209,17 @@ public static class HelperDefinitions
         Text("todo_tekst", "todo_tekst", min: 0, max: 255, icon: "mdi:checkbox-marked-circle-outline"),
         Boolean("todo_stuur_bericht", "todo_stuur_bericht", icon: "mdi:whatsapp"),
         Button("todo_toevoegen", "todo_toevoegen", icon: "mdi:plus"),
+        // Dashboardberichten (DashboardMessages): het formulier van #bericht, markeren als gelezen, en spraakomroepen (#omroep)
+        Text("bericht_tekst", "Bericht voor dashboard", min: 0, max: 255, mode: "text", icon: "mdi:message-text-outline"),
+        Select("bericht_voor", "Bericht voor wie", options: Models.Messages.DashboardMessageRecipients.All, icon: "mdi:account-arrow-right-outline"),
+        Select("bericht_duur", "Hoe lang tonen", options: Helpers.DashboardMessagePlanner.DurationOptions, icon: "mdi:timer-outline"),
+        Text("bericht_afzender", "Bericht afzender", min: 0, max: 64, mode: "text", icon: "mdi:account-outline"),
+        Button("bericht_versturen", "Bericht op dashboard zetten", icon: "mdi:send"),
+        Text("bericht_gelezen_id", "Bericht gelezen ID", min: 0, max: 64, mode: "text", icon: "mdi:check-all"),
+        Text("omroep_tekst", "Omroeptekst", min: 0, max: 255, mode: "text", icon: "mdi:bullhorn-outline"),
+        Select("omroep_ruimte", "Omroep ruimte", options: Helpers.DashboardMessagePlanner.Rooms.Select(r => r.Name).ToArray(), icon: "mdi:speaker-multiple"),
+        Text("omroep_afzender", "Omroep afzender", min: 0, max: 64, mode: "text", icon: "mdi:account-outline"),
+        Button("omroep_versturen", "Omroepen", icon: "mdi:volume-high"),
         // Adventskalenders (AdventCalendars): het formulier om er een toe te voegen, en de opdracht (afvinken, uitvinken, verwijderen) van de pagina Advent
         Text("advent_url", "advent_url", min: 0, max: 255, mode: "text", icon: "mdi:link-variant"),
         Text("advent_naam", "advent_naam", min: 0, max: 100, mode: "text", icon: "mdi:calendar-star"),

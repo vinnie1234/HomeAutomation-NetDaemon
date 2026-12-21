@@ -6,6 +6,7 @@ using Automation.Configuration;
 using Automation.Repository;
 using Automation.Core;
 using Automation.Helpers;
+using Automation.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -58,6 +59,7 @@ internal static class AppServicesExtension
                         provider.GetRequiredService<IOptions<HomeAssistantConnectionOptions>>()))
                 .AddSingleton<IWhatsAppVoiceNoteCache, WhatsAppVoiceNoteCache>()
                 .AddSingleton<ITrafficAnswers, TrafficAnswers>()
+                .AddScoped<IDashboardMessageService, DashboardMessageService>()
                 .AddScoped<IAppointmentRouteClient, AppointmentRouteClient>()
                 .AddScoped<ITextToSpeechClient>(provider =>
                     new TextToSpeechClient(

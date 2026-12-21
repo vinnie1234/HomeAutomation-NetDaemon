@@ -1,7 +1,9 @@
 using System.Reactive.Concurrency;
 using Automation.Configuration;
 using Automation.Helpers;
+using Automation.Interfaces;
 using Automation.Models.Assist;
+using Automation.Models.Messages;
 using Automation.Models.Persons;
 using Automation.Models.WhatsApp;
 using Microsoft.Extensions.Options;
@@ -57,6 +59,7 @@ public class WhatsAppAssistant : BaseApp
     private readonly TodoReplyHandler _todoReplies;
     private readonly AssistantContext _context;
     private readonly ITrafficAnswers _trafficAnswers;
+    private readonly IDashboardMessageService _dashboardMessages;
 
     /// <summary>When each sender was last sent a reply: a short "ok" after that is a reaction to the reply, not to a reminder.</summary>
     private readonly Dictionary<string, DateTimeOffset> _lastReplyAt = [];
@@ -84,7 +87,8 @@ public class WhatsAppAssistant : BaseApp
         ITextToSpeechClient textToSpeech,
         IDataRepository storage,
         IOptions<AppConfig> config,
-        ITrafficAnswers trafficAnswers)
+        ITrafficAnswers trafficAnswers,
+        IDashboardMessageService dashboardMessages)
         : base(ha, logger, notify, scheduler, config)
     {
         _mediaClient = mediaClient;
@@ -94,6 +98,7 @@ public class WhatsAppAssistant : BaseApp
         _todoReplies = new TodoReplyHandler(HaContext, storage);
         _context = new AssistantContext(HaContext, storage);
         _trafficAnswers = trafficAnswers;
+        _dashboardMessages = dashboardMessages;
 
         // Only Vincent and Carleen may use the assistant
         var allowedSenders = new[] { Vincent.Whatsapp, Carleen.Whatsapp };
@@ -210,6 +215,18 @@ public class WhatsAppAssistant : BaseApp
 
         if (intent.Traffic is { } question && await TryAnswerTrafficAsync(sender, userText, asker, question)) return;
 
+        if (intent.Kind == MessageIntentKind.DashboardMessage && intent.DashboardMessage is { } dashboardRequest)
+        {
+            HandleDashboardMessageIntent(sender, userText, asker.Name, dashboardRequest);
+            return;
+        }
+
+        if (intent.Kind == MessageIntentKind.Announcement && intent.Announcement is { } announcementRequest)
+        {
+            HandleAnnouncementIntent(sender, userText, asker.Name, announcementRequest);
+            return;
+        }
+
         var contextualText = BuildContextualText(BuildBackground(asker), userText, history);
         var speech = await TryProcessTextAsync(contextualText, PrimaryAgentId);
         if (speech is null)
@@ -277,6 +294,63 @@ public class WhatsAppAssistant : BaseApp
         AddTurn(sender, userText, answer);
         Reply(sender, answer);
         return true;
+    }
+
+    private void HandleDashboardMessageIntent(string sender, string userText, string senderName, DashboardMessageRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Text))
+        {
+            const string askText = "Wat wil je dat ik op het dashboard zet?";
+            AddTurn(sender, userText, askText);
+            Reply(sender, askText);
+            return;
+        }
+
+        var now = Scheduler.Now;
+        var result = _dashboardMessages.PostMessage(senderName, request.Text, request.Recipient, request.DurationOrEndTime, now);
+        if (!result.Success || result.Message is not { } item)
+        {
+            var err = $"Ik kon het bericht niet op het dashboard zetten: {result.Error ?? "onbekende fout"}.";
+            AddTurn(sender, userText, err);
+            Reply(sender, err);
+            return;
+        }
+
+        var recipientLabel = item.Recipient == DashboardMessageRecipients.General ? "algemeen" : $"voor {item.Recipient}";
+        var expiryText = DashboardMessagePlanner.FormatTimestampShort(item.ExpiresAt, now);
+        var reply = $"📌 Op het dashboard gezet ({recipientLabel}, tot {expiryText}):\n\"{item.Text}\"";
+        AddTurn(sender, userText, reply);
+        Reply(sender, reply);
+    }
+
+    private void HandleAnnouncementIntent(string sender, string userText, string senderName, AnnouncementRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Text))
+        {
+            const string askText = "Wat wil je dat ik omroep?";
+            AddTurn(sender, userText, askText);
+            Reply(sender, askText);
+            return;
+        }
+
+        var result = _dashboardMessages.Announce(senderName, request.Text, request.Room);
+        string reply;
+        if (!result.Success)
+        {
+            reply = result.Error == "Er slaapt iemand"
+                ? "😴 Ik heb niet omgeroepen omdat er iemand slaapt."
+                : $"Ik kon het bericht niet omroepen: {result.Error ?? "onbekende fout"}.";
+        }
+        else
+        {
+            var placeLabel = result.RoomName == DashboardMessagePlanner.WholeHouseRoomName
+                ? "door het hele huis"
+                : $"in {result.RoomName.ToLowerInvariant()}";
+            reply = $"📢 Omgeroepen {placeLabel}:\n\"{request.Text.Trim()}\"";
+        }
+
+        AddTurn(sender, userText, reply);
+        Reply(sender, reply);
     }
 
     /// <summary>Gets the sender's own name, and the other person's name and WhatsApp ID.</summary>

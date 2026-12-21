@@ -122,4 +122,25 @@ public class MessageIntentTests
         prompt.Should().NotContain(new string('x', 400));
         prompt.Should().Contain("…");
     }
+
+    [Fact]
+    public void ADashboardMessage_IsReadWithTextRecipientAndDuration()
+    {
+        var intent = Read("""{"intent":"dashboard_bericht","bericht":"Ik ben om 18:00 thuis","voor_wie":"carleen","duur":"2 uur"}""");
+
+        intent.Kind.Should().Be(MessageIntentKind.DashboardMessage);
+        intent.DashboardMessage.Should().Be(new DashboardMessageRequest("Ik ben om 18:00 thuis", "Carleen", "2 uur"));
+    }
+
+    [Fact]
+    public void AnAnnouncement_DefaultsToWholeHouseAndMapsRoom()
+    {
+        var whole = Read("""{"intent":"omroepen","bericht":"Eten is klaar","ruimte":""}""");
+        var kitchen = Read("""{"intent":"omroepen","bericht":"Koffie is klaar","ruimte":"keuken"}""");
+
+        whole.Kind.Should().Be(MessageIntentKind.Announcement);
+        whole.Announcement.Should().Be(new AnnouncementRequest("Eten is klaar", "Hele huis"));
+        kitchen.Kind.Should().Be(MessageIntentKind.Announcement);
+        kitchen.Announcement.Should().Be(new AnnouncementRequest("Koffie is klaar", "Keuken"));
+    }
 }
