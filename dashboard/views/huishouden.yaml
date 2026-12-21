@@ -733,6 +733,14 @@ sections:
       - !include ../cards/boodschappen_knop.yaml
       - !include ../cards/agenda.yaml
       - type: heading
+        heading: Berichten
+        heading_style: title
+        icon: mdi:message-text-clock-outline
+      - type: custom:button-card
+        template: dashboard_message_history
+        grid_options:
+          columns: full
+      - type: heading
         heading: WiFi
         heading_style: title
         icon: mdi:wifi

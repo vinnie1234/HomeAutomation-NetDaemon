@@ -52,6 +52,11 @@ public static class WhatsAppHelp
         "Krijg je een bericht met wat je nog moet doen (als je ergens aankomt)? Antwoord dan:\n" +
         "• bij één taak: \"klaar\", \"gedaan\", \"oke\" of 👍\n" +
         "• bij meer taken: de nummers die gedaan zijn (\"1 en 3\"), \"alles gedaan\", of wat niet gedaan is (\"alles behalve 2\", \"2 niet\")\n\n" +
+        "📌 *Bericht op het dashboard*\n" +
+        "Stuur bijvoorbeeld \"Zet op het dashboard: om 18:00 thuis\" of \"Dashboardbericht voor " + otherName + " voor 2 uur: pakketje staat in de gang\". " +
+        "Zonder eindtijd blijft het staan tot 00:00 (of tot iemand op Gelezen drukt).\n\n" +
+        "📢 *Omroepen in huis*\n" +
+        "Stuur bijvoorbeeld \"Roep om: het eten is klaar\" (gaat door het hele huis) of kies een ruimte: \"Roep in de woonkamer om: doe de deur even open\".\n\n" +
         $"↪️ *Doorsturen*\nStuur \"stuur door\" en ik stuur mijn laatste antwoord door naar {otherName}.\n\n" +
         "❓ *Dit overzicht*\nStuur \"help\".";
 

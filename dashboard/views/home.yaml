@@ -96,6 +96,24 @@ sections:
         grid_options:
           columns: full
 
+      # Berichten van Vincent en Carleen (via WhatsApp of eigen pagina): verdwijnen bij Gelezen of na hun eindtijd (standaard 00:00)
+      - type: custom:auto-entities
+        card:
+          type: grid
+          columns: 1
+          square: false
+        card_param: cards
+        show_empty: false
+        grid_options:
+          columns: full
+        filter:
+          include:
+            - entity_id: sensor.dashboard_bericht_*
+              state: actief
+              options:
+                type: custom:button-card
+                template: dashboard_message_alert
+
       # Afspraak uit de gezamenlijke agenda met adres of treinlocatie (AppointmentRoutes): 1 uur voor vertrek (10 min marge) tot onderweg of afgelopen
       - type: custom:auto-entities
         card:

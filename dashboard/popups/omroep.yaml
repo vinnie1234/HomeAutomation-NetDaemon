@@ -1,0 +1,33 @@
+# Pop-up omroepen in huis, opent via #omroep op de pagina van Vincent of Carleen.
+# NetDaemon (DashboardMessages) spreekt de tekst uit via TTS door het hele huis (standaard) of in de gekozen ruimte.
+type: custom:bubble-card
+card_type: pop-up
+popup_mode: fit-content
+hash: "#omroep"
+name: Omroepen in huis
+icon: mdi:bullhorn-outline
+cards:
+  - type: entities
+    entities:
+      - entity: input_select.omroep_ruimte
+        name: Ruimte
+        icon: mdi:speaker-multiple
+      - entity: input_text.omroep_tekst
+        name: Wat wil je omroepen?
+        icon: mdi:microphone-message
+  - type: custom:button-card
+    template: action
+    name: Omroepen
+    icon: mdi:volume-high
+    tap_action:
+      action: javascript
+      javascript: |
+        [[[
+          const sender = user.id === '9514100788474b41a07a5e773d81bac2' ? 'Carleen'
+            : user.id === '0d3e17e157c247858fd93001d40168c6' ? 'Vincent'
+            : (user.name || '');
+          if (sender) hass.callService('input_text', 'set_value', { entity_id: 'input_text.omroep_afzender', value: sender });
+          hass.callService('input_button', 'press', { entity_id: 'input_button.omroep_versturen' });
+          history.replaceState(null, '', location.pathname + location.search);
+          window.dispatchEvent(new CustomEvent('location-changed'));
+        ]]]

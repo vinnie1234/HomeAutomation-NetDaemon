@@ -39,6 +39,7 @@ public class WhatsAppAssistantTests : IDisposable
     private readonly string _storagePath = Path.Combine(Path.GetTempPath(), $"WhatsAppAssistantTests_{Guid.NewGuid():N}");
     private readonly IDataRepository _storage;
     private readonly ITrafficAnswers _traffic = Substitute.For<ITrafficAnswers>();
+    private readonly IDashboardMessageService _dashboardMessages = Substitute.For<IDashboardMessageService>();
 
     public WhatsAppAssistantTests()
     {
@@ -52,7 +53,7 @@ public class WhatsAppAssistantTests : IDisposable
     {
         _ctx.HaContext.Events.Returns(_events);
         var config = Options.Create(new AppConfig { Whatsapp = new WhatsAppConfig { Vincent = Vincent, Carleen = Carleen } });
-        _ctx.InitApp<WhatsAppAssistant>(_mediaClient, _assistPipeline, _textToSpeech, _storage, config, _traffic);
+        _ctx.InitApp<WhatsAppAssistant>(_mediaClient, _assistPipeline, _textToSpeech, _storage, config, _traffic, _dashboardMessages);
     }
 
     private void SendEvent(string remoteJid, bool fromMe, string type, object message) =>
@@ -968,6 +969,67 @@ public class WhatsAppAssistantTests : IDisposable
 
         VerifyTickedOff("todo.boodschappen", "uid-melk");
         VerifyTickedOff("todo.boodschappen", "uid-brood");
+    }
+
+    [Fact]
+    public void DashboardMessageIntent_PostsMessageAndRepliesConfirmation()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockClassification("""{"intent":"dashboard_bericht","bericht":"Ik ben om 18:00 thuis","voor_wie":"carleen","duur":"2 uur"}""");
+        var now = _ctx.Scheduler.Now;
+        var item = new Automation.Models.Messages.DashboardMessageItem
+        {
+            Id = "abc123",
+            Text = "Ik ben om 18:00 thuis",
+            Sender = "Vincent",
+            Recipient = "Carleen",
+            CreatedAt = now,
+            ExpiresAt = now.AddHours(2),
+            Status = "actief"
+        };
+        _dashboardMessages.PostMessage("Vincent", "Ik ben om 18:00 thuis", "Carleen", "2 uur", Arg.Any<DateTimeOffset>())
+            .Returns(new Automation.Models.Messages.DashboardMessageResult(true, item));
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "Zet op het dashboard voor Carleen voor 2 uur: Ik ben om 18:00 thuis" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _dashboardMessages.Received(1).PostMessage("Vincent", "Ik ben om 18:00 thuis", "Carleen", "2 uur", Arg.Any<DateTimeOffset>());
+        _ctx.HaContext.Received(1).CallService("whatsapp", "send_message", null,
+            Arg.Is<object>(d => GetProperty(d, "to") == Vincent && GetProperty(GetValue(d, "message"), "Text")!.Contains("Op het dashboard gezet")));
+    }
+
+    [Fact]
+    public void AnnouncementIntent_WholeHouseDefault_AnnouncesAndReplies()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockClassification("""{"intent":"omroepen","bericht":"Het eten is klaar","ruimte":"hele_huis"}""");
+        _dashboardMessages.Announce("Carleen", "Het eten is klaar", "Hele huis")
+            .Returns(new Automation.Models.Messages.AnnouncementResult(true, "Hele huis", "media_player.hele_huis", "Carleen zegt: Het eten is klaar"));
+
+        SendEvent(Carleen, fromMe: false, type: "conversation", message: new { conversation = "Roep om: het eten is klaar" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _dashboardMessages.Received(1).Announce("Carleen", "Het eten is klaar", "Hele huis");
+        _ctx.HaContext.Received(1).CallService("whatsapp", "send_message", null,
+            Arg.Is<object>(d => GetProperty(d, "to") == Carleen && GetProperty(GetValue(d, "message"), "Text")!.Contains("Omgeroepen door het hele huis")));
+    }
+
+    [Fact]
+    public void AnnouncementIntent_SpecificRoomWhenSleeping_RepliesSleepNotice()
+    {
+        CreateApp();
+        _ctx.HaContextMock.ProcessPendingOperations();
+        MockClassification("""{"intent":"omroepen","bericht":"Wakker worden","ruimte":"woonkamer"}""");
+        _dashboardMessages.Announce("Vincent", "Wakker worden", "Woonkamer")
+            .Returns(new Automation.Models.Messages.AnnouncementResult(false, "Woonkamer", "media_player.woonkamer", "Wakker worden", "Er slaapt iemand"));
+
+        SendEvent(Vincent, fromMe: false, type: "conversation", message: new { conversation = "Roep in de woonkamer om: wakker worden" });
+        _ctx.HaContextMock.ProcessPendingOperations();
+
+        _ctx.HaContext.Received(1).CallService("whatsapp", "send_message", null,
+            Arg.Is<object>(d => GetProperty(d, "to") == Vincent && GetProperty(GetValue(d, "message"), "Text")!.Contains("iemand slaapt")));
     }
 
     private static string? GetProperty(object? obj, string name)
