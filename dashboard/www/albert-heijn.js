@@ -3,7 +3,7 @@
 //   Overzicht, Bonus & Advies, Kassabonnen (+ categorie wijzigen), Koopgewoonten en Kaart/Zegels/Winkel/Berichten.
 //
 // Gebruik (zie de template albert_heijn_pagina in templates/03_huis_en_meldingen.yaml):
-//   import('/local/huis/albert-heijn.js?v=6'); en dan <huis-albert-heijn tab="..."></huis-albert-heijn>
+//   import('/local/huis/albert-heijn.js?v=7'); en dan <huis-albert-heijn tab="..."></huis-albert-heijn>
 // ?v= ophogen na een wijziging van dit bestand.
 
 const BLUE = '#00ade6';
@@ -234,11 +234,16 @@ export function computeReceiptStats(receipts, nowMs = Date.now()) {
     dayBuckets[p.weekday].count += 1;
     dayBuckets[p.weekday].spent += total;
 
-    const store = r.store || 'Onbekende winkel';
-    const curStore = storeMap.get(store) ?? { store, count: 0, spent: 0 };
+    const rawStore = String(r.store || 'Onbekende winkel').trim().replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ');
+    const storeKey = rawStore.toLowerCase();
+    const curStore = storeMap.get(storeKey) ?? { store: rawStore, count: 0, spent: 0 };
+    // Kies de mooist geschreven variant (niet volledig in hoofdletters zoals VEENENDAAL)
+    if (/\b[A-Z]{2,}\b/.test(curStore.store) && !/\b[A-Z]{2,}\b/.test(rawStore)) {
+      curStore.store = rawStore;
+    }
     curStore.count += 1;
     curStore.spent += total;
-    storeMap.set(store, curStore);
+    storeMap.set(storeKey, curStore);
 
     if (total < 15) small += 1;
     else if (total < 50) medium += 1;
