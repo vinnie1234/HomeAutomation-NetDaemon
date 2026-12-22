@@ -3,7 +3,7 @@
 //   Overzicht, Bonus & Advies, Kassabonnen (+ categorie wijzigen), Koopgewoonten en Kaart/Zegels/Winkel/Berichten.
 //
 // Gebruik (zie de template albert_heijn_pagina in templates/03_huis_en_meldingen.yaml):
-//   import('/local/huis/albert-heijn.js?v=1'); en dan <huis-albert-heijn></huis-albert-heijn>
+//   import('/local/huis/albert-heijn.js?v=2'); en dan <huis-albert-heijn></huis-albert-heijn>
 // ?v= ophogen na een wijziging van dit bestand.
 
 const BLUE = '#00ade6';
@@ -217,6 +217,61 @@ export function filterProducts(products, { query = '', category = 'all', onlyBon
 }
 
 /**
+ * Zet het antwoord van albert_heijn.get_product om naar een overzichtelijk object voor het detailvenster.
+ */
+export function extractProductDetails(raw, fallbackId = null) {
+  const p = raw?.product ?? raw ?? {};
+  const id = p.id ?? fallbackId;
+  const priceV2 = p.priceV2 ?? {};
+  const packs = Array.isArray(p.imagePack) ? p.imagePack : p.imagePack ? [p.imagePack] : [];
+  const image = packs[0]?.large?.url ?? packs[0]?.medium?.url ?? packs[0]?.small?.url ?? p.image ?? null;
+  const nut = p.tradeItem?.nutritions?.[0] ?? null;
+  const prepLines = (p.tradeItem?.usage?.preparationInstructions ?? [])
+    .flatMap(step => step?.contentLines ?? [])
+    .filter(Boolean);
+  const unitPrice = priceV2.unitInfo?.price?.amount != null && priceV2.unitInfo?.description
+    ? `${formatEuro(priceV2.unitInfo.price.amount)} / ${priceV2.unitInfo.description.toLowerCase()}`
+    : null;
+  const discountDesc = priceV2.discount?.description
+    ?? priceV2.promotionLabel?.tiers?.find(t => t?.description)?.description
+    ?? null;
+  const nutriscore = (p.icons ?? []).find(ic => String(ic).startsWith('NUTRISCORE_'))?.replace('NUTRISCORE_', '') ?? null;
+
+  return {
+    id,
+    title: p.title ?? `Product #${id ?? ''}`,
+    brand: p.brand ?? null,
+    unitSize: p.salesUnitSize ?? null,
+    category: p.category ?? null,
+    summary: p.summary ?? p.tradeItem?.marketing?.description ?? null,
+    highlights: Array.isArray(p.highlights) ? p.highlights : (p.tradeItem?.marketing?.features ?? []),
+    descriptions: p.tradeItem?.description?.descriptions ?? [],
+    image,
+    priceNow: priceV2.now?.amount ?? p.listPrice ?? null,
+    priceWas: priceV2.was?.amount ?? null,
+    unitPrice,
+    discount: discountDesc,
+    discountUntil: priceV2.discount?.availability?.endDate ?? null,
+    nutriscore,
+    ingredients: p.tradeItem?.ingredients?.statement ?? null,
+    allergensContains: p.tradeItem?.ingredients?.allergens?.contains ?? [],
+    allergensMayContain: p.tradeItem?.ingredients?.allergens?.mayContain ?? [],
+    nutritionTitle: nut?.servingSize ? `Per ${nut.servingSize}` : 'Voedingswaarden',
+    nutrients: nut?.nutrients ?? [],
+    preparation: prepLines,
+    storage: p.tradeItem?.storage?.instructions ?? [],
+    otherSorts: (p.otherSorts ?? []).map(s => ({
+      id: s.id,
+      title: s.title,
+      unitSize: s.salesUnitSize,
+      image: s.imagePack?.[0]?.medium?.url ?? s.imagePack?.[0]?.small?.url ?? null,
+      priceNow: s.priceV2?.now?.amount ?? null
+    })),
+    url: id ? `https://www.ah.nl/producten/product/wi${id}` : null
+  };
+}
+
+/**
  * Leest alle Albert Heijn-entiteiten uit hass.states, zowel voor het huishouden als per gekoppeld AH-account.
  */
 export function extractAhModel(states) {
@@ -316,137 +371,147 @@ const STYLE = `
   .wrap { display: flex; flex-direction: column; gap: 16px; }
 
   /* Kop en accountkiezer */
-  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-  .pills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .pills { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
     background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); }
-  .pill ha-icon { --mdc-icon-size: 16px; }
+  .pill ha-icon { --mdc-icon-size: 18px; }
   .pill.ah { background: rgba(0, 173, 230, 0.16); border-color: rgba(0, 173, 230, 0.45); color: #7ce0ff; }
   .pill.open { background: rgba(74, 222, 128, 0.15); border-color: rgba(74, 222, 128, 0.42); color: ${GREEN}; }
   .pill.closed { background: rgba(255, 107, 107, 0.14); border-color: rgba(255, 107, 107, 0.4); color: ${RED}; }
   .pill.premium { background: rgba(255, 200, 61, 0.16); border-color: rgba(255, 200, 61, 0.42); color: #ffd970; }
   .pill.warn { background: rgba(255, 176, 96, 0.16); border-color: rgba(255, 176, 96, 0.45); color: ${AMBER}; }
-  .refresh-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 12px; font-size: 13px; font-weight: 600;
+  .refresh-btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 13px; font-size: 14px; font-weight: 600;
     background: rgba(0, 173, 230, 0.18); border: 1px solid rgba(0, 173, 230, 0.45); color: #9de8ff; transition: background 0.2s; }
   .refresh-btn:hover { background: rgba(0, 173, 230, 0.28); }
   .refresh-btn[disabled] { opacity: 0.6; cursor: progress; }
-  .refresh-btn ha-icon { --mdc-icon-size: 16px; }
+  .refresh-btn ha-icon { --mdc-icon-size: 18px; }
 
   /* Tabs */
-  .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-  .tab-btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 14px; font-size: 13.5px; font-weight: 600;
-    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.10); color: rgba(242, 244, 248, 0.78); transition: all 0.2s; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tab-btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 16px; border-radius: 15px; font-size: 14.5px; font-weight: 600;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.10); color: rgba(242, 244, 248, 0.8); transition: all 0.2s; }
   .tab-btn:hover { background: rgba(255, 255, 255, 0.10); color: #fff; }
   .tab-btn.active { background: rgba(0, 173, 230, 0.22); border-color: rgba(0, 173, 230, 0.65); color: #fff; box-shadow: 0 0 18px rgba(0, 173, 230, 0.22); }
-  .tab-btn ha-icon { --mdc-icon-size: 18px; color: ${BLUE}; }
-  .tab-count { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .tab-btn ha-icon { --mdc-icon-size: 20px; color: ${BLUE}; }
+  .tab-count { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
 
   /* Subtabs / filters */
-  .subbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px;
+  .subbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px;
     background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.09); }
-  .input, .select { min-height: 38px; padding: 6px 12px; border-radius: 10px; font-size: 13.5px;
+  .input, .select { min-height: 44px; padding: 8px 14px; border-radius: 12px; font-size: 14.5px;
     background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.16); color: inherit; }
-  .input { flex: 1 1 190px; min-width: 150px; }
+  .input { flex: 1 1 220px; min-width: 170px; }
   .input::placeholder { color: inherit; opacity: 0.48; }
   .select option { background: #121828; color: #f2f4f8; }
-  .chip-btn { padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
-    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: rgba(242, 244, 248, 0.8); }
+  .chip-btn { padding: 8px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: rgba(242, 244, 248, 0.84); }
   .chip-btn.on { background: rgba(0, 173, 230, 0.22); border-color: rgba(0, 173, 230, 0.6); color: #fff; }
 
   /* Layout-rasters en kaarten */
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
-  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 14px; align-items: start; }
-  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr)); gap: 12px; }
-  .card { border-radius: 18px; padding: 14px 16px; background: color-mix(in srgb, var(--c, ${BLUE}) 8%, rgba(10, 14, 32, 0.72));
-    border: 1px solid color-mix(in srgb, var(--c, ${BLUE}) 36%, transparent); display: flex; flex-direction: column; gap: 8px; }
-  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .card-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.78; }
-  .card-title ha-icon { --mdc-icon-size: 18px; color: var(--c, ${BLUE}); }
-  .big { font-size: 26px; font-weight: 700; color: var(--c, ${BLUE}); font-variant-numeric: tabular-nums; line-height: 1.15; }
-  .muted { font-size: 12.5px; opacity: 0.74; line-height: 1.4; }
-  .kv { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
-  .kv > div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-  .kv span { opacity: 0.75; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 16px; align-items: start; }
+  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 14px; }
+  .card { border-radius: 20px; padding: 18px; background: color-mix(in srgb, var(--c, ${BLUE}) 8%, rgba(10, 14, 32, 0.72));
+    border: 1px solid color-mix(in srgb, var(--c, ${BLUE}) 36%, transparent); display: flex; flex-direction: column; gap: 10px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .card-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.8; }
+  .card-title ha-icon { --mdc-icon-size: 20px; color: var(--c, ${BLUE}); }
+  .big { font-size: 30px; font-weight: 700; color: var(--c, ${BLUE}); font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .muted { font-size: 13.5px; opacity: 0.76; line-height: 1.45; }
+  .kv { display: flex; flex-direction: column; gap: 7px; font-size: 14px; }
+  .kv > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .kv span { opacity: 0.78; }
   .kv b { font-variant-numeric: tabular-nums; text-align: right; }
 
   /* Maandgrafiek */
-  .chart { display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); gap: 8px; align-items: end; padding-top: 10px; }
-  .bar-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
-  .bar-pair { height: 112px; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 3px; }
-  .bar { width: 12px; border-radius: 5px 5px 2px 2px; min-height: 2px; transition: height 0.25s ease; }
+  .chart { display: grid; grid-template-columns: repeat(auto-fit, minmax(46px, 1fr)); gap: 10px; align-items: end; padding-top: 12px; }
+  .bar-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .bar-pair { height: 128px; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
+  .bar { width: 14px; border-radius: 6px 6px 2px 2px; min-height: 3px; transition: height 0.25s ease; }
   .bar.spent { background: linear-gradient(180deg, ${BLUE}, rgba(0, 173, 230, 0.45)); }
   .bar.saved { background: linear-gradient(180deg, ${GREEN}, rgba(74, 222, 128, 0.45)); }
-  .bar-val { font-size: 10px; opacity: 0.78; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .bar-lbl { font-size: 11px; opacity: 0.68; white-space: nowrap; }
-  .legend { display: flex; gap: 14px; font-size: 12px; opacity: 0.82; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .bar-val { font-size: 11px; opacity: 0.82; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar-lbl { font-size: 12px; opacity: 0.72; white-space: nowrap; }
+  .legend { display: flex; gap: 14px; font-size: 13px; opacity: 0.85; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 
   /* Voortgangsbalken (categorieen, koopzegels) */
-  .prog-list { display: flex; flex-direction: column; gap: 8px; }
-  .prog-item { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .prog-list { display: flex; flex-direction: column; gap: 10px; }
+  .prog-item { display: flex; flex-direction: column; gap: 5px; font-size: 14px; }
   .prog-top { display: flex; justify-content: space-between; gap: 8px; }
-  .prog-track { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+  .prog-track { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
   .prog-fill { height: 100%; border-radius: 999px; background: var(--c, ${BLUE}); }
 
   /* Product-, aanbieding- en advieskaarten */
-  .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(275px, 100%), 1fr)); gap: 10px; }
-  .item-card { display: grid; grid-template-columns: 56px 1fr; gap: 10px; padding: 11px; border-radius: 15px;
-    background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.10); align-items: start; }
+  .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(350px, 100%), 1fr)); gap: 14px; }
+  .item-card { display: grid; grid-template-columns: 84px 1fr; gap: 14px; padding: 15px; border-radius: 18px;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.11); align-items: start;
+    transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease; }
+  .item-card.clickable { cursor: pointer; }
+  .item-card.clickable:hover { transform: translateY(-1px); border-color: rgba(0, 173, 230, 0.55); background: rgba(0, 173, 230, 0.08); }
   .item-card.bonus { border-color: rgba(255, 176, 96, 0.45); background: rgba(255, 176, 96, 0.06); }
-  .thumb { width: 56px; height: 56px; border-radius: 12px; background: #fff; object-fit: contain; padding: 3px; }
-  .thumb-empty { width: 56px; height: 56px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); display: grid; place-items: center; color: rgba(242, 244, 248, 0.55); }
-  .item-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-  .item-title { font-size: 13.5px; font-weight: 700; line-height: 1.25; }
-  .item-sub { font-size: 12px; opacity: 0.72; line-height: 1.3; }
-  .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
-  .badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 7px; background: rgba(255, 255, 255, 0.10); }
+  .item-card.bonus.clickable:hover { border-color: rgba(255, 176, 96, 0.8); background: rgba(255, 176, 96, 0.11); }
+  .thumb { width: 84px; height: 84px; border-radius: 14px; background: #fff; object-fit: contain; padding: 5px; }
+  .thumb-empty { width: 84px; height: 84px; border-radius: 14px; background: rgba(255, 255, 255, 0.07); display: grid; place-items: center; color: rgba(242, 244, 248, 0.55); }
+  .thumb-empty ha-icon { --mdc-icon-size: 32px; }
+  .item-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .item-title { font-size: 16px; font-weight: 700; line-height: 1.3; }
+  .item-sub { font-size: 13.5px; opacity: 0.76; line-height: 1.35; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .badge { font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 8px; background: rgba(255, 255, 255, 0.10); }
   .badge.bonus { background: rgba(255, 140, 0, 0.24); color: #ffbe66; border: 1px solid rgba(255, 140, 0, 0.45); }
   .badge.green { background: rgba(74, 222, 128, 0.18); color: ${GREEN}; }
   .badge.blue { background: rgba(0, 173, 230, 0.18); color: #7ce0ff; }
   .badge.red { background: rgba(255, 107, 107, 0.18); color: ${RED}; }
-  .item-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-  .mini-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 8px; font-size: 11.5px; font-weight: 600;
-    background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); text-decoration: none; color: inherit; }
-  .mini-btn:hover { background: rgba(0, 173, 230, 0.22); border-color: rgba(0, 173, 230, 0.5); }
-  .mini-btn ha-icon { --mdc-icon-size: 14px; }
+  .item-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .mini-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 34px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.16); text-decoration: none; color: inherit; }
+  .mini-btn:hover { background: rgba(0, 173, 230, 0.24); border-color: rgba(0, 173, 230, 0.55); }
+  .mini-btn ha-icon { --mdc-icon-size: 16px; }
 
   /* Kassabonnen */
-  .receipts-layout { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 14px; align-items: start; }
+  .receipts-layout { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 16px; align-items: start; }
   @media (max-width: 820px) { .receipts-layout { grid-template-columns: 1fr; } }
-  .receipt-list { display: flex; flex-direction: column; gap: 7px; max-height: 540px; overflow: auto; padding-right: 4px; }
-  .receipt-row { width: 100%; text-align: left; padding: 10px 12px; border-radius: 13px; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px;
+  .receipt-list { display: flex; flex-direction: column; gap: 8px; max-height: 580px; overflow: auto; padding-right: 4px; }
+  .receipt-row { width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px;
     background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.09); }
   .receipt-row:hover { background: rgba(255, 255, 255, 0.08); }
   .receipt-row.active { background: rgba(0, 173, 230, 0.18); border-color: rgba(0, 173, 230, 0.6); }
-  .line-list { display: flex; flex-direction: column; gap: 7px; }
-  .line-row { display: grid; grid-template-columns: 38px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px;
+  .line-list { display: flex; flex-direction: column; gap: 8px; }
+  .line-row { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px;
     background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); }
-  .line-thumb { width: 38px; height: 38px; border-radius: 9px; object-fit: contain; background: #fff; padding: 2px; }
-  .line-thumb-empty { width: 38px; height: 38px; border-radius: 9px; background: rgba(255, 255, 255, 0.07); display: grid; place-items: center; opacity: 0.6; }
-  .cat-edit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+  .line-row.clickable { cursor: pointer; }
+  .line-row.clickable:hover { border-color: rgba(0, 173, 230, 0.5); background: rgba(0, 173, 230, 0.07); }
+  .line-thumb { width: 48px; height: 48px; border-radius: 10px; object-fit: contain; background: #fff; padding: 3px; }
+  .line-thumb-empty { width: 48px; height: 48px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); display: grid; place-items: center; opacity: 0.65; }
+  .cat-edit { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
 
   /* Barcode */
-  .barcode-box { background: #fff; border-radius: 14px; padding: 10px 12px; max-width: 300px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+  .barcode-box { background: #fff; border-radius: 16px; padding: 12px 14px; max-width: 340px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
   .barcode-box svg { width: 100%; height: auto; display: block; }
 
   /* Openingstijden & berichten */
-  .hours-table { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-  .hours-row { display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 8px; }
+  .hours-table { display: flex; flex-direction: column; gap: 5px; font-size: 14px; }
+  .hours-row { display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 9px; }
   .hours-row.today { background: rgba(0, 173, 230, 0.16); border: 1px solid rgba(0, 173, 230, 0.35); font-weight: 700; }
 
-  /* Productdetailvenster */
-  .modal-back { position: fixed; inset: 0; z-index: 2147483000; background: rgba(4, 7, 18, 0.74); backdrop-filter: blur(4px);
+  /* Detailvenster */
+  .modal-back { position: fixed; inset: 0; z-index: 2147483000; background: rgba(4, 7, 18, 0.76); backdrop-filter: blur(5px);
     display: flex; align-items: center; justify-content: center; padding: 16px; }
-  .modal { width: min(640px, 100%); max-height: 88dvh; overflow: auto; border-radius: 22px; padding: 18px 20px; background: #121828;
-    border: 1.5px solid rgba(0, 173, 230, 0.5); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 12px; }
+  .modal { width: min(720px, 100%); max-height: 88dvh; overflow: auto; border-radius: 24px; padding: 22px 24px; background: #121828;
+    border: 1.5px solid rgba(0, 173, 230, 0.55); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65); display: flex; flex-direction: column; gap: 14px; }
   .modal-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
-  .modal-close { width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, 0.10); display: grid; place-items: center; flex: none; }
-  .notice { padding: 10px 12px; border-radius: 12px; font-size: 13px; background: rgba(0, 173, 230, 0.14); border: 1px solid rgba(0, 173, 230, 0.4); }
+  .modal-close { width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 255, 255, 0.10); font-size: 18px; display: grid; place-items: center; flex: none; }
+  .modal-hero { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .modal-img { width: 104px; height: 104px; border-radius: 16px; background: #fff; object-fit: contain; padding: 6px; flex: none; }
+  .modal-section { padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; gap: 6px; }
+  .notice { padding: 12px 14px; border-radius: 14px; font-size: 14px; background: rgba(0, 173, 230, 0.14); border: 1px solid rgba(0, 173, 230, 0.4); }
   .notice.err { background: rgba(255, 107, 107, 0.15); border-color: rgba(255, 107, 107, 0.45); color: #ffd2d2; }
-  .more-btn { align-self: center; padding: 9px 18px; border-radius: 12px; font-size: 13px; font-weight: 700;
-    background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); }
-  .empty { padding: 18px; text-align: center; opacity: 0.7; font-size: 13.5px; }
-  .footer-note { font-size: 12px; opacity: 0.62; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .more-btn { align-self: center; padding: 11px 22px; border-radius: 13px; font-size: 14px; font-weight: 700;
+    background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); }
+  .empty { padding: 22px; text-align: center; opacity: 0.75; font-size: 14.5px; }
+  .footer-note { font-size: 12.5px; opacity: 0.65; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 `;
 
 const BaseElement = globalThis.HTMLElement ?? class {};
@@ -666,15 +731,49 @@ export class HuisAlbertHeijn extends BaseElement {
   async _openProduct(productId) {
     if (!productId) return;
     this._productLoading = true;
-    this._productModal = { loading: true, productId };
+    this._productModal = { kind: 'product', loading: true, productId };
     this._renderModal();
     try {
       const resp = await this._callResponseService('get_product', { product_id: Number(productId) });
-      this._productModal = { loading: false, productId, data: resp?.product ?? resp };
+      this._productModal = { kind: 'product', loading: false, productId, data: resp?.product ?? resp };
     } catch (err) {
-      this._productModal = { loading: false, productId, error: err?.message ?? 'Kon product niet ophalen' };
+      this._productModal = { kind: 'product', loading: false, productId, error: err?.message ?? 'Kon product niet ophalen' };
     }
     this._productLoading = false;
+    this._renderModal();
+  }
+
+  _openOffer(offerId, source = 'all') {
+    const model = this._model();
+    const acc = this._activeAccount(model);
+    const list = source === 'box'
+      ? (acc?.bonusBox?.attributes?.offers ?? [])
+      : (model.household.bonusaanbiedingen?.attributes?.offers ?? []);
+    const offer = list.find(o => String(o.id) === String(offerId));
+    if (!offer) return;
+    this._productModal = { kind: 'offer', offer };
+    this._renderModal();
+  }
+
+  _openAdvice(productName) {
+    const model = this._model();
+    const items = model.household.advies?.attributes?.items ?? [];
+    const item = items.find(it => it.product === productName);
+    if (!item) return;
+    if (item.product_id) {
+      this._openProduct(item.product_id);
+      return;
+    }
+    this._productModal = { kind: 'advice', item };
+    this._renderModal();
+  }
+
+  _openHabit(productName) {
+    const model = this._model();
+    const habits = model.household.gewoonten?.attributes?.habits ?? [];
+    const habit = habits.find(h => h.product === productName);
+    if (!habit) return;
+    this._productModal = { kind: 'habit', habit };
     this._renderModal();
   }
 
@@ -709,8 +808,18 @@ export class HuisAlbertHeijn extends BaseElement {
   }
 
   async _onClick(e) {
+    if (e.target.closest('a, input, select')) return;
     const btn = e.target.closest('button');
     if (!btn) {
+      const card = e.target.closest('[data-click-kind]');
+      if (card) {
+        const kind = card.dataset.clickKind;
+        if (kind === 'product') this._openProduct(card.dataset.productId);
+        else if (kind === 'offer') this._openOffer(card.dataset.offerId, card.dataset.offerSource);
+        else if (kind === 'advice') this._openAdvice(card.dataset.item);
+        else if (kind === 'habit') this._openHabit(card.dataset.item);
+        return;
+      }
       if (e.target.classList.contains('modal-back')) {
         this._productModal = null;
         this._renderModal();
@@ -781,6 +890,10 @@ export class HuisAlbertHeijn extends BaseElement {
     }
     if (act === 'open-product') {
       this._openProduct(btn.dataset.productId);
+      return;
+    }
+    if (act === 'open-offer') {
+      this._openOffer(btn.dataset.offerId, btn.dataset.offerSource);
       return;
     }
     if (act === 'close-modal') {
@@ -1192,7 +1305,7 @@ export class HuisAlbertHeijn extends BaseElement {
       if (!items.length) { host.innerHTML = '<div class="empty">Geen boodschappenadvies beschikbaar.</div>'; return; }
       host.innerHTML = `<div class="item-grid">${items.map(it => {
         const img = safeUrl(it.image);
-        return `<div class="item-card ${it.bonus ? 'bonus' : ''}">
+        return `<div class="item-card clickable ${it.bonus ? 'bonus' : ''}" data-click-kind="advice" data-item="${esc(it.product)}">
           ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:cart-heart"></ha-icon></div>'}
           <div class="item-body">
             <div class="item-title">${esc(it.product)}</div>
@@ -1231,7 +1344,7 @@ export class HuisAlbertHeijn extends BaseElement {
     if (this._bonusSub === 'box') {
       const offers = acc?.bonusBox?.attributes?.offers ?? [];
       if (!offers.length) { host.innerHTML = '<div class="empty">Geen persoonlijke Bonus Box-aanbiedingen gevonden.</div>'; return; }
-      host.innerHTML = `<div class="item-grid">${offers.map(o => this._renderOfferCard(o)).join('')}</div>`;
+      host.innerHTML = `<div class="item-grid">${offers.map(o => this._renderOfferCard(o, 'box')).join('')}</div>`;
       return;
     }
 
@@ -1241,7 +1354,7 @@ export class HuisAlbertHeijn extends BaseElement {
     const shown = list.slice(0, this._offerLimit);
     host.innerHTML = `<div class="wrap">
       <div class="muted">${list.length} van ${offers.length} aanbiedingen</div>
-      <div class="item-grid">${shown.map(o => this._renderOfferCard(o)).join('')}</div>
+      <div class="item-grid">${shown.map(o => this._renderOfferCard(o, 'all')).join('')}</div>
       ${list.length > shown.length ? `<button type="button" class="more-btn" data-action="more-offers">Toon meer (${list.length - shown.length} over)</button>` : ''}
     </div>`;
   }
@@ -1249,7 +1362,7 @@ export class HuisAlbertHeijn extends BaseElement {
   _renderProductCard(p) {
     const img = safeUrl(p.image);
     const url = safeUrl(p.url);
-    return `<div class="item-card ${p.bonus ? 'bonus' : ''}">
+    return `<div class="item-card clickable ${p.bonus ? 'bonus' : ''}" data-click-kind="product" data-product-id="${esc(p.id)}">
       ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:food-apple-outline"></ha-icon></div>'}
       <div class="item-body">
         <div class="item-title">${esc(p.title)}</div>
@@ -1264,17 +1377,17 @@ export class HuisAlbertHeijn extends BaseElement {
           <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(p.title)}">
             <ha-icon icon="${this._addedItems.has(p.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(p.title) ? 'Op lijst' : '+ Lijst'}
           </button>
-          <button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(p.id)}"><ha-icon icon="mdi:information-outline"></ha-icon>Info</button>
+          <button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(p.id)}"><ha-icon icon="mdi:information-outline"></ha-icon>Details</button>
           ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>ah.nl</a>` : ''}
         </div>
       </div>
     </div>`;
   }
 
-  _renderOfferCard(o) {
+  _renderOfferCard(o, source = 'all') {
     const img = safeUrl(o.image);
     const url = safeUrl(o.url);
-    return `<div class="item-card ${o.activated ? 'bonus' : ''}">
+    return `<div class="item-card clickable ${o.activated ? 'bonus' : ''}" data-click-kind="offer" data-offer-id="${esc(o.id)}" data-offer-source="${esc(source)}">
       ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:sale"></ha-icon></div>'}
       <div class="item-body">
         <div class="item-title">${esc(o.title)}</div>
@@ -1288,7 +1401,12 @@ export class HuisAlbertHeijn extends BaseElement {
           ${o.store_only ? '<span class="badge">Alleen winkel</span>' : ''}
           ${o.until ? `<span class="badge">t/m ${formatDate(o.until)}</span>` : ''}
         </div>
-        ${url ? `<div class="item-actions"><a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Bekijk bij AH</a></div>` : ''}
+        <div class="item-actions">
+          <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(o.title)}">
+            <ha-icon icon="${this._addedItems.has(o.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(o.title) ? 'Op lijst' : '+ Lijst'}
+          </button>
+          ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Bekijk bij AH</a>` : ''}
+        </div>
       </div>
     </div>`;
   }
@@ -1392,8 +1510,8 @@ export class HuisAlbertHeijn extends BaseElement {
           const img = safeUrl(line.image);
           const isEditing = this._editingCategoryFor === line.product;
           const inKnown = KNOWN_CATEGORIES.includes(line.category);
-          return `<div class="line-row">
-            ${img ? `<img class="line-thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="line-thumb-empty"><ha-icon icon="mdi:basket-outline" style="--mdc-icon-size:18px"></ha-icon></div>'}
+          return `<div class="line-row ${line.product_id ? 'clickable' : ''}" ${line.product_id ? `data-click-kind="product" data-product-id="${esc(line.product_id)}"` : ''}>
+            ${img ? `<img class="line-thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="line-thumb-empty"><ha-icon icon="mdi:basket-outline" style="--mdc-icon-size:20px"></ha-icon></div>'}
             <div style="min-width:0">
               <div style="font-size:13.5px;font-weight:600">${line.quantity && line.quantity !== 1 ? `${esc(line.quantity)}× ` : ''}${esc(line.product)}</div>
               <div class="badges">
@@ -1459,7 +1577,7 @@ export class HuisAlbertHeijn extends BaseElement {
       <div class="muted">${list.length} van ${raw.length} herkende producten</div>
       <div class="item-grid">${list.map(h => {
         const img = safeUrl(h.image);
-        return `<div class="item-card ${h.in_bonus ? 'bonus' : ''}">
+        return `<div class="item-card clickable ${h.in_bonus ? 'bonus' : ''}" data-click-kind="habit" data-item="${esc(h.product)}">
           ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:repeat"></ha-icon></div>'}
           <div class="item-body">
             <div class="item-title">${esc(h.product)}</div>
@@ -1606,52 +1724,140 @@ export class HuisAlbertHeijn extends BaseElement {
     </div>`;
   }
 
-  // ---- PRODUCTDETAIL VENSTER ----
+  // ---- PRODUCT- EN AANBIEDINGSDETAILVENSTER ----
 
   _renderModal() {
     if (!this._productModal) {
       this._modalEl.innerHTML = '';
       return;
     }
-    const { loading, error, data, productId } = this._productModal;
+    const modal = this._productModal;
+    let headerTitle = 'Productinformatie';
+    let headerIcon = 'mdi:package-variant-closed';
     let content = '';
-    if (loading) {
-      content = '<div class="empty">Productgegevens worden opgehaald bij Albert Heijn…</div>';
-    } else if (error) {
-      content = `<div class="notice err">${esc(error)}</div>`;
-    } else {
-      const p = data?.productCard ?? data ?? {};
-      const title = p.title ?? data?.title ?? `Product #${productId}`;
-      const price = p.priceBeforeBonus ?? p.currentPrice ?? data?.price;
-      const bonusPrice = p.currentPrice;
-      const unit = p.salesUnitSize ?? data?.unitSize;
-      const brand = p.brand ?? data?.brand;
-      const img = safeUrl(p.images?.[0]?.url ?? p.image ?? data?.image);
-      const url = safeUrl(p.webPath ? `https://www.ah.nl${p.webPath}` : `https://www.ah.nl/producten/product/wi${productId}`);
-      const ingredients = data?.tradeItem?.foodAndBeverageIngredientStatement || p.ingredients;
-      const allergens = data?.tradeItem?.allergenInformation?.allergens?.map(a => a.typeCode || a.name).filter(Boolean) ?? [];
-      const nutrition = data?.tradeItem?.nutritionalInformation?.nutrientHeaders?.[0]?.nutrientDetails ?? [];
-      const summaryLines = [p.descriptionHighlights, p.summary].filter(Boolean);
 
+    if (modal.kind === 'offer') {
+      headerTitle = 'Bonusaanbieding';
+      headerIcon = 'mdi:sale';
+      const o = modal.offer;
+      const img = safeUrl(o.image);
+      const url = safeUrl(o.url);
+      const searchUrl = `https://www.ah.nl/zoeken?query=${encodeURIComponent(o.title ?? '')}`;
       content = `
-        <div style="display:flex;gap:14px;align-items:center">
-          ${img ? `<img class="thumb" style="width:72px;height:72px" src="${esc(img)}" alt=""/>` : ''}
-          <div>
-            <div style="font-size:18px;font-weight:700">${esc(title)}</div>
-            <div class="muted">${esc([brand, unit, p.mainCategory].filter(Boolean).join(' · '))}</div>
-            <div class="badges" style="margin-top:6px">
-              ${bonusPrice != null ? `<span class="badge blue">${formatEuro(bonusPrice)}</span>` : price != null ? `<span class="badge blue">${formatEuro(price)}</span>` : ''}
-              ${p.discountLabels?.[0]?.defaultDescription ? `<span class="badge bonus">${esc(p.discountLabels[0].defaultDescription)}</span>` : ''}
+        <div class="modal-hero">
+          ${img ? `<img class="modal-img" src="${esc(img)}" alt=""/>` : '<div class="thumb-empty" style="width:104px;height:104px"><ha-icon icon="mdi:sale"></ha-icon></div>'}
+          <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:6px">
+            <div style="font-size:20px;font-weight:700;line-height:1.25">${esc(o.title)}</div>
+            ${o.subtitle ? `<div class="muted">${esc(o.subtitle)}</div>` : ''}
+            <div class="muted">${esc(o.category || 'Overig')} · ${esc(o.segment || 'AH')}</div>
+            <div class="badges">
+              ${o.label ? `<span class="badge bonus">${esc(o.label)}</span>` : ''}
+              ${o.price_now != null ? `<span class="badge blue">${formatEuro(o.price_now)}</span>` : ''}
+              ${o.price_was != null && o.price_was !== o.price_now ? `<span class="badge" style="text-decoration:line-through;opacity:0.65">${formatEuro(o.price_was)}</span>` : ''}
+              ${o.activated ? '<span class="badge green">Geactiveerd in Bonus Box</span>' : ''}
+              ${o.store_only ? '<span class="badge">Alleen in de winkel</span>' : ''}
+              ${o.until ? `<span class="badge">Geldig t/m ${formatDate(o.until, true)}</span>` : ''}
             </div>
           </div>
         </div>
-        ${summaryLines.map(s => `<div class="muted">${esc(s)}</div>`).join('')}
-        ${ingredients ? `<div><b style="font-size:13px">Ingrediënten</b><div class="muted">${esc(ingredients)}</div></div>` : ''}
-        ${allergens.length ? `<div><b style="font-size:13px">Allergenen</b><div class="badges" style="margin-top:4px">${allergens.map(a => `<span class="badge red">${esc(a)}</span>`).join('')}</div></div>` : ''}
-        ${nutrition.length ? `<div><b style="font-size:13px">Voedingswaarden</b><div class="kv" style="margin-top:4px">${nutrition.slice(0, 10).map(n => `
-          <div><span>${esc(n.nutrientTypeCode ?? n.name ?? '')}</span><b>${esc(n.quantityContained?.[0]?.value ?? '')} ${esc(n.quantityContained?.[0]?.measurementUnitCode ?? '')}</b></div>`).join('')}</div></div>` : ''}
         <div class="item-actions">
-          <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(title)}"><ha-icon icon="mdi:cart-plus"></ha-icon>+ Boodschappenlijst</button>
+          <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(o.title)}">
+            <ha-icon icon="${this._addedItems.has(o.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(o.title) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
+          </button>
+          ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Bekijk aanbieding bij AH</a>` : ''}
+          <a class="mini-btn" href="${esc(searchUrl)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:magnify"></ha-icon>Zoek op ah.nl</a>
+        </div>`;
+    } else if (modal.kind === 'advice' || modal.kind === 'habit') {
+      const isHabit = modal.kind === 'habit';
+      const item = isHabit ? modal.habit : modal.item;
+      const name = item.product;
+      headerTitle = isHabit ? 'Koopgewoonte' : 'Boodschappenadvies';
+      headerIcon = isHabit ? 'mdi:repeat' : 'mdi:cart-heart';
+      const img = safeUrl(item.image);
+      const searchUrl = `https://www.ah.nl/zoeken?query=${encodeURIComponent(name ?? '')}`;
+      content = `
+        <div class="modal-hero">
+          ${img ? `<img class="modal-img" src="${esc(img)}" alt=""/>` : `<div class="thumb-empty" style="width:104px;height:104px"><ha-icon icon="${headerIcon}"></ha-icon></div>`}
+          <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:6px">
+            <div style="font-size:20px;font-weight:700">${esc(name)}</div>
+            <div class="muted">${esc(item.category || 'Overig')}</div>
+            <div class="badges">
+              ${item.bonus ? `<span class="badge bonus">${esc(item.bonus)}</span>` : ''}
+              ${item.in_bonus ? '<span class="badge bonus">Nu in de bonus</span>' : ''}
+              ${item.regular ? '<span class="badge green">Vast patroon</span>' : ''}
+              ${item.bonus_buyer ? `<span class="badge blue">Bonusjager (${Math.round((item.bonus_share ?? 0) * 100)}%)</span>` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="modal-section">
+          <div class="kv">
+            ${isHabit ? `
+              <div><span>Aantal keer gekocht</span><b>${esc(item.times_bought)}×</b></div>
+              <div><span>Gemiddeld interval</span><b>Elke ${formatNumber(item.every_days, 1)} dagen</b></div>
+              <div><span>Laatst gekocht</span><b>${formatDate(item.last_bought, true)}</b></div>
+              <div><span>Volgende keer verwacht</span><b>${formatDate(item.next_due, true)}</b></div>
+              <div><span>Gebruikelijke hoeveelheid & prijs</span><b>${esc(item.usual_quantity)}× · ${formatEuro(item.usual_price)}</b></div>
+            ` : `
+              <div><span>Reden</span><b>${esc(REASON_LABELS[item.reason] ?? item.reason)}</b></div>
+              ${item.due ? `<div><span>Verwacht nodig</span><b>${formatDate(item.due, true)}</b></div>` : ''}
+              <div><span>Aanbevolen aantal</span><b>${esc(item.quantity)}×</b></div>
+              ${item.bonus_title ? `<div><span>Actie</span><b>${esc(item.bonus_title)}</b></div>` : ''}
+            `}
+          </div>
+        </div>
+        <div class="item-actions">
+          <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(name)}">
+            <ha-icon icon="${this._addedItems.has(name) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(name) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
+          </button>
+          <a class="mini-btn" href="${esc(searchUrl)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:magnify"></ha-icon>Zoek op ah.nl</a>
+        </div>`;
+    } else if (modal.loading) {
+      content = '<div class="empty">Productgegevens worden opgehaald bij Albert Heijn…</div>';
+    } else if (modal.error) {
+      content = `<div class="notice err">${esc(modal.error)}</div>`;
+    } else {
+      const p = extractProductDetails(modal.data, modal.productId);
+      const img = safeUrl(p.image);
+      const url = safeUrl(p.url);
+      content = `
+        <div class="modal-hero">
+          ${img ? `<img class="modal-img" src="${esc(img)}" alt=""/>` : '<div class="thumb-empty" style="width:104px;height:104px"><ha-icon icon="mdi:food-apple-outline"></ha-icon></div>'}
+          <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:6px">
+            <div style="font-size:20px;font-weight:700;line-height:1.25">${esc(p.title)}</div>
+            <div class="muted">${esc([p.brand, p.unitSize, p.category].filter(Boolean).join(' · '))}</div>
+            <div class="badges">
+              ${p.priceNow != null ? `<span class="badge blue">${formatEuro(p.priceNow)}</span>` : ''}
+              ${p.priceWas != null && p.priceWas !== p.priceNow ? `<span class="badge" style="text-decoration:line-through;opacity:0.65">${formatEuro(p.priceWas)}</span>` : ''}
+              ${p.unitPrice ? `<span class="badge">${esc(p.unitPrice)}</span>` : ''}
+              ${p.discount ? `<span class="badge bonus">${esc(p.discount)}</span>` : ''}
+              ${p.discountUntil ? `<span class="badge">t/m ${formatDate(p.discountUntil)}</span>` : ''}
+              ${p.nutriscore ? `<span class="badge green">Nutri-Score ${esc(p.nutriscore)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+        ${p.summary ? `<div class="muted">${esc(p.summary)}</div>` : ''}
+        ${p.highlights.length ? `<div class="badges">${p.highlights.map(hl => `<span class="badge">${esc(hl)}</span>`).join('')}</div>` : ''}
+        ${p.descriptions.length ? `<div class="modal-section">${p.descriptions.map(d => `<div class="muted">${esc(d)}</div>`).join('')}</div>` : ''}
+        ${p.ingredients ? `<div class="modal-section"><b style="font-size:14px">Ingrediënten</b><div class="muted">${esc(p.ingredients)}</div></div>` : ''}
+        ${p.allergensContains.length || p.allergensMayContain.length ? `<div class="modal-section">
+          <b style="font-size:14px">Allergenen</b>
+          ${p.allergensContains.length ? `<div class="badges">${p.allergensContains.map(a => `<span class="badge red">Bevat: ${esc(a)}</span>`).join('')}</div>` : ''}
+          ${p.allergensMayContain.length ? `<div class="badges">${p.allergensMayContain.map(a => `<span class="badge bonus">Kan bevatten: ${esc(a)}</span>`).join('')}</div>` : ''}
+        </div>` : ''}
+        ${p.nutrients.length ? `<div class="modal-section">
+          <b style="font-size:14px">${esc(p.nutritionTitle)}</b>
+          <div class="kv">${p.nutrients.map(n => `<div><span>${esc(n.name ?? n.type ?? '')}</span><b>${esc(n.value ?? '')}</b></div>`).join('')}</div>
+        </div>` : ''}
+        ${p.preparation.length ? `<div class="modal-section"><b style="font-size:14px">Bereiding</b>${p.preparation.map(line => `<div class="muted">${esc(line)}</div>`).join('')}</div>` : ''}
+        ${p.storage.length ? `<div class="modal-section"><b style="font-size:14px">Bewaren</b>${p.storage.map(line => `<div class="muted">${esc(line)}</div>`).join('')}</div>` : ''}
+        ${p.otherSorts.length ? `<div class="modal-section">
+          <b style="font-size:14px">Andere varianten</b>
+          <div class="item-actions">${p.otherSorts.map(s => `<button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(s.id)}">${esc(s.title)}${s.unitSize ? ` (${esc(s.unitSize)})` : ''}</button>`).join('')}</div>
+        </div>` : ''}
+        <div class="item-actions">
+          <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(p.title)}">
+            <ha-icon icon="${this._addedItems.has(p.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(p.title) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
+          </button>
           ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Open op ah.nl</a>` : ''}
         </div>`;
     }
@@ -1659,7 +1865,7 @@ export class HuisAlbertHeijn extends BaseElement {
     this._modalEl.innerHTML = `<div class="modal-back">
       <div class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
-          <span class="card-title"><ha-icon icon="mdi:package-variant-closed"></ha-icon>Productinformatie</span>
+          <span class="card-title"><ha-icon icon="${headerIcon}"></ha-icon>${headerTitle}</span>
           <button type="button" class="modal-close" data-action="close-modal" aria-label="Sluiten">✕</button>
         </div>
         ${content}
