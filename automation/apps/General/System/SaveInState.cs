@@ -16,15 +16,6 @@ public class SaveInState : BaseApp, IAsyncInitializable
 
     private readonly IDataRepository _storage;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="SaveInState"/> class.
-    /// </summary>
-    /// <param name="ha">The Home Assistant context.</param>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="storage">The data repository for storing and retrieving data.</param>
-    /// <param name="notify">The notification service.</param>
-    /// <param name="scheduler">The scheduler for cron jobs.</param>
-    /// <param name="config">The application settings.</param>
     public SaveInState(
         IHaContext ha,
         ILogger<SaveInState> logger,
@@ -42,18 +33,15 @@ public class SaveInState : BaseApp, IAsyncInitializable
         // Keep the snapshot up to date while running, so Reset restores the state from just before a restart.
         // Not at startup: that would overwrite the snapshot before Reset has used it.
         HaContext.StateChanges()
-            .Where(change => change.Entity.EntityId.StartsWith("light."))
+            .Where(change => change.Entity.EntityId.StartsWith("light.", StringComparison.Ordinal))
             .Throttle(SaveDelay, Scheduler)
             .Subscribe(_ => SaveStates());
 
-        _storage.Save("AlarmState", SetAlarmState());
+        _storage.Save<List<AlarmStateModel?>>("AlarmState", []);
 
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    /// Saves the current state of the lights to storage.
-    /// </summary>
     private void SaveStates()
     {
         var lightStates = _storage.Get<List<LightStateModel>>("LightState") ?? [];
@@ -65,27 +53,6 @@ public class SaveInState : BaseApp, IAsyncInitializable
         _storage.Save("LightState", lightStates);
 
         Logger.LogDebug("Saved the light states");
-    }
-
-    /// <summary>
-    /// Sets the state of active alarms and returns a list of alarm states.
-    /// </summary>
-    /// <returns>A list of active alarm states.</returns>
-    private List<AlarmStateModel?> SetAlarmState()
-    {
-        // var activeAlarmsHub = new List<AlarmStateModel?>();
-        // var activeAlarmsHubJson = Entities.Sensor.HubVincentAlarms.Attributes?.Alarms;
-        // if (activeAlarmsHubJson != null)
-        //     activeAlarmsHub
-        //         .AddRange(activeAlarmsHubJson.Cast<JsonElement>().Select(o => o.Deserialize<AlarmStateModel>()));
-        //
-        // foreach (var alarmState in activeAlarmsHub.Where(alarmState => alarmState != null))
-        //     if (alarmState != null)
-        //         alarmState.EntityId = Entities.Sensor.HubVincentAlarms.EntityId;
-        //
-        // return activeAlarmsHub;
-
-        return [];
     }
 
     /// <summary>

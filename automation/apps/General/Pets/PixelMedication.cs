@@ -105,7 +105,7 @@ public class PixelMedication : BaseApp
         Scheduler.RunDaily(ForgottenNotificationAt, RemindOnPhone);
         Scheduler.RunDaily(new TimeSpan(0, 0, 30), Publish);
 
-        _ = CreateSensorAsync();
+        CreateSensorAsync().FireAndForget(Logger);
     }
 
     private async Task CreateSensorAsync()

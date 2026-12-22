@@ -38,7 +38,7 @@ public class ResetTests
         
         var lightStates = new List<LightStateModel>
         {
-            new("light.bureau", null, null, null, false, null)
+            new("light.stekker_bureau", null, null, null, false, null)
         };
         storage.Get<List<LightStateModel>>("LightState").Returns(lightStates);
 
@@ -46,7 +46,7 @@ public class ResetTests
         ctx.InitApp<Reset>(storage);
 
         // Assert
-        ctx.VerifyCallService("light", "turn_off", "bureau", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "stekker_bureau", times: 1);
     }
 
     private static readonly string[] value1 = ["xy", "color_temp"];
@@ -65,16 +65,16 @@ public class ResetTests
         {
             { "supported_color_modes", value1 }
         };
-        ctx.HaContext.GetState("light.bureau").Returns(new EntityState
+        ctx.HaContext.GetState("light.stekker_bureau").Returns(new EntityState
         {
-            EntityId = "light.bureau",
+            EntityId = "light.stekker_bureau",
             State = "on",
             AttributesJson = JsonSerializer.SerializeToElement(attributes)
         });
         
         var lightStates = new List<LightStateModel>
         {
-            new("light.bureau", new List<double> { 255, 128, 64 }, 100, null, true, new List<string> { "xy" })
+            new("light.stekker_bureau", new List<double> { 255, 128, 64 }, 100, null, true, new List<string> { "xy" })
         };
         storage.Get<List<LightStateModel>>("LightState").Returns(lightStates);
 
@@ -82,7 +82,7 @@ public class ResetTests
         ctx.InitApp<Reset>(storage);
 
         // Assert
-        ctx.VerifyCallService("light", "turn_on", "bureau", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "stekker_bureau", times: 1);
     }
 
     private static readonly string[] value2 = ["color_temp"];
@@ -100,16 +100,16 @@ public class ResetTests
         {
             { "supported_color_modes", value2 }
         };
-        ctx.HaContext.GetState("light.bureau").Returns(new EntityState
+        ctx.HaContext.GetState("light.stekker_bureau").Returns(new EntityState
         {
-            EntityId = "light.bureau",
+            EntityId = "light.stekker_bureau",
             State = "on",
             AttributesJson = JsonSerializer.SerializeToElement(attributes)
         });
         
         var lightStates = new List<LightStateModel>
         {
-            new("light.bureau", null, 100, 3000, true, new List<string> { "color_temp" })
+            new("light.stekker_bureau", null, 100, 3000, true, new List<string> { "color_temp" })
         };
         storage.Get<List<LightStateModel>>("LightState").Returns(lightStates);
 
@@ -117,7 +117,7 @@ public class ResetTests
         ctx.InitApp<Reset>(storage);
 
         // Assert
-        ctx.VerifyCallService("light", "turn_on", "bureau", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "stekker_bureau", times: 1);
     }
 
     private static readonly string[] value3 = ["onoff"];
@@ -135,16 +135,16 @@ public class ResetTests
         {
             { "supported_color_modes", value3 }
         };
-        ctx.HaContext.GetState("light.bureau").Returns(new EntityState
+        ctx.HaContext.GetState("light.stekker_bureau").Returns(new EntityState
         {
-            EntityId = "light.bureau",
+            EntityId = "light.stekker_bureau",
             State = "on",
             AttributesJson = JsonSerializer.SerializeToElement(attributes)
         });
         
         var lightStates = new List<LightStateModel>
         {
-            new("light.bureau", null, null, null, true, new List<string> { "onoff" })
+            new("light.stekker_bureau", null, null, null, true, new List<string> { "onoff" })
         };
         storage.Get<List<LightStateModel>>("LightState").Returns(lightStates);
 
@@ -152,7 +152,7 @@ public class ResetTests
         ctx.InitApp<Reset>(storage);
 
         // Assert
-        ctx.VerifyCallService("light", "turn_on", "bureau", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "stekker_bureau", times: 1);
     }
 }
 

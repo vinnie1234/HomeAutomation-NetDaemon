@@ -146,7 +146,7 @@ public partial class Cat : BaseApp
                         Embed = new Embed
                         {
                             Title = "Pixel heeft handmatig eten gehad",
-                            Url = _config.BaseUrlHomeAssistant + "/lovelace/2",
+                            Url = _config.BaseUrlHomeAssistant + "/dashboard-huis/pixel",
                             Thumbnail = new Location("https://cdn.pixabay.com/photo/2016/10/11/18/17/black-cat-1732366_960_720.png"),
                             Fields =
                             [
@@ -169,7 +169,7 @@ public partial class Cat : BaseApp
                     Embed = new Embed
                     {
                         Title = "Pixel heeft eten gehad",
-                        Url = _config.BaseUrlHomeAssistant + "/status-huis/1",
+                        Url = _config.BaseUrlHomeAssistant + "/dashboard-huis/pixel",
                         Thumbnail = new Location("https://cdn.pixabay.com/photo/2016/10/11/18/17/black-cat-1732366_960_720.png"),
                         Fields =
                         [

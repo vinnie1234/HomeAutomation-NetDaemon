@@ -24,6 +24,7 @@ public partial class CommuteReport
 
     /// <summary>Who arrives at this station for an appointment is there: the other routes of the person are no longer needed on the dashboard.</summary>
     private const string AppointmentStation = "zone.station_nijmegen";
+    private static readonly string[] DailyResetHelpers = ["afspraak_route", "afspraak_aangekomen"];
 
     /// <summary>
     /// The zone on the track at Ede: whoever takes the bus to Ede and the train from there is in it when that train passes. The train is
@@ -81,7 +82,7 @@ public partial class CommuteReport
             }
 
             foreach (var commuter in _commuters)
-            foreach (var helper in new[] { "afspraak_route", "afspraak_aangekomen" })
+            foreach (var helper in DailyResetHelpers)
                 if (HaContext.GetState($"input_boolean.{helper}_{commuter.Id}")?.State == "on")
                     new InputBooleanEntity(HaContext, $"input_boolean.{helper}_{commuter.Id}").TurnOff();
         });
@@ -163,7 +164,7 @@ public partial class CommuteReport
         if (!_onEdeTrack.Add(commuter.Id) || !IsTimeForTrip(CommuteDirection.ToWork) ||
             ChosenDeparture(commuter, CommuteDirection.ToWork) != null) return;
         var candidates = known.Values.Where(t => t.Departure <= now && !t.Cancelled).ToList();
-        if (candidates.Count > 0) _ = ChooseTripAtEdeAsync(commuter, candidates, now);
+        if (candidates.Count > 0) ChooseTripAtEdeAsync(commuter, candidates, now).FireAndForget(Logger);
     }
 
     /// <summary>Asks for the details of the trips that have left and chooses the one with a train that was at Ede within a few minutes of now.</summary>

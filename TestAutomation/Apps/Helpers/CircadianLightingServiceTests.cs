@@ -207,8 +207,8 @@ public class CircadianLightingServiceTests
     public void GetColorTemperature_ForLight_IsClampedToWhatTheLightSupports()
     {
         var ctx = ArrangeWithSunElevation(45.0);
-        var light = ctx.GetEntity<LightEntity>("light.hal_2", "on")!;
-        ctx.SetAttributesFor("light.hal_2", new
+        var light = ctx.GetEntity<LightEntity>("light.hal_lamp", "on")!;
+        ctx.SetAttributesFor("light.hal_lamp", new
         {
             supported_color_modes = attributes2,
             min_color_temp_kelvin = 2202,
@@ -225,8 +225,8 @@ public class CircadianLightingServiceTests
     public void GetColorTemperature_ForLight_IsUsed_WhenLightSupportsColorTemp()
     {
         var ctx = ArrangeWithSunElevation(-20.0);
-        var light = ctx.GetEntity<LightEntity>("light.hal_2", "on")!;
-        ctx.SetAttributesFor("light.hal_2", new
+        var light = ctx.GetEntity<LightEntity>("light.hal_lamp", "on")!;
+        ctx.SetAttributesFor("light.hal_lamp", new
         {
             supported_color_modes = attributes3,
             min_color_temp_kelvin = 2000,
@@ -240,7 +240,7 @@ public class CircadianLightingServiceTests
     public void GetColorTemperature_ForLight_IsUsed_WhenLightReportsNoAttributes()
     {
         var ctx = ArrangeWithSunElevation(45.0);
-        var light = ctx.GetEntity<LightEntity>("light.hal_2")!;
+        var light = ctx.GetEntity<LightEntity>("light.hal_lamp")!;
 
         ctx.CircadianLightingService.GetColorTemperature(light).Should().Be(6000);
     }

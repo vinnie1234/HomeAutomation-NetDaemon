@@ -4,14 +4,14 @@ using Microsoft.Extensions.Options;
 
 namespace Automation.Models.Persons;
 
-public class CarleenModel: IPerson
+public sealed class CarleenModel : IPerson, IDisposable
 {
     private readonly IDisposable _subscriptions;
 
     public bool IsSleeping { get; set; }
-    public bool IsDriving { get; set; } = false;
+    public bool IsDriving { get; set; }
     public bool IsHome { get; set; }
-    public string? DirectionOfTravel { get; set; } = null;
+    public string? DirectionOfTravel { get; set; }
     public string? State { get; set; }
 
     /// <summary>Carleen's WhatsApp "lid" identifier, from <c>config.json</c> (<see cref="Automation.Configuration.WhatsAppConfig"/>).</summary>

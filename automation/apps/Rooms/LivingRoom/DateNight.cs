@@ -77,19 +77,19 @@ public class DateNight : BaseApp
     {
         var (_, account) = SpotifyChoice.Resolve(HaContext, _config, SpotifyRoom.Keuken, Vincent.IsHome, Carleen.IsHome);
         _spotcast.PlaySpotify(Entities.MediaPlayer.Woonkamer, PlaylistUrl, account);
-        _spotcast.PlaySpotify(Entities.MediaPlayer.Nestmini9818, PlaylistUrl, account);
+        _spotcast.PlaySpotify(Entities.MediaPlayer.KeukenSpeakerCast, PlaylistUrl, account);
         Logger.LogInformation("Date night playlist started in the living room and the kitchen");
     }
 
     /// <summary>Warm: the pendant lamp at 80 percent (games are played at date night too), the bench and the Hue Play lights in a deep rose, the rest of the room out.</summary>
     private void RomanticLights()
     {
-        Entities.Light.PlafondWoonkamer.TurnOn(brightnessPct: 80, colorTempKelvin: 2200);
-        Entities.Light.HueFilamentBulb1.TurnOn(brightnessPct: 80, colorTempKelvin: 2200);
-        Entities.Light.HueFilamentBulb2.TurnOn(brightnessPct: 80, colorTempKelvin: 2200);
+        Entities.Light.PlafondWoonkamerRechts.TurnOn(brightnessPct: 80, colorTempKelvin: 2200);
+        Entities.Light.PlafondWoonkamerMidden.TurnOn(brightnessPct: 80, colorTempKelvin: 2200);
+        Entities.Light.PlafondWoonkamerLinks.TurnOn(brightnessPct: 80, colorTempKelvin: 2200);
         foreach (var play in new[] { Entities.Light.HuePlayLinks, Entities.Light.HuePlayMidden, Entities.Light.HuePlayRechts })
             play.TurnOn(brightnessPct: 30, rgbColor: [255, 40, 90]);
-        Entities.Light.Bank.TurnOn(brightnessPct: 25, rgbColor: [255, 40, 90]);
+        Entities.Light.TvKast.TurnOn(brightnessPct: 25, rgbColor: [255, 40, 90]);
         Entities.Light.LampenKeuken.TurnOff();
     }
 
@@ -97,7 +97,7 @@ public class DateNight : BaseApp
     {
         Logger.LogInformation("Date night ends");
         if (Entities.MediaPlayer.Woonkamer.State == "playing") Entities.MediaPlayer.Woonkamer.MediaPause();
-        if (Entities.MediaPlayer.Nestmini9818.State == "playing") Entities.MediaPlayer.Nestmini9818.MediaPause();
+        if (Entities.MediaPlayer.KeukenSpeakerCast.State == "playing") Entities.MediaPlayer.KeukenSpeakerCast.MediaPause();
 
         // Asleep or away: the lights are the business of the sleep and leaving routines
         if (IsSleepMode || Entities.InputBoolean.Away.IsOn() || Entities.InputBoolean.Disablelightautomationlivingroom.IsOn()) return;

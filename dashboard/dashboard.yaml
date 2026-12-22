@@ -1,6 +1,6 @@
 # Huis-dashboard (YAML-modus). Installatie: zie README.md in deze map.
 title: Huis
-button_card_templates: !include templates/button_card_templates.yaml
+button_card_templates: !include_dir_merge_named templates/
 # Kiosk Mode (HACS): geen HA-bovenbalk. Het HA-menu klap je uit via "Menu" in de navigatie.
 # Tijdelijk uitzetten: zet ?disable_km achter de URL.
 kiosk_mode:

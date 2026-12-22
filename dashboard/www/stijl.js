@@ -111,9 +111,9 @@ function datenightOn() {
 // Een playlist afspelen: met Music Assistant aan (Beheer) via Music Assistant op de speler van dezelfde speaker, anders geeft dit false terug en
 // speelt de kaart zelf via Spotcast. Zelfde indeling als Spotcast.cs in NetDaemon.
 const MA_SPELERS = {
-  'media_player.nestmini9818': 'media_player.keuken_keuken',
+  'media_player.keuken_speaker_cast': 'media_player.keuken_keuken',
   'media_player.woonkamer': 'media_player.woonkamer_woonkamer',
-  'media_player.googlehome0351': 'media_player.badkamer_badkamer_speaker',
+  'media_player.badkamer_speaker_cast': 'media_player.badkamer_badkamer_speaker',
   'media_player.friends_speakers': 'media_player.gang_friends_speakers',
   'media_player.hele_huis': 'media_player.hele_huis_2',
   'media_player.hub_vincent': 'media_player.slaapkamer_hub_vincent'

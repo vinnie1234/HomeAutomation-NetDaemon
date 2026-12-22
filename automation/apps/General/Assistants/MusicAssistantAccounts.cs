@@ -22,6 +22,9 @@ public class MusicAssistantAccounts : BaseApp
     public const string SpotifyCarleen = "input_text.ma_spotify_carleen";
     public const string YouTubeVincent = "input_text.ma_ytmusic_vincent";
 
+    private static readonly string[] SearchTerms = ["a", "e"];
+    private static readonly string[] PlaylistMediaTypes = ["playlist"];
+
     private static readonly Regex Instance = new(@"^(?<domain>[a-z_]+)--(?<id>[A-Za-z0-9]+)://", RegexOptions.Compiled);
 
     private readonly ILogger<MusicAssistantAccounts> _logger;
@@ -89,11 +92,11 @@ public class MusicAssistantAccounts : BaseApp
             if (configEntry == null) return;
 
             var uris = new List<string>();
-            foreach (var term in new[] { "a", "e" })
+            foreach (var term in SearchTerms)
             {
                 var response = await HaContext.CallServiceWithResponseAsync("music_assistant", "search", data: new Dictionary<string, object>
                 {
-                    ["config_entry_id"] = configEntry, ["name"] = term, ["media_type"] = new[] { "playlist" }, ["limit"] = 25
+                    ["config_entry_id"] = configEntry, ["name"] = term, ["media_type"] = PlaylistMediaTypes, ["limit"] = 25
                 });
                 if (response?.TryGetProperty("playlists", out var list) == true && list.ValueKind == JsonValueKind.Array)
                     uris.AddRange(list.EnumerateArray().Select(x => x.TryGetProperty("uri", out var u) ? u.GetString() ?? "" : ""));

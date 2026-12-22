@@ -93,9 +93,9 @@ public partial class CommuteReport : BaseApp
             // The fixed times are for the days without a time to be somewhere or to leave; otherwise the message comes ten minutes
             // before leaving (see SendWhenItIsTime). The time is a helper, so a change in the dashboard applies without a restart.
             Scheduler.RunDailyAt(new InputDatetimeEntity(HaContext, $"input_datetime.verkeer_heen_{commuter.Id}"), DefaultMorning,
-                () => { if (TargetTime(commuter, CommuteDirection.ToWork) == null) _ = SendAsync(commuter, CommuteDirection.ToWork); });
+                () => { if (TargetTime(commuter, CommuteDirection.ToWork) == null) SendAsync(commuter, CommuteDirection.ToWork).FireAndForget(Logger); });
             Scheduler.RunDailyAt(new InputDatetimeEntity(HaContext, $"input_datetime.verkeer_terug_{commuter.Id}"), DefaultEvening,
-                () => { if (TargetTime(commuter, CommuteDirection.ToHome) == null && !SentByLaptopRecently(commuter, CommuteDirection.ToHome)) _ = SendAsync(commuter, CommuteDirection.ToHome); });
+                () => { if (TargetTime(commuter, CommuteDirection.ToHome) == null && !SentByLaptopRecently(commuter, CommuteDirection.ToHome)) SendAsync(commuter, CommuteDirection.ToHome).FireAndForget(Logger); });
         }
         Scheduler.SchedulePeriodic(TimeSpan.FromMinutes(1), SendWhenItIsTime);
         SetUpTrainTracking();
@@ -111,10 +111,10 @@ public partial class CommuteReport : BaseApp
 
         // A test: the button sends Vincent both messages now, on any day
         // (an input_button's state is the time of the last press; creating it at startup gives "unknown", which is not a press)
-        Entities.InputButton.Verkeertestbericht.StateChanges().Where(x => DateTimeOffset.TryParse(x.New?.State, out _)).Subscribe(press =>
+        Entities.InputButton.Verkeertestbericht.StateChanges().Where(x => DateTimeOffset.TryParse(x.New?.State, out _)).Subscribe(_ =>
         {
-            _ = SendAsync(_commuters[0], CommuteDirection.ToWork, test: true);
-            _ = SendAsync(_commuters[0], CommuteDirection.ToHome, test: true);
+            SendAsync(_commuters[0], CommuteDirection.ToWork, test: true).FireAndForget(Logger);
+            SendAsync(_commuters[0], CommuteDirection.ToHome, test: true).FireAndForget(Logger);
         });
 
         // "Stuur door" on the dashboard: sends the other person what is expected for this person's trip (the trip to the office while at home,
@@ -123,13 +123,13 @@ public partial class CommuteReport : BaseApp
         {
             var sender = commuter;
             new Entity(HaContext, $"input_button.reis_doorsturen_{sender.Id}").StateChanges().Where(x => DateTimeOffset.TryParse(x.New?.State, out _))
-                .Subscribe(press => _ = SendAsync(sender, sender.Person.IsHome ? CommuteDirection.ToWork : CommuteDirection.ToHome, forward: true,
-                    otherRoute: HaContext.GetState($"input_text.reis_doorsturen_route_{sender.Id}")?.State));
+                .Subscribe(_ => SendAsync(sender, sender.Person.IsHome ? CommuteDirection.ToWork : CommuteDirection.ToHome, forward: true,
+                    otherRoute: HaContext.GetState($"input_text.reis_doorsturen_route_{sender.Id}")?.State).FireAndForget(Logger));
 
             // "Stuur naar ..." for the person themself: the same message, but to their own WhatsApp
             new Entity(HaContext, $"input_button.reis_doorsturen_zelf_{sender.Id}").StateChanges().Where(x => DateTimeOffset.TryParse(x.New?.State, out _))
-                .Subscribe(press => _ = SendAsync(sender, sender.Person.IsHome ? CommuteDirection.ToWork : CommuteDirection.ToHome, toSelf: true,
-                    otherRoute: HaContext.GetState($"input_text.reis_doorsturen_route_{sender.Id}")?.State));
+                .Subscribe(_ => SendAsync(sender, sender.Person.IsHome ? CommuteDirection.ToWork : CommuteDirection.ToHome, toSelf: true,
+                    otherRoute: HaContext.GetState($"input_text.reis_doorsturen_route_{sender.Id}")?.State).FireAndForget(Logger));
         }
     }
 
@@ -155,7 +155,7 @@ public partial class CommuteReport : BaseApp
                     if (now < sendAt || now >= sendAt + TooLate) continue;
                     _sent.Add(key);
                     if (SentByLaptopRecently(commuter, direction)) continue;
-                    _ = SendAsync(commuter, direction);
+                    SendAsync(commuter, direction).FireAndForget(Logger);
                 }
         }
         catch (Exception ex)
@@ -184,7 +184,7 @@ public partial class CommuteReport : BaseApp
 
             Logger.LogInformation("The work laptop went off at the office: the message about the way home");
             _laptopSentAt = now;
-            _ = SendAsync(vincent, CommuteDirection.ToHome);
+            SendAsync(vincent, CommuteDirection.ToHome).FireAndForget(Logger);
         }
         catch (Exception ex)
         {

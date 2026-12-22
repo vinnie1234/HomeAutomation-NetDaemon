@@ -52,7 +52,7 @@ public class Top2000Votes : BaseApp
         Scheduler.SchedulePeriodic(CheckEvery, Publish);
         Scheduler.RunDaily(DailyMessageAt, SendDailyMessages);
 
-        _ = CreateSensorAsync();
+        CreateSensorAsync().FireAndForget(Logger);
     }
 
     private async Task CreateSensorAsync()

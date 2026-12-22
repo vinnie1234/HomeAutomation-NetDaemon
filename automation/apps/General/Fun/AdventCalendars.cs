@@ -69,7 +69,7 @@ public class AdventCalendars : BaseApp
         Scheduler.RunDaily(SafetyMargin, Publish);
         Scheduler.RunDaily(AdventPlan.AlertFrom + SafetyMargin, Publish);
 
-        _ = CreateSensorAsync();
+        CreateSensorAsync().FireAndForget(Logger);
     }
 
     private async Task CreateSensorAsync()

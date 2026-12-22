@@ -8,7 +8,7 @@ namespace TestAutomation.Apps.Helpers;
 
 public class LivingRoomPresenceServiceTests
 {
-    private const string Motion = "binary_sensor.motionwoonkamer";
+    private const string Motion = "binary_sensor.woonkamer_motion";
     private const string Tv = "media_player.woonkamer_samsung_tv_qe65q95tctxxh";
 
     private static readonly TimeSpan GracePeriod = new PresenceConfiguration().LivingRoomGracePeriod;

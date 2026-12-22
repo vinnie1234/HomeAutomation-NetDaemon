@@ -359,4 +359,11 @@ public class HouseStateManager : BaseApp
             };
         Entities.InputSelect.Housemodeselect.SelectOption(option: selectState);
     }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            _alarmWakeUp.Dispose();
+        base.Dispose(disposing);
+    }
 }

@@ -47,7 +47,7 @@ public class TabletScreenTests
     {
         Start();
 
-        Change("binary_sensor.motionwoonkamer", "off", "on");
+        Change("binary_sensor.woonkamer_motion", "off", "on");
 
         Commands().Should().Equal("number.set_value", "switch.turn_on");
     }
@@ -58,7 +58,7 @@ public class TabletScreenTests
         Start();
         SetState("number.tab_s6_van_vincent_scherm_uit_timer", "300");
 
-        Change("binary_sensor.motionwoonkamer", "off", "on");
+        Change("binary_sensor.woonkamer_motion", "off", "on");
 
         Commands().Should().Equal("switch.turn_on");
     }
@@ -69,7 +69,7 @@ public class TabletScreenTests
         Start();
         SetState("switch.tab_s6_van_vincent_scherm", "on");
 
-        Change("binary_sensor.motionwoonkamer", "off", "on");
+        Change("binary_sensor.woonkamer_motion", "off", "on");
 
         Commands().Should().Equal("number.set_value", "switch.turn_on");
     }
@@ -90,7 +90,7 @@ public class TabletScreenTests
     {
         Start(tv: "on");
 
-        Change("binary_sensor.motionwoonkamer", "off", "on");
+        Change("binary_sensor.woonkamer_motion", "off", "on");
 
         Commands().Should().BeEmpty();
     }
@@ -100,7 +100,7 @@ public class TabletScreenTests
     {
         Start(sleepingVincent: "on", sleepingCarleen: "on");
 
-        Change("binary_sensor.motionwoonkamer", "off", "on");
+        Change("binary_sensor.woonkamer_motion", "off", "on");
 
         Commands().Should().BeEmpty();
     }
@@ -110,7 +110,7 @@ public class TabletScreenTests
     {
         Start(sleepingCarleen: "on");
 
-        Change("binary_sensor.motionwoonkamer", "off", "on");
+        Change("binary_sensor.woonkamer_motion", "off", "on");
 
         Commands().Should().Contain("switch.turn_on");
     }
@@ -119,10 +119,10 @@ public class TabletScreenTests
     public void MoreMotion_ShortlyAfter_DoesNotWakeItAgain()
     {
         Start();
-        Change("binary_sensor.motionwoonkamer", "off", "on");
+        Change("binary_sensor.woonkamer_motion", "off", "on");
         Change("binary_sensor.motionwoonkamer", "on", "off");
 
-        Change("binary_sensor.motionwoonkamer", "off", "on");
+        Change("binary_sensor.woonkamer_motion", "off", "on");
 
         Commands().Count(c => c == "switch.turn_on").Should().Be(1);
     }

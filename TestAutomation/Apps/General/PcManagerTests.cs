@@ -34,9 +34,9 @@ public class PcManagerTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("light", "turn_on", "bureau", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "stekker_bureau", times: 1);
         ctx.VerifyCallService("light", "turn_off", "nachtkastje", times: 1);
-        ctx.VerifyCallService("light", "turn_on", "plafondslaapkamer", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "plafond_slaapkamer", times: 1);
         ctx.VerifyCallService("media_player", "turn_off", "woonkamer_samsung_tv_qe65q95tctxxh", times: 1);
     }
 }

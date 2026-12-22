@@ -16,10 +16,10 @@ namespace TestAutomation.Apps.General;
 
 public class HomeWorkEnergyTrackerTests : IDisposable
 {
-    private const string Import = "sensor.p1_meter_3c39e72a64e8_total_power_import";
-    private const string Export = "sensor.p1_meter_3c39e72a64e8_total_power_export";
+    private const string Import = "sensor.slimme_meter_total_power_import";
+    private const string Export = "sensor.slimme_meter_total_power_export";
     private const string Washer = "sensor.badkamer_wasmachine_energie";
-    private const string Power = "sensor.p1_meter_3c39e72a64e8_active_power";
+    private const string Power = "sensor.slimme_meter_active_power";
 
     private readonly AppTestContext _ctx = AppTestContext.New();
     private readonly IEntityManager _entityManager = Substitute.For<IEntityManager>();

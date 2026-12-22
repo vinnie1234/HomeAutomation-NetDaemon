@@ -124,7 +124,7 @@ public class TravelLiveUpdates : BaseApp
         }
 
         Scheduler.SchedulePeriodic(TimeSpan.FromSeconds(30), Refresh);
-        _ = CreateSensorsAsync();
+        CreateSensorsAsync().FireAndForget(Logger);
     }
 
     private async Task CreateSensorsAsync()

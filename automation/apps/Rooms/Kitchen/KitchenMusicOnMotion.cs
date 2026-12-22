@@ -36,7 +36,7 @@ public class KitchenMusicOnMotion : BaseApp
     /// Gets a value indicating whether the kitchen speaker is already playing.
     /// </summary>
     private bool IsKitchenAlreadyPlaying =>
-        Entities.MediaPlayer.Nestmini9818.State == "playing";
+        Entities.MediaPlayer.KeukenSpeakerCast.State == "playing";
 
     /// <summary>
     /// Gets a value indicating whether the music was manually stopped within the last 15 minutes.
@@ -104,7 +104,7 @@ public class KitchenMusicOnMotion : BaseApp
 
         TrackKitchenSpeakerStopped();
 
-        Entities.BinarySensor.Motionwoonkamer.WhenTurnsOn(_ => TryStartKitchenMusic());
+        Entities.BinarySensor.WoonkamerMotion.WhenTurnsOn(_ => TryStartKitchenMusic());
 
         Entities.InputBoolean.Awayvincent.WhenTurnsOn(_ => { if (IsHouseEmpty) StopKitchenMusicIfPlaying(); });
         Entities.InputBoolean.Awaycarleen.WhenTurnsOn(_ => { if (IsHouseEmpty) StopKitchenMusicIfPlaying(); });
@@ -121,7 +121,7 @@ public class KitchenMusicOnMotion : BaseApp
     /// </summary>
     private void TrackKitchenSpeakerStopped()
     {
-        Entities.MediaPlayer.Nestmini9818
+        Entities.MediaPlayer.KeukenSpeakerCast
             .StateChanges()
             .Where(x => x.Old?.State?.ToLower() == "playing")
             .Subscribe(_ =>
@@ -133,7 +133,7 @@ public class KitchenMusicOnMotion : BaseApp
 
     private void StopKitchenMusicIfPlaying()
     {
-        if (Entities.MediaPlayer.Nestmini9818.StopIfPlaying())
+        if (Entities.MediaPlayer.KeukenSpeakerCast.StopIfPlaying())
             Logger.LogInformation("Stopped kitchen music");
     }
 
@@ -164,8 +164,8 @@ public class KitchenMusicOnMotion : BaseApp
             return;
         }
 
-        Logger.LogInformation("Starting kitchen music on nestmini9818");
+        Logger.LogInformation("Starting kitchen music on keuken_speaker_cast");
         var (url, account) = SpotifyChoice.Resolve(HaContext, _config, SpotifyRoom.Keuken, Vincent.IsHome, Carleen.IsHome);
-        _spotcast.PlayRoomMusic(Entities.MediaPlayer.Nestmini9818, url, account);
+        _spotcast.PlayRoomMusic(Entities.MediaPlayer.KeukenSpeakerCast, url, account);
     }
 }

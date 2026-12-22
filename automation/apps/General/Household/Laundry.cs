@@ -12,6 +12,8 @@ namespace Automation.apps.General.Household;
 [NetDaemonApp(Id = nameof(Laundry))]
 public class Laundry : BaseApp
 {
+    private static readonly JsonSerializerOptions ForecastJsonOptions = new() { PropertyNameCaseInsensitive = true };
+
     private const int RequiredDryHours = 3;
     private const int StartWindowHour = 9;   // 09:00
     private const int EndWindowHour = 19;   // 19:00
@@ -53,7 +55,7 @@ public class Laundry : BaseApp
                 {
                     Logger.LogInformation("Washing machine finished, checking weather forecast");
                     StartLaundryOutsideMonitoring();
-                    _ = Task.Run(OnWashingMachineFinishedAsync);
+                    Task.Run(OnWashingMachineFinishedAsync).FireAndForget(Logger);
                 }
                 catch (Exception ex)
                 {
@@ -113,7 +115,7 @@ public class Laundry : BaseApp
             var result = await HaContext.CallServiceWithResponseAsync(
                 "weather",
                 "get_forecasts",
-                target: new ServiceTarget { EntityIds = ["weather.weer_thuis"] },
+                target: new ServiceTarget { EntityIds = [Entities.Weather.WeerThuis.EntityId] },
                 data: new Dictionary<string, object>
                 {
                     ["type"] = "hourly"
@@ -124,8 +126,7 @@ public class Laundry : BaseApp
 
             if (result.Value.TryGetProperty(Entities.Weather.WeerThuis.EntityId, out var entityProp) &&
                 entityProp.TryGetProperty("forecast", out var forecastProp))
-                return forecastProp.Deserialize<List<ForecastEntry>>(
-                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                return forecastProp.Deserialize<List<ForecastEntry>>(ForecastJsonOptions);
 
             return null;
         }
@@ -262,7 +263,7 @@ public class Laundry : BaseApp
 
         Logger.LogInformation("Scheduled next chance notification for {Time}", nextChanceTime);
 
-        _nextChanceSchedule = Scheduler.Schedule(delay, () => _ = NotifyNextChanceAsync());
+        _nextChanceSchedule = Scheduler.Schedule(delay, () => NotifyNextChanceAsync().FireAndForget(Logger));
     }
 
     /// <summary>Checks the forecast at the next chance and tells whether the laundry can go outside now.</summary>
@@ -340,14 +341,7 @@ public class Laundry : BaseApp
         _hourlyRainCheckSub = Scheduler.SchedulePeriodic(TimeSpan.FromHours(1), () =>
         {
             if (!IsLaundryOutside()) return;
-            try
-            {
-                _ = Task.Run(CheckHourlyRainAsync);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Error in hourly rain check");
-            }
+            Task.Run(CheckHourlyRainAsync).FireAndForget(Logger);
         });
 
         // Real-time rain sensor

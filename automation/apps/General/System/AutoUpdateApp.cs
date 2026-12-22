@@ -35,7 +35,7 @@ public class AutoUpdateApp : BaseApp
     {
         _config = config.Value;
         _updates = Entities.Update;
-        scheduler.ScheduleCronNl("0 11 30 * *", () => _ = AutoUpdateAsync());
+        scheduler.ScheduleCronNl("0 11 30 * *", () => AutoUpdateAsync().FireAndForget(Logger));
     }
 
     /// <summary>
@@ -58,7 +58,7 @@ public class AutoUpdateApp : BaseApp
             foreach (var updateEntity in needUpdate)
             {
                 var name = updateEntity.Attributes?.FriendlyName ?? updateEntity.EntityId;
-                Logger.LogInformation("Start updating {name}", name);
+                Logger.LogInformation("Start updating {Name}", name);
                 NotifyMeOnDiscord("Updates word geinstaleerd", $"Installeer update voor {name}");
 
                 updateEntity.Install();
@@ -66,12 +66,12 @@ public class AutoUpdateApp : BaseApp
                 // Install only starts the update: wait until the entity reports it is up to date
                 if (await WaitUntilInstalledAsync(updateEntity))
                 {
-                    Logger.LogInformation("Ready updating {name}", name);
+                    Logger.LogInformation("Ready updating {Name}", name);
                     NotifyMeOnDiscord("Updates is geinstaleerd", $"Geinstalleerde update voor {name}");
                 }
                 else
                 {
-                    Logger.LogWarning("Update for {name} did not finish within {Timeout}", name, InstallTimeout);
+                    Logger.LogWarning("Update for {Name} did not finish within {Timeout}", name, InstallTimeout);
                     NotifyMeOnDiscord("Update niet afgerond", $"De update voor {name} is na {InstallTimeout.TotalMinutes} minuten nog niet klaar");
                 }
             }

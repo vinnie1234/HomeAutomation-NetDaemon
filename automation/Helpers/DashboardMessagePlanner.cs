@@ -35,8 +35,8 @@ public static partial class DashboardMessagePlanner
     [
         new(WholeHouseRoomName, "media_player.hele_huis", "hele_huis"),
         new("Woonkamer", "media_player.woonkamer", "woonkamer"),
-        new("Keuken", "media_player.nestmini9818", "keuken"),
-        new("Badkamer", "media_player.googlehome0351", "badkamer"),
+        new("Keuken", "media_player.keuken_speaker_cast", "keuken"),
+        new("Badkamer", "media_player.badkamer_speaker_cast", "badkamer"),
         new("Gang", "media_player.friends_speakers", "gang"),
         new("Slaapkamer", "media_player.hub_vincent", "slaapkamer")
     ];

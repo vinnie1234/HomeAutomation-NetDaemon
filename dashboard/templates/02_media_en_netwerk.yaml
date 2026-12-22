@@ -1,0 +1,2180 @@
+# Terugknop bovenaan een subpagina: smalle strook over de volle breedte met een pijl links en de tekst ernaast. De pagina geeft name,
+# icon en de tap_action (navigate).
+terug_knop:
+  template: glass
+  show_label: false
+  styles:
+    grid:
+      - grid-template-areas: '"i n"'
+      - grid-template-columns: auto 1fr
+      - column-gap: 12px
+      - align-items: center
+    card:
+      - height: 52px
+      - padding: 0 18px
+    icon:
+      - width: 22px
+      - color: var(--accent-color)
+    name:
+      - justify-self: start
+      - font-size: 14px
+      - font-weight: 600
+
+# Tegel op Beheer die een venster opent (tap_action navigate naar "#naam"): een icoon, een kop met de stand van zaken en daaronder een
+# regel uitleg. De tegel zelf geeft icoon, name, label (JavaScript), de kleur van het icoon en het venster.
+beheer_tile:
+  template: glass
+  show_label: true
+  styles:
+    grid:
+      - grid-template-areas: '"i n" "i l"'
+      - grid-template-columns: auto 1fr
+      - column-gap: 14px
+    img_cell:
+      - width: 44px
+      - height: 44px
+    icon:
+      - width: 24px
+    label:
+      - white-space: normal
+      - text-align: left
+      - font-size: 12px
+
+# Apparaat in het netwerk (device_tracker van de router): naam, IP en hoe het verbonden is.
+network_device:
+  template: glass
+  show_label: true
+  tap_action:
+    action: more-info
+  name: '[[[ return entity.attributes.friendly_name ?? entity.entity_id; ]]]'
+  icon: |
+    [[[
+      const c = String(entity.attributes.connection_type ?? '').toLowerCase();
+      if (entity.state !== 'home') return 'mdi:lan-disconnect';
+      if (c.includes('wire') || c.includes('lan') || c.includes('kabel')) return 'mdi:ethernet';
+      if (c.includes('5')) return 'mdi:wifi';
+      if (c.includes('2')) return 'mdi:wifi-strength-2';
+      return 'mdi:devices';
+    ]]]
+  label: |
+    [[[
+      const c = String(entity.attributes.connection_type ?? '').toLowerCase();
+      const kind = c.includes('wire') || c.includes('lan') ? 'Kabel'
+        : c.includes('5') ? '5 GHz' : c.includes('2') ? '2,4 GHz' : (entity.attributes.connection_type ?? '');
+      return [entity.attributes.ip, entity.state === 'home' ? kind : 'Offline'].filter(Boolean).join(' · ');
+    ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"i n" "i l"'
+      - grid-template-columns: auto 1fr
+      - column-gap: 12px
+    card:
+      - height: 64px
+      - padding: 10px 14px
+      - opacity: '[[[ return entity.state === "home" ? 1 : 0.55; ]]]'
+    img_cell:
+      - width: 38px
+      - height: 38px
+      - border-radius: 50%
+      - background: rgba(255, 255, 255, 0.08)
+    icon:
+      - width: 20px
+      - color: |
+          [[[
+            const c = String(entity.attributes.connection_type ?? '').toLowerCase();
+            if (entity.state !== 'home') return 'rgba(242, 244, 248, 0.4)';
+            return c.includes('wire') || c.includes('lan') ? '#7aa2ff' : c.includes('5') ? '#4ade80' : '#ffb060';
+          ]]]
+    name:
+      - font-size: 14px
+      - white-space: nowrap
+      - overflow: hidden
+      - text-overflow: ellipsis
+      - max-width: 100%
+    label:
+      - font-family: monospace
+      - font-size: 12px
+
+# Teller: aantal verbonden apparaten, eventueel per verbindingstype (variables.kind: all, wired, 5ghz, 2ghz).
+network_count:
+  template: glass
+  triggers_update: all
+  show_label: true
+  variables:
+    kind: all
+  label: |
+    [[[
+      const kindOf = s => {
+        const c = String(s.attributes.connection_type ?? '').toLowerCase();
+        return c.includes('wire') || c.includes('lan') ? 'wired' : c.includes('5') ? '5ghz' : c.includes('2') ? '2ghz' : 'other';
+      };
+      const online = Object.values(states).filter(s =>
+        s.entity_id.startsWith('device_tracker.') && s.attributes.ip && s.state === 'home');
+      const n = variables.kind === 'all' ? online.length : online.filter(s => kindOf(s) === variables.kind).length;
+      return String(n);
+    ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"i n" "l l"'
+      - grid-template-columns: auto 1fr
+      - column-gap: 10px
+    card:
+      - height: 96px
+    icon:
+      - width: 20px
+      - color: var(--accent-color)
+    name:
+      - font-size: 13px
+      - opacity: 0.8
+    label:
+      - font-size: 28px
+      - font-weight: 700
+      - opacity: 1
+      - align-self: end
+
+# Knop "Speel hier" naast de speaker van een kamer (entity = de speaker).
+# Speelt Spotify al ergens anders, dan verhuist de muziek naar deze speaker; anders start variables.playlist hier.
+# Groen als de muziek nu op deze speaker speelt. Of er muziek speelt weet de gewone Spotify-speler; verhuizen gaat via
+# SpotifyPlus, want alleen die kent alle speakers (de gewone kent de Cast-speakers niet als bron).
+play_here:
+  template: action
+  triggers_update: all
+  variables:
+    spotify: media_player.spotify_vincent_maarschalkerweerd
+    transfer: media_player.spotifyplus_vincent_maarschalkerweerd
+    playlist: https://open.spotify.com/playlist/6oZLDHU5xcpk3lwe8ZXnqd
+  icon: mdi:music-note-plus
+  name: '[[[ return entity.state === "playing" ? "Speelt hier" : "Speel hier"; ]]]'
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        // Music Assistant aan (Beheer): de playlist gaat via Music Assistant (www/stijl.js)
+        if (window.huisSpeel?.(hass, entity.entity_id, variables.playlist)) return;
+        const spotify = states[variables.spotify];
+        const name = (entity.attributes.friendly_name ?? '').toLowerCase();
+        const source = (states[variables.transfer]?.attributes.source_list ?? []).find(s => s.toLowerCase() === name);
+        if (spotify?.state === 'playing' && source) {
+          hass.callService('media_player', 'select_source', { entity_id: variables.transfer, source });
+          return;
+        }
+        const deviceId = hass.entities?.[entity.entity_id]?.device_id;
+        hass.callService('spotcast', 'play_media', {
+          media_player: deviceId ? { device_id: deviceId } : { entity_id: entity.entity_id },
+          spotify_uri: variables.playlist,
+          data: { shuffle: true }
+        });
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"i n"'
+      - grid-template-columns: auto 1fr
+      - column-gap: 8px
+    card:
+      - height: 56px
+      - padding: 0 12px
+      - '--c': '[[[ return entity.state === "playing" ? "#4ade80" : "#ffb060"; ]]]'
+    img_cell:
+      - width: 32px
+      - height: 32px
+    icon:
+      - width: 18px
+    name:
+      - justify-self: start
+      - font-size: 12px
+
+# Grote tegel op de Media-overzichtspagina. variables.color: kleur van de gloed (r, g, b).
+media_tile:
+  template: glass
+  triggers_update: all
+  show_label: true
+  variables:
+    color: 122, 162, 255
+  styles:
+    grid:
+      - grid-template-areas: '"i" "n" "l"'
+      - grid-template-rows: 1fr auto auto
+      - justify-items: start
+    card:
+      - height: 150px
+      - padding: 18px
+      - background: |
+          [[[ return `linear-gradient(140deg, rgba(${variables.color}, 0.38) 0%, rgba(${variables.color}, 0.08) 60%, rgba(255, 255, 255, 0.03) 100%)`; ]]]
+      - box-shadow: '[[[ return `0 10px 34px rgba(${variables.color}, 0.18)`; ]]]'
+    img_cell:
+      - justify-self: start
+      - align-self: start
+      - width: 48px
+      - height: 48px
+      - border-radius: 14px
+      - background: '[[[ return `rgba(${variables.color}, 0.25)`; ]]]'
+    icon:
+      - width: 26px
+      - color: '[[[ return `rgb(${variables.color})`; ]]]'
+    name:
+      - font-size: 19px
+      - font-weight: 700
+    label:
+      - font-size: 12px
+      - opacity: 0.8
+      - white-space: nowrap
+      - overflow: hidden
+      - text-overflow: ellipsis
+      - max-width: 100%
+
+# Snel een playlist starten. Speelt op de speaker waar de muziek nu al speelt, anders in de kamer met de laatste
+# beweging, anders in de woonkamer. variables.playlist: Spotify-URL.
+playlist:
+  template: action
+  variables:
+    # Spotify-spelers die weten op welk apparaat er gespeeld wordt (attribuut source)
+    spotify:
+      - media_player.spotify_vincent_maarschalkerweerd
+      - media_player.spotifyplus_vincent_maarschalkerweerd
+    # De speakers, groepen eerst: speelt het hele huis, dan ook daar verder
+    speakers:
+      - media_player.hele_huis
+      - media_player.friends_speakers
+      - media_player.woonkamer
+      - media_player.keuken_speaker_cast
+      - media_player.badkamer_speaker_cast
+      - media_player.hub_vincent
+      - media_player.gang_speaker_1_cast
+      - media_player.gang_speaker_2_cast
+    playlist: ""
+    rooms:
+      - [binary_sensor.woonkamer_motion, media_player.woonkamer]
+      - [binary_sensor.badkamer_motion, media_player.badkamer_speaker_cast]
+      - [binary_sensor.gang_motion, media_player.friends_speakers]
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        // 1. Een speaker die nu speelt, 2. het apparaat waar Spotify op speelt
+        const active = variables.speakers.find(id => states[id]?.state === 'playing');
+        const source = variables.spotify.map(id => states[id]).find(s => s?.state === 'playing' && s.attributes.source)?.attributes.source;
+        const bySource = source ? variables.speakers.find(id => states[id] && states[id].state !== 'unavailable'
+          && (states[id].attributes.friendly_name ?? '').toLowerCase() === source.toLowerCase()) : null;
+        const lastMotion = variables.rooms
+          .map(([motion, speaker]) => ({ speaker, at: new Date(states[motion]?.last_changed ?? 0) }))
+          .sort((a, b) => b.at - a.at)[0];
+        const target = active ?? bySource ?? lastMotion?.speaker ?? 'media_player.woonkamer';
+        if (window.huisSpeel?.(hass, target, variables.playlist)) return;
+        const deviceId = hass.entities?.[target]?.device_id;
+        hass.callService('spotcast', 'play_media', {
+          media_player: deviceId ? { device_id: deviceId } : { entity_id: target },
+          spotify_uri: variables.playlist,
+          data: { shuffle: true }
+        });
+      ]]]
+
+# Oral-B tandenborstel: status, poetstijd als ring (2 minuten = vol), kwadrant, druk en batterij.
+toothbrush:
+  template: glass
+  triggers_update:
+    - sensor.tandenborstel_vincent_toothbrush_state
+    - sensor.tandenborstel_vincent_time
+    - sensor.tandenborstel_vincent_sector
+    - sensor.tandenborstel_vincent_pressure
+    - sensor.tandenborstel_vincent_battery
+    - sensor.tandenborstel_vincent_mode
+  entity: sensor.tandenborstel_vincent_toothbrush_state
+  show_icon: false
+  show_label: true
+  name: |
+    [[[
+      const map = { running: 'Aan het poetsen', idle: 'Klaar', charging: 'Laadt op', 'power off': 'Uit', unavailable: 'Niet in de buurt' };
+      return map[entity.state] ?? entity.state;
+    ]]]
+  label: |
+    [[[
+      const s = id => states[`sensor.tandenborstel_vincent_${id}`]?.state;
+      const modes = { daily_clean: 'Dagelijks', sensitive: 'Gevoelig', massage: 'Massage', whitening: 'Whitening',
+                      deep_clean: 'Dieptereiniging', tongue_cleaning: 'Tong', turbo: 'Turbo', off: 'Uit' };
+      const pressure = { normal: 'Druk goed', high: 'Te hard!', low: 'Druk laag' };
+      const parts = [];
+      if (s('mode') && !['unknown', 'unavailable'].includes(s('mode'))) parts.push(modes[s('mode')] ?? s('mode'));
+      if (entity.state === 'running' && s('pressure')) parts.push(pressure[s('pressure')] ?? s('pressure'));
+      const battery = parseInt(s('battery'));
+      if (!isNaN(battery)) parts.push(`🔋 ${battery}%`);
+      return parts.join(' · ');
+    ]]]
+  custom_fields:
+    ring: |
+      [[[
+        const sec = parseInt(states['sensor.tandenborstel_vincent_time']?.state) || 0;
+        const pct = Math.min(100, sec / 120 * 100);
+        const sector = parseInt(String(states['sensor.tandenborstel_vincent_sector']?.state ?? '').replace(/\D/g, '')) || 0;
+        const running = entity.state === 'running';
+        const tooHard = states['sensor.tandenborstel_vincent_pressure']?.state === 'high';
+        const color = tooHard ? '#ff6b6b' : pct >= 100 ? '#4ade80' : '#7aa2ff';
+        const quadrants = [1, 2, 3, 4].map(q =>
+          `<div style="width:8px;height:8px;border-radius:2px;background:${running && q === sector ? color : q < sector || pct >= 100 ? 'rgba(74,222,128,0.7)' : 'rgba(255,255,255,0.12)'}"></div>`).join('');
+        return `<div style="width:86px;height:86px;border-radius:50%;
+                  background:conic-gradient(${color} ${pct * 3.6}deg, rgba(255,255,255,0.08) 0);
+                  display:flex;align-items:center;justify-content:center">
+                  <div style="width:70px;height:70px;border-radius:50%;background:#121828;display:flex;flex-direction:column;
+                    align-items:center;justify-content:center;gap:4px">
+                    <span style="font-size:18px;font-weight:700">${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}</span>
+                    <div style="display:grid;grid-template-columns:8px 8px;gap:2px">${quadrants}</div>
+                  </div>
+                </div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"ring n" "ring l"'
+      - grid-template-columns: auto 1fr
+      - column-gap: 16px
+    card:
+      - height: 112px
+    name:
+      - align-self: end
+      - font-size: 17px
+    label:
+      - align-self: start
+      - white-space: normal
+      - text-align: left
+
+
+# Tab in de menubalk van Media. Licht op als je op die pagina bent (variables.path).
+tab:
+  template: glass
+  variables:
+    path: ""
+  styles:
+    grid:
+      - grid-template-areas: '"i" "n"'
+      - row-gap: 4px
+    card:
+      - height: 62px
+      - padding: 8px 4px
+      - background: |
+          [[[
+            // De energiekaart (www/energiestroom.js) hoort bij de Energie-pagina's, waar altijd tabs staan; ?v= ophogen na een wijziging van dat bestand
+            if (!window.huisEnergiestroom) { window.huisEnergiestroom = import('/local/huis/energiestroom.js?v=16').catch(() => null); }
+            return window.location.pathname === variables.path ? 'rgba(255, 176, 96, 0.22)' : 'rgba(255, 255, 255, 0.05)';
+          ]]]
+      - border: |
+          [[[ return window.location.pathname === variables.path ? '1px solid rgba(255, 176, 96, 0.5)' : '1px solid rgba(255, 255, 255, 0.08)'; ]]]
+    img_cell:
+      - background: transparent
+    icon:
+      - width: 22px
+      - color: '[[[ return window.location.pathname === variables.path ? "var(--accent-color)" : "var(--secondary-text-color)"; ]]]'
+    name:
+      - justify-self: center
+      - font-size: 12px
+      - font-weight: 500
+
+# Persoon in de weer-hero: foto (of letter), naam, telefoonbatterij en thuis/weg/slaapt (met afstand en richting).
+# Tik zet slapen aan of uit (variables.sleeping), lang drukken toont de persoon.
+# Optioneel: variables.battery / charging (telefoon) en distance / direction (Proximity-sensoren van de zone Thuis).
+hero_person:
+  show_icon: false
+  show_name: false
+  variables:
+    sleeping: null
+    working: null
+    battery: null
+    charging: null
+    distance: null
+    direction: null
+  tap_action:
+    action: javascript
+    haptic: medium
+    javascript: "[[[ hass.callService('input_boolean', 'toggle', { entity_id: variables.sleeping }); ]]]"
+  hold_action:
+    action: more-info
+  triggers_update: all
+  custom_fields:
+    pill: |
+      [[[
+        const home = entity?.state === 'home';
+        const asleep = states[variables.sleeping]?.state === 'on';
+        const first = (entity?.attributes.friendly_name ?? '?').split(' ')[0];
+        const working = !asleep && states[variables.working]?.state === 'on';
+        let status = asleep ? 'Slaapt' : working ? (home ? 'Werkt thuis' : 'Aan het werk')
+          : home ? 'Thuis' : entity?.state === 'not_home' ? 'Weg' : entity?.state ?? '';
+
+        // Onderweg: afstand tot huis en of de persoon naar huis komt. De richting alleen buiten alle zones: in een zone (werk)
+        // wipt de GPS een paar meter heen en weer en springt de sensor tientallen keren per dag op towards en away_from.
+        const d = states[variables.distance];
+        const meters = parseFloat(d?.state) * (d?.attributes.unit_of_measurement === 'km' ? 1000 : 1);
+        if (!home && !isNaN(meters)) {
+          const dist = meters >= 1000 ? `${(meters / 1000).toFixed(meters >= 10000 ? 0 : 1).replace('.', ',')} km` : `${Math.round(meters)} m`;
+          const dir = entity?.state === 'not_home' ? ({ towards: ' · komt eraan', away_from: ' · gaat weg' }[states[variables.direction]?.state] ?? '') : '';
+          status = `${working ? 'Werkt · ' : ''}${dist}${dir}`;
+        }
+
+        // Telefoonbatterij: klein, rood als hij bijna leeg is, bliksem als hij laadt
+        const level = parseInt(states[variables.battery]?.state);
+        const charging = ['on', 'charging'].includes(states[variables.charging]?.state);
+        const batteryHtml = isNaN(level) ? '' : ` · <span style="color:${level <= 20 && !charging ? '#ff6b6b' : 'inherit'}">${charging ? '⚡' : '🔋'}${level}%</span>`;
+
+        const ring = asleep ? 'rgba(167,139,250,0.9)' : working ? 'rgba(251,191,36,0.9)' : home ? 'rgba(74,222,128,0.8)' : 'rgba(255,255,255,0.15)';
+        const avatar = entity?.attributes.entity_picture
+          ? `<img src="${entity.attributes.entity_picture}" style="width:30px;height:30px;border-radius:50%;object-fit:cover">`
+          : `<div style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,0.2);display:flex;
+               align-items:center;justify-content:center;font-weight:700">${first[0]}</div>`;
+        return `<div style="display:flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-radius:20px;
+                  background:rgba(0,0,0,0.3);backdrop-filter:blur(8px);color:#fff;box-shadow:inset 0 0 0 2px ${ring}">
+                  ${avatar}
+                  <div style="line-height:1.15;text-align:left">
+                    <div style="font-size:13px;font-weight:600;white-space:nowrap">${first}</div>
+                    <div style="font-size:11px;opacity:0.85;white-space:nowrap">${asleep ? '😴 ' : working ? '💼 ' : ''}${status}${batteryHtml}</div>
+                  </div>
+                </div>`;
+      ]]]
+  styles:
+    card:
+      - cursor: pointer
+      - background: none
+      - border: none
+      - box-shadow: none
+      - backdrop-filter: none
+      - padding: 0
+      - overflow: visible
+    grid:
+      - grid-template-areas: '"pill"'
+# De batterij van de tablet (Galaxy Tab S6) als klein label naast de personen in de weerkaart. Alleen zichtbaar voor
+# een gebruiker met "dashboard" in de naam: het account waarmee de tablet is ingelogd. Rood als hij bijna leeg is en
+# niet laadt, met een bliksem als hij laadt.
+hero_tablet:
+  show_icon: false
+  show_name: false
+  entity: sensor.tab_s6_van_vincent_batterij
+  triggers_update:
+    - sensor.tab_s6_van_vincent_batterij
+    - binary_sensor.tab_s6_van_vincent_op_voeding_aangesloten
+  tap_action:
+    action: more-info
+  custom_fields:
+    pill: |
+      [[[
+        const level = parseInt(entity?.state);
+        const charging = states['binary_sensor.tab_s6_van_vincent_op_voeding_aangesloten']?.state === 'on';
+        const low = !isNaN(level) && level <= 20 && !charging;
+        const icon = charging ? 'mdi:battery-charging' : isNaN(level) ? 'mdi:battery-unknown'
+          : `mdi:battery${level >= 95 ? '' : `-${Math.max(10, Math.round(level / 10) * 10)}`}`;
+        return `<div style="display:flex;align-items:center;gap:6px;padding:4px 12px 4px 8px;border-radius:20px;height:30px;box-sizing:content-box;
+                  background:rgba(0,0,0,0.3);backdrop-filter:blur(8px);color:#fff;box-shadow:inset 0 0 0 2px ${low ? 'rgba(255,107,107,0.9)' : 'rgba(255,255,255,0.15)'}">
+                  <ha-icon icon="mdi:tablet" style="--mdc-icon-size:18px;opacity:0.85"></ha-icon>
+                  <div style="line-height:1.15;text-align:left">
+                    <div style="font-size:13px;font-weight:600;white-space:nowrap">Tablet</div>
+                    <div style="font-size:11px;white-space:nowrap;color:${low ? '#ff6b6b' : 'inherit'};display:flex;align-items:center;gap:2px">
+                      <ha-icon icon="${icon}" style="--mdc-icon-size:13px"></ha-icon>${isNaN(level) ? '?' : `${level}%`}</div>
+                  </div>
+                </div>`;
+      ]]]
+  styles:
+    card:
+      - display: '[[[ return /dashboard/i.test(user?.name ?? "") ? "block" : "none"; ]]]'
+      - cursor: pointer
+      - background: none
+      - border: none
+      - box-shadow: none
+      - backdrop-filter: none
+      - padding: 0
+      - overflow: visible
+    grid:
+      - grid-template-areas: '"pill"'
+
+# Wat er nu speelt, voor iedere kaart die muziek laat zien (template: [..., music_now] en dan variables.now).
+# Eerst de speakers zelf: speelt een speaker, dan staat er muziek aan, van welk Spotify-account of welke app ook (de
+# speaker geeft zelf titel, artiest en hoes door). Groepen gaan voor (speelt het hele huis, dan "Hele huis"). Speelt geen
+# speaker, dan Vincents eigen Spotify-account, bijvoorbeeld op de pc. Niets: null.
+music_now:
+  triggers_update: all
+  variables:
+    all: |
+      [[[
+        window.huisMuziekLijst3 = window.huisMuziekLijst3 ?? (states => {
+          const speakers = [['media_player.hele_huis', 'Hele huis'], ['media_player.friends_speakers', 'Gang'], ['media_player.woonkamer', 'Woonkamer'],
+            ['media_player.keuken_speaker_cast', 'Keuken'], ['media_player.badkamer_speaker_cast', 'Badkamer'], ['media_player.hub_vincent', 'Slaapkamer'],
+            ['media_player.gang_speaker_1_cast', 'Gang'], ['media_player.gang_speaker_2_cast', 'Gang'], ['media_player.woonkamer_samsung_soundbar_hw_q950a', 'Soundbar']];
+          const from = (s, room, app, kind) => ({ entity: s.entity_id, room, title: s.attributes.media_title, picture: s.attributes.entity_picture, kind,
+            artist: s.attributes.media_artist ?? s.attributes.media_album_artist, app: app ?? s.attributes.app_name });
+          const items = [];
+          for (const [id, room] of speakers) if (states[id]?.state === 'playing') items.push(from(states[id], room, undefined, 'speaker'));
+          // Met Music Assistant aan ook de spelers van Music Assistant die spelen (dezelfde muziek als op de speaker is een rij)
+          if (states['input_boolean.gebruik_music_assistant']?.state === 'on')
+            for (const s of Object.values(states))
+              if (s.entity_id.startsWith('media_player.') && s.attributes.mass_player_type && s.state === 'playing')
+                {
+                  // Speelt de speler iets van buiten de wachtrij van Music Assistant (Spotify op de tv), dan bedien je het apparaat zelf: Music Assistant kan dat niet
+                  const extern = !/music assistant/i.test(s.attributes.source ?? '');
+                  const alt = extern ? Object.values(states).find(x => x.entity_id !== s.entity_id && x.entity_id.startsWith('media_player.') && !x.attributes.mass_player_type
+                    && x.attributes.friendly_name === s.attributes.friendly_name && ['playing', 'paused'].includes(x.state)) : null;
+                  items.push({ ...from(s, s.attributes.friendly_name, extern && s.attributes.source ? s.attributes.source : 'Music Assistant', 'speaker'), entity: alt ? alt.entity_id : s.entity_id });
+                }
+          // Elk Spotify-account dat speelt (niet SpotifyPlus): de naam is het eerste woord na "Spotify"
+          for (const s of Object.values(states))
+            if (/^media_player\.spotify_/.test(s.entity_id) && s.state === 'playing'
+                // Speelt het Spotify-account via Music Assistant, dan bedien je de speler van Music Assistant: bij Spotify zelf is er dan geen apparaat om te hervatten
+                && !(states['input_boolean.gebruik_music_assistant']?.state === 'on' && /music assistant/i.test(s.attributes.source ?? '')))
+              items.push(from(s, s.attributes.source, 'Spotify · ' + String(s.attributes.friendly_name ?? '').replace(/^Spotify\s+/i, '').split(' ')[0], 'spotify'));
+          // Dezelfde muziek op een speaker en in een account is een keer: de speaker zegt waar, het account van wie, en het account is wat je bedient
+          const groups = new Map();
+          for (const it of items) {
+            const key = `${it.title}|${it.artist}`;
+            const g = groups.get(key);
+            if (!g) { groups.set(key, { ...it, rooms: it.kind === 'speaker' ? [it.room] : [], device: it.kind === 'spotify' ? it.room : null }); continue; }
+            if (it.kind === 'speaker' && !g.rooms.includes(it.room)) g.rooms.push(it.room);
+            if (it.kind === 'spotify') { g.entity = it.entity; g.app = it.app; g.device = it.room; }
+            g.picture = g.picture ?? it.picture;
+          }
+          return [...groups.values()].map(g => ({ ...g, room: g.rooms.length ? g.rooms.join(' + ') : g.device }));
+        });
+        return window.huisMuziekLijst3(states);
+      ]]]
+    now: |
+      [[[
+        window.huisMuziekLijst3 = window.huisMuziekLijst3 ?? (states => {
+          const speakers = [['media_player.hele_huis', 'Hele huis'], ['media_player.friends_speakers', 'Gang'], ['media_player.woonkamer', 'Woonkamer'],
+            ['media_player.keuken_speaker_cast', 'Keuken'], ['media_player.badkamer_speaker_cast', 'Badkamer'], ['media_player.hub_vincent', 'Slaapkamer'],
+            ['media_player.gang_speaker_1_cast', 'Gang'], ['media_player.gang_speaker_2_cast', 'Gang'], ['media_player.woonkamer_samsung_soundbar_hw_q950a', 'Soundbar']];
+          const from = (s, room, app, kind) => ({ entity: s.entity_id, room, title: s.attributes.media_title, picture: s.attributes.entity_picture, kind,
+            artist: s.attributes.media_artist ?? s.attributes.media_album_artist, app: app ?? s.attributes.app_name });
+          const items = [];
+          for (const [id, room] of speakers) if (states[id]?.state === 'playing') items.push(from(states[id], room, undefined, 'speaker'));
+          // Met Music Assistant aan ook de spelers van Music Assistant die spelen (dezelfde muziek als op de speaker is een rij)
+          if (states['input_boolean.gebruik_music_assistant']?.state === 'on')
+            for (const s of Object.values(states))
+              if (s.entity_id.startsWith('media_player.') && s.attributes.mass_player_type && s.state === 'playing')
+                {
+                  // Speelt de speler iets van buiten de wachtrij van Music Assistant (Spotify op de tv), dan bedien je het apparaat zelf: Music Assistant kan dat niet
+                  const extern = !/music assistant/i.test(s.attributes.source ?? '');
+                  const alt = extern ? Object.values(states).find(x => x.entity_id !== s.entity_id && x.entity_id.startsWith('media_player.') && !x.attributes.mass_player_type
+                    && x.attributes.friendly_name === s.attributes.friendly_name && ['playing', 'paused'].includes(x.state)) : null;
+                  items.push({ ...from(s, s.attributes.friendly_name, extern && s.attributes.source ? s.attributes.source : 'Music Assistant', 'speaker'), entity: alt ? alt.entity_id : s.entity_id });
+                }
+          // Elk Spotify-account dat speelt (niet SpotifyPlus): de naam is het eerste woord na "Spotify"
+          for (const s of Object.values(states))
+            if (/^media_player\.spotify_/.test(s.entity_id) && s.state === 'playing'
+                // Speelt het Spotify-account via Music Assistant, dan bedien je de speler van Music Assistant: bij Spotify zelf is er dan geen apparaat om te hervatten
+                && !(states['input_boolean.gebruik_music_assistant']?.state === 'on' && /music assistant/i.test(s.attributes.source ?? '')))
+              items.push(from(s, s.attributes.source, 'Spotify · ' + String(s.attributes.friendly_name ?? '').replace(/^Spotify\s+/i, '').split(' ')[0], 'spotify'));
+          // Dezelfde muziek op een speaker en in een account is een keer: de speaker zegt waar, het account van wie, en het account is wat je bedient
+          const groups = new Map();
+          for (const it of items) {
+            const key = `${it.title}|${it.artist}`;
+            const g = groups.get(key);
+            if (!g) { groups.set(key, { ...it, rooms: it.kind === 'speaker' ? [it.room] : [], device: it.kind === 'spotify' ? it.room : null }); continue; }
+            if (it.kind === 'speaker' && !g.rooms.includes(it.room)) g.rooms.push(it.room);
+            if (it.kind === 'spotify') { g.entity = it.entity; g.app = it.app; g.device = it.room; }
+            g.picture = g.picture ?? it.picture;
+          }
+          return [...groups.values()].map(g => ({ ...g, room: g.rooms.length ? g.rooms.join(' + ') : g.device }));
+        });
+        return window.huisMuziekLijst3(states)[0] ?? null;
+      ]]]
+
+# De kaart "wat speelt er nu": voor alles wat speelt een rij met hoes, titel en artiest, in welke kamer en met welk account of welke app.
+# Dezelfde muziek op een speaker en in een Spotify-account is een rij. Tik = het scherm van die speler om alles te bedienen (volume,
+# wachtrij, bladeren, speaker kiezen), de knop rechts = pauze / verder. Zonder muziek "Stil", of de kaart is weg met hide_when_silent
+# (op Home en Media).
+music_now_card:
+  template: [glass, music_now]
+  show_icon: false
+  show_name: false
+  variables:
+    hide_when_silent: false
+  tap_action:
+    action: none
+  custom_fields:
+    body: |
+      [[[
+        const list = variables.all;
+        if (!list.length) return `<div style="display:flex;align-items:center;gap:12px;text-align:left;opacity:0.7">
+            <ha-icon icon="mdi:music-off" style="--mdc-icon-size:28px"></ha-icon><div><div style="font-weight:600">Stil</div>
+            <div style="font-size:12px">Er speelt nergens muziek</div></div></div>`;
+        window.huisMuziek = window.huisMuziek?.v2 ? window.huisMuziek : {
+          v2: true,
+          // (pointerup voor een scherm met aanraking, click voor de muis: een van de twee komt altijd aan, een tweede binnen 0,6 s telt niet)
+          open: id => {
+            if (Date.now() - (window.huisMuziekAt ?? 0) < 600) return;
+            window.huisMuziekAt = Date.now();
+            // De speler (www/muziek-speler.js): bedienen, bladeren, apparaat kiezen, Jam; ?v= ophogen na een wijziging van dat bestand
+            import('/local/huis/muziek-speler.js?v=15').then(m => m.open(id)).catch(() =>
+              document.querySelector('home-assistant').dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: id } })));
+          },
+          toggle: id => {
+            if (Date.now() - (window.huisMuziekAt ?? 0) < 600) return;
+            window.huisMuziekAt = Date.now();
+            document.querySelector('home-assistant').hass.callService('media_player', 'media_play_pause', { entity_id: id });
+          }
+        };
+        return `<div style="display:flex;flex-direction:column;gap:10px">${list.map(n => `<div style="position:relative;display:flex;align-items:center;gap:14px;text-align:left;min-height:72px;cursor:pointer;pointer-events:auto"
+              onpointerdown="this._x=event.clientX;this._y=event.clientY" onpointerup="if(Math.hypot(event.clientX-this._x,event.clientY-this._y)<10)window.huisMuziek.open('${n.entity}')" onclick="window.huisMuziek.open('${n.entity}')">
+            ${n.picture ? `<img src="${n.picture}" style="width:72px;height:72px;border-radius:14px;object-fit:cover;box-shadow:0 6px 18px rgba(0,0,0,0.35)">`
+              : `<div style="width:72px;height:72px;border-radius:14px;background:rgba(74,222,128,0.18);display:flex;align-items:center;justify-content:center">
+                   <ha-icon icon="mdi:music" style="--mdc-icon-size:30px;color:#4ade80"></ha-icon></div>`}
+            <div style="flex:1;min-width:0">
+              <div style="font-size:12px;color:#4ade80;font-weight:600">▶ ${[n.room, n.app].filter(Boolean).join(' · ')}</div>
+              <div style="font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n.title ?? 'Muziek'}</div>
+              <div style="font-size:13px;opacity:0.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n.artist ?? ''}</div>
+            </div>
+            <span style="padding:6px" onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation();window.huisMuziek.toggle('${n.entity}')" onclick="event.stopPropagation();window.huisMuziek.toggle('${n.entity}')"><ha-icon icon="mdi:pause-circle-outline" style="--mdc-icon-size:30px;opacity:0.8"></ha-icon></span></div>`).join('')}</div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 12px 14px
+      - display: |
+          [[[ return variables.hide_when_silent && !variables.all.length ? 'none' : 'block'; ]]]
+    custom_fields:
+      body:
+        - width: 100%
+
+# Mijn Spotify op de eigen pagina (variables.person = vincent of carleen): altijd het Spotify-account van die persoon (input_select.spotify_account_{persoon}),
+# ook als er niets speelt. Wat er speelt met hoes, titel, artiest en vorige / pauze / volgende; een tik op de kaart opent de speler (bedienen, bladeren,
+# zoeken, apparaat kiezen), en speelt er niets dan opent hij bij Bladeren zodat je meteen iets kunt kiezen.
+mijn_spotify:
+  template: glass
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  variables:
+    person: vincent
+  tap_action:
+    action: none
+  custom_fields:
+    body: |
+      [[[
+        const choice = String(states[`input_select.spotify_account_${variables.person}`]?.state ?? '').replace(/\s*\([^()]*\)\s*$/, '').trim().toLowerCase();
+        const spotifyPlayer = choice && choice !== 'standaard account'
+          ? Object.values(states).find(s => /^media_player\.spotify_/.test(s.entity_id) && String(s.attributes.friendly_name ?? '').toLowerCase() === `spotify ${choice}`)
+          : null;
+        // Met Music Assistant aan: de speler van Music Assistant die speelt (anders die van de keuken), met alle bronnen van Music Assistant
+        const maAan = states['input_boolean.gebruik_music_assistant']?.state === 'on';
+        const maSpelers = Object.values(states).filter(s => s.entity_id.startsWith('media_player.') && s.attributes.mass_player_type && s.state !== 'unavailable');
+        const player = maAan
+          ? ((maSpelers.find(s => s.state === 'playing' && !/tv|soundbar/i.test(s.attributes.friendly_name ?? '')) ?? maSpelers.find(s => s.state === 'playing')) ?? states['media_player.keuken_keuken'] ?? null)
+          : spotifyPlayer;
+        window.huisMijnSpotify = window.huisMijnSpotify ?? {
+          open: (id, tab) => {
+            if (Date.now() - (window.huisMijnSpotifyAt ?? 0) < 600) return;
+            window.huisMijnSpotifyAt = Date.now();
+            import('/local/huis/muziek-speler.js?v=15').then(m => m.open(id, tab));
+          },
+          press: (id, service) => {
+            if (Date.now() - (window.huisMijnSpotifyAt ?? 0) < 600) return;
+            window.huisMijnSpotifyAt = Date.now();
+            document.querySelector('home-assistant').hass.callService('media_player', service, { entity_id: id });
+          }
+        };
+        if (!player) return `<div style="display:flex;align-items:center;gap:12px;text-align:left;opacity:.85">
+            <ha-icon icon="mdi:spotify" style="--mdc-icon-size:32px;color:#ffb060"></ha-icon>
+            <div><div style="font-weight:700">Mijn Spotify</div><div style="font-size:12px;opacity:.75">Nog geen account gekoppeld: doe dat via de tegel Muziek hieronder.</div></div></div>`;
+        const a = player.attributes, playing = player.state === 'playing';
+        const hasTrack = !!a.media_title;
+        const id = player.entity_id;
+        const name = String(a.friendly_name ?? '').replace(/^Spotify\s+/i, '').split(' ')[0];
+        const press = service => `onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation();window.huisMijnSpotify.press('${id}','${service}')" onclick="event.stopPropagation();window.huisMijnSpotify.press('${id}','${service}')"`;
+        const button = (service, icon, big) => `<span ${press(service)} style="cursor:pointer;pointer-events:auto;width:${big ? 46 : 38}px;height:${big ? 46 : 38}px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+            background:${big ? '#1db954' : 'rgba(255,255,255,0.1)'};color:${big ? '#04130a' : 'inherit'}"><ha-icon icon="${icon}" style="--mdc-icon-size:${big ? 28 : 22}px"></ha-icon></span>`;
+        const cover = a.entity_picture
+          ? `<img src="${a.entity_picture}" style="width:56px;height:56px;border-radius:12px;object-fit:cover;flex:0 0 auto;box-shadow:0 4px 12px rgba(0,0,0,0.35)">`
+          : `<div style="width:56px;height:56px;border-radius:12px;flex:0 0 auto;background:rgba(29,185,84,0.16);display:flex;align-items:center;justify-content:center">
+               <ha-icon icon="mdi:spotify" style="--mdc-icon-size:30px;color:#1db954"></ha-icon></div>`;
+        const open = `onpointerdown="this._x=event.clientX;this._y=event.clientY" onpointerup="if(Math.hypot(event.clientX-this._x,event.clientY-this._y)<10)window.huisMijnSpotify.open('${id}','${hasTrack ? 'nu' : 'bladeren'}')" onclick="window.huisMijnSpotify.open('${id}','${hasTrack ? 'nu' : 'bladeren'}')"`;
+        const sub = hasTrack
+          ? [a.media_artist ?? a.media_album_artist, playing && a.source ? `op ${a.source}` : 'gepauzeerd'].filter(Boolean).join(' · ')
+          : 'Tik om muziek te kiezen';
+        return `<div ${open} style="display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer;pointer-events:auto">
+            ${cover}
+            <div style="flex:1;min-width:0;line-height:1.3">
+              <div style="font-size:12px;color:#1db954;font-weight:600">${playing ? '▶ ' : ''}${maAan ? 'Music Assistant · ' + (a.friendly_name ?? '') : 'Spotify · ' + name}</div>
+              <div style="font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hasTrack ? a.media_title : 'Niets aan het spelen'}</div>
+              <div style="font-size:13px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sub}</div>
+            </div>
+            ${hasTrack ? `<div style="display:flex;align-items:center;gap:6px;flex:0 0 auto">${button('media_previous_track', 'mdi:skip-previous')}${button('media_play_pause', playing ? 'mdi:pause' : 'mdi:play', true)}${button('media_next_track', 'mdi:skip-next')}</div>`
+              : `<span style="flex:0 0 auto;padding:8px 14px;border-radius:14px;font-weight:600;background:rgba(29,185,84,0.2);border:1px solid rgba(29,185,84,0.6);color:#1db954">Kies muziek</span>`}
+          </div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 12px 14px
+    custom_fields:
+      body:
+        - width: 100%
+
+# Wat er nu in de Top 2000 draait (de integratie NPO Radio 2 Top 2000: media_player.top_2000_nu_gedraaid): hoes, positie in de lijst, titel en
+# artiest, en van wie de stem is als een van ons het nummer koos. Op Home onder de muziek en op Media → Top 2000; alleen zichtbaar als de
+# Top 2000 te zien is (sensor.top2000_dashboard, zie cards/top2000_nu.yaml). Tik opent de pagina Top 2000.
+top2000_nu:
+  template: glass
+  entity: media_player.top_2000_nu_gedraaid
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  variables:
+    accent: '#ffb060'
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/media-top2000
+  custom_fields:
+    body: |
+      [[[
+        const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const a = entity?.attributes ?? {};
+        const speelt = entity?.state === 'playing' && !!a.media_title;
+        const namen = (a.voted_by ?? []).map(id => String(states[id]?.attributes?.friendly_name ?? id.replace(/^person\./, '')).split(' ')[0]);
+        const cover = speelt && a.entity_picture
+          ? `<img src="${esc(a.entity_picture)}" style="width:72px;height:72px;border-radius:14px;object-fit:cover;flex:0 0 auto;box-shadow:0 6px 18px rgba(0,0,0,0.35)">`
+          : `<div style="width:72px;height:72px;border-radius:14px;flex:0 0 auto;background:rgba(255,176,96,0.18);display:flex;align-items:center;justify-content:center">
+               <ha-icon icon="mdi:radio" style="--mdc-icon-size:30px;color:#ffb060"></ha-icon></div>`;
+        const kop = !speelt ? 'Top 2000 · even geen muziek'
+          : a.top2000_position ? `▶ Top 2000 · #${a.top2000_position}` : '▶ Radio 2 · niet in de Top 2000';
+        const stem = namen.length ? `<div style="font-size:13px;font-weight:700;color:#ff7a9c">♥ Stem van ${esc(namen.join(' en '))}</div>` : '';
+        return `<div style="display:flex;align-items:center;gap:14px;text-align:left;min-height:72px;cursor:pointer">
+            ${cover}
+            <div style="flex:1;min-width:0">
+              <div style="font-size:12px;color:#ffb060;font-weight:600">${kop}</div>
+              <div style="font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${speelt ? esc(a.media_title) : 'Er draait nu geen nummer'}</div>
+              <div style="font-size:13px;opacity:0.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${speelt ? esc(a.media_artist) : 'Nieuws, een presentator of een pauze'}</div>
+              ${stem}
+            </div></div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 12px 14px
+    custom_fields:
+      body:
+        - width: 100%
+
+# De nummers waar wij op gestemd hebben (sensor.top_2000_stemmen van de integratie), per persoon op volgorde van uitzending: wanneer ze komen
+# (dag en tijd), de positie, en of ze al gedraaid zijn. Het eerstvolgende nummer van elk valt op. Vincent is blauw en Carleen roze, zoals op de
+# agenda. De stemmen zelf voeg je toe in de Top 2000-kaart (tabblad Lijst, tik een nummer, Gestemd door).
+# Standaard ingeklapt: de kop zegt hoeveel nummers er zijn en welk nummer als volgende komt, tik erop om de lijsten uit te klappen. Open of dicht
+# blijft zo als de kaart opnieuw getekend wordt (window.huisStemmenOpen); na het opnieuw laden van de pagina is hij weer dicht.
+top2000_stemmen:
+  template: glass
+  entity: sensor.top_2000_stemmen
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  variables:
+    accent: '#ffb060'
+  tap_action:
+    action: none
+  custom_fields:
+    body: |
+      [[[
+        const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const personen = [['person.vincent_maarschalkerweerd', 'Vincent', '91, 157, 255'], ['person.carleen', 'Carleen', '244, 114, 182']];
+        const perPersoon = entity?.attributes?.persons ?? {};
+        const nu = Date.now();
+        const dag = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Amsterdam' });
+        const tijd = new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+        const blok = ([id, naam, kleur]) => {
+          const tracks = perPersoon[id] ?? [];
+          const volgende = tracks.find(t => t.broadcast && Date.parse(t.broadcast) > nu);
+          const rij = t => {
+            const at = t.broadcast ? new Date(t.broadcast) : null;
+            const gedraaid = at && at.getTime() <= nu;
+            const wanneer = at ? `${dag.format(at)} · ${tijd.format(at)}` : 'tijd nog onbekend';
+            const eerstvolgende = t === volgende;
+            return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;
+                background:${eerstvolgende ? `rgba(${kleur}, 0.22)` : 'rgba(255,255,255,0.04)'};border:1px solid ${eerstvolgende ? `rgba(${kleur}, 0.6)` : 'transparent'};opacity:${gedraaid ? 0.55 : 1}">
+                <div style="flex:0 0 auto;min-width:92px;font-size:12px;font-weight:600">${eerstvolgende ? 'Volgende · ' : ''}${esc(wanneer)}</div>
+                <div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>#${t.position}</b> ${esc(t.artist)} – ${esc(t.title)}</div>
+                <ha-icon icon="${gedraaid ? 'mdi:check-circle-outline' : 'mdi:clock-outline'}" style="--mdc-icon-size:18px;flex:0 0 auto"></ha-icon></div>`;
+          };
+          return `<div style="flex:1 1 320px;min-width:0">
+              <div style="font-size:14px;font-weight:700;margin-bottom:8px;color:rgb(${kleur})">${naam} · ${tracks.length} ${tracks.length === 1 ? 'nummer' : 'nummers'}</div>
+              <div style="display:flex;flex-direction:column;gap:6px">${tracks.length ? tracks.map(rij).join('') : '<div style="font-size:12px;opacity:0.7">Nog geen nummers gekozen</div>'}</div></div>`;
+        };
+        const aantal = personen.map(([id, naam]) => `${naam} ${(perPersoon[id] ?? []).length}`).join(' · ');
+        const volgende = personen
+          .flatMap(([id, naam]) => (perPersoon[id] ?? []).map(t => ({ ...t, naam })))
+          .filter(t => t.broadcast && Date.parse(t.broadcast) > nu)
+          .sort((a, b) => Date.parse(a.broadcast) - Date.parse(b.broadcast))[0];
+        const volgendeRegel = volgende
+          ? `<span style="display:block;font-size:12px;font-weight:400;opacity:0.75;margin-top:2px">Volgende: ${esc(volgende.naam)} · ${dag.format(new Date(volgende.broadcast))} · ${tijd.format(new Date(volgende.broadcast))} · #${volgende.position} ${esc(volgende.artist)} – ${esc(volgende.title)}</span>`
+          : '';
+        const open = window.huisStemmenOpen ? 'open' : '';
+        // De kop vangt de tik zelf af: anders opent button-card er de tik-actie van de kaart bij
+        const stop = 'onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation()"';
+        return `<details ${open} ontoggle="window.huisStemmenOpen=this.open" style="pointer-events:auto;text-align:left">
+            <summary ${stop} style="pointer-events:auto;cursor:pointer;font-weight:700;padding:2px 0">Onze stemmen · ${esc(aantal)}${volgendeRegel}</summary>
+            <div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:12px">${personen.map(blok).join('')}</div></details>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 14px
+    custom_fields:
+      body:
+        - width: 100%
+
+# Verwachting per uur als strook die je horizontaal doorschuift: tijd, icoon, temperatuurlijn, regen (mm en kans).
+# Bron: sensor.weer_verwachting_per_uur (template-sensor met het attribuut forecast, zie README).
+forecast_strip:
+  template: glass
+  entity: sensor.weer_verwachting_per_uur
+  show_icon: false
+  show_name: false
+  # Tik schuift de strook 6 uur verder (aan het eind terug naar het begin), dubbeltik schuift terug.
+  # Dit loopt via button-card zelf; slepen en het muiswiel werken binnen button-card niet betrouwbaar.
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        const strip = this.shadowRoot?.querySelector('.strip');
+        if (!strip) return;
+        const atEnd = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4;
+        strip.scrollTo({ left: atEnd ? 0 : strip.scrollLeft + 348, behavior: 'smooth' });
+      ]]]
+  double_tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        const strip = this.shadowRoot?.querySelector('.strip');
+        if (strip) strip.scrollTo({ left: Math.max(0, strip.scrollLeft - 348), behavior: 'smooth' });
+      ]]]
+  custom_fields:
+    strip: |
+      [[[
+        const forecast = (entity?.attributes.forecast ?? []).slice(0, 48);
+        if (!forecast.length) return '<div style="opacity:.6;padding:8px">Nog geen verwachting. Voeg de template-sensor toe (zie README).</div>';
+        const icons = {
+          sunny: ['mdi:weather-sunny', '#ffd166'], 'clear-night': ['mdi:weather-night', '#c7d2fe'],
+          partlycloudy: ['mdi:weather-partly-cloudy', '#ffe08a'], cloudy: ['mdi:weather-cloudy', '#cbd5e1'],
+          rainy: ['mdi:weather-rainy', '#7aa2ff'], pouring: ['mdi:weather-pouring', '#5b8cff'],
+          lightning: ['mdi:weather-lightning', '#facc15'], 'lightning-rainy': ['mdi:weather-lightning-rainy', '#facc15'],
+          snowy: ['mdi:weather-snowy', '#e2e8f0'], 'snowy-rainy': ['mdi:weather-snowy-rainy', '#bfdbfe'],
+          fog: ['mdi:weather-fog', '#cbd5e1'], hail: ['mdi:weather-hail', '#bfdbfe'],
+          windy: ['mdi:weather-windy', '#cbd5e1'], 'windy-variant': ['mdi:weather-windy-variant', '#cbd5e1']
+        };
+        const days = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+        const col = 58;
+        const temps = forecast.map(f => parseFloat(f.temperature));
+        const min = Math.min(...temps), max = Math.max(...temps);
+        const y = t => 14 + (1 - (t - min) / Math.max(1, max - min)) * 46;
+        const points = temps.map((t, i) => `${i * col + col / 2},${y(t).toFixed(1)}`).join(' ');
+        const area = `0,74 ${points} ${forecast.length * col},74`;
+
+        const columns = forecast.map((f, i) => {
+          const d = new Date(f.datetime);
+          const hour = d.getHours();
+          const night = hour < 7 || hour >= 20;
+          let [icon, color] = icons[f.condition] ?? ['mdi:weather-cloudy', '#cbd5e1'];
+          if (f.condition === 'partlycloudy' && night) icon = 'mdi:weather-night-partly-cloudy';
+          const mm = parseFloat(f.precipitation) || 0;
+          const chance = f.precipitation_probability;
+          const bar = Math.min(28, mm * 7);
+          const label = i === 0 ? 'Nu' : hour === 0 ? days[d.getDay()] : `${String(hour).padStart(2, '0')}:00`;
+          return `<div style="flex:0 0 ${col}px;display:flex;flex-direction:column;align-items:center;scroll-snap-align:start;
+                    ${hour === 0 && i > 0 ? 'border-left:1px solid rgba(255,255,255,0.15);' : ''}">
+                    <span style="font-size:12px;${hour === 0 || i === 0 ? 'font-weight:700;color:var(--accent-color)' : 'opacity:.7'}">${label}</span>
+                    <ha-icon icon="${icon}" style="--mdc-icon-size:26px;color:${color};margin:6px 0 2px"></ha-icon>
+                    <div style="height:78px"></div>
+                    <div style="height:30px;display:flex;align-items:flex-end">
+                      <div style="width:18px;height:${bar}px;border-radius:4px 4px 0 0;background:linear-gradient(#7aa2ff,#3b6fe0)"></div>
+                    </div>
+                    <span style="font-size:11px;color:#9db8ff;height:14px">${mm > 0 ? mm.toFixed(1).replace('.', ',') : ''}</span>
+                    <span style="font-size:10px;opacity:.55;height:13px">${chance != null && chance > 0 ? chance + '%' : ''}</span>
+                  </div>`;
+        }).join('');
+
+        const labels = temps.map((t, i) =>
+          `<text x="${i * col + col / 2}" y="${(y(t) - 7).toFixed(1)}" text-anchor="middle" fill="#f2f4f8" font-size="12" font-weight="600">${Math.round(t)}°</text>
+           <circle cx="${i * col + col / 2}" cy="${y(t).toFixed(1)}" r="3" fill="#ffb060"/>`).join('');
+        // Pijltjes als hint: tik op de kaart schuift verder, dubbeltik terug
+        const arrow = (dir, icon) => `<div style="position:absolute;top:58px;${dir < 0 ? 'left:-4px' : 'right:-4px'};z-index:2;width:30px;height:30px;
+            border-radius:50%;pointer-events:none;display:flex;align-items:center;justify-content:center;
+            background:rgba(18,24,40,0.85);border:1px solid rgba(255,255,255,0.15)">
+            <ha-icon icon="${icon}" style="--mdc-icon-size:20px"></ha-icon></div>`;
+        return `<div style="font-size:11px;opacity:.5;text-align:right;margin:-4px 4px 6px">veeg of tik voor later · dubbeltik terug</div>
+                <div style="position:relative">${arrow(-1, 'mdi:chevron-left')}${arrow(1, 'mdi:chevron-right')}
+                <div class="strip" style="overflow-x:auto;overflow-y:hidden;touch-action:pan-x;-webkit-overflow-scrolling:touch;
+                  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.2) transparent;padding-bottom:6px">
+                  <div style="position:relative;width:${forecast.length * col}px">
+                    <div style="display:flex">${columns}</div>
+                    <svg width="${forecast.length * col}" height="78" style="position:absolute;left:0;top:50px;overflow:visible">
+                      <defs><linearGradient id="tempFill" x1="0" x2="0" y1="0" y2="1">
+                        <stop offset="0" stop-color="rgba(255,176,96,0.35)"/><stop offset="1" stop-color="rgba(255,176,96,0)"/>
+                      </linearGradient></defs>
+                      <polygon points="${area}" fill="url(#tempFill)"/>
+                      <polyline points="${points}" fill="none" stroke="#ffb060" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+                      ${labels}
+                    </svg>
+                  </div>
+                </div></div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 14px 10px 8px
+    grid:
+      - grid-template-areas: '"strip"'
+    custom_fields:
+      strip:
+        - display: block
+        - width: 100%
+        - overflow: hidden
+
+# Samenvatting bovenaan een pagina: icoon in een cirkel, een kop (aandachtspunten of "alles in orde") en korte info.
+# Per kaart: icon, name (kop), label (korte info) en variables.level ("ok", "warn" of "bad") voor de kleur.
+summary:
+  template: glass
+  triggers_update: all
+  show_label: true
+  variables:
+    level: ok
+  styles:
+    grid:
+      - grid-template-areas: '"i n" "i l"'
+      - grid-template-columns: auto 1fr
+      - column-gap: 16px
+    card:
+      - min-height: 96px
+      - padding: 18px
+    img_cell:
+      - width: 60px
+      - height: 60px
+      - border-radius: 50%
+      - background: |
+          [[[ return { bad: 'rgba(255, 107, 107, 0.2)', warn: 'rgba(255, 176, 96, 0.2)' }[variables.level] ?? 'rgba(74, 222, 128, 0.2)'; ]]]
+    icon:
+      - width: 34px
+      - color: '[[[ return { bad: "#ff6b6b", warn: "#ffb060" }[variables.level] ?? "#4ade80"; ]]]'
+    name:
+      - font-size: 18px
+      - white-space: normal
+      - text-align: left
+    label:
+      - font-size: 13px
+      - white-space: normal
+      - text-align: left
+
+# De kaart toont per persoon de route van de keuze van vandaag (Auto of OV, input_select.vervoer_{persoon}_{dag}), tussen 07:00 (of 4 uur voor
+# aankomst) en het midden van de werkdag voor de heenreis als de persoon thuis is, en daarna de terugreis als hij of zij niet thuis is.
+# Verkeer op de woon-werkroutes: met de auto (ANWB File: reistijd, files op de route en flitsers) en met het openbaar vervoer (9292 OV:
+# de eerstvolgende reis en de reizen daarna), per persoon met een route.
+# - variables.mode: 'auto' (Home) toont per persoon de route die nu telt, 'all' (Weer en verkeer) alle routes.
+# - Een file telt mee als hij op een weg van de route ligt, binnen het gebied tussen start en einde (+ ~3 km) en dezelfde kant op gaat
+#   (de lijn van de file wijst dezelfde kant op als de route). Flitsers hebben geen richting die we kunnen vergelijken: die tonen we
+#   met de richting van de ANWB.
+commute_card:
+  template: glass
+  triggers_update: all
+  variables:
+    mode: auto
+  show_icon: false
+  show_name: false
+  show_state: false
+  tap_action:
+    action: none
+  styles:
+    card:
+      - padding: 0
+      - background: none
+      - border: none
+      - box-shadow: none
+      - overflow: visible
+      - display: |
+          [[[
+            // De routes die nu getoond worden. Elke route van de ANWB-koppeling heeft een eigenaar (attribute person) en een richting;
+            // de richting volgt uit de naam ("werk" voor "thuis" = naar huis, "thuis" voor "werk" = naar kantoor), anders uit of hij thuis
+            // begint of eindigt. Een nieuwe route (ook van iemand anders) komt zo vanzelf bij. mode 'all' = alle routes, 'auto' = per
+            // persoon alleen de route die nu telt: op een kantoordag (niet vrij, niet op vakantie) de heenreis vanaf 07:00 zolang de persoon thuis is en
+            // de werkdag niet halverwege is (midden tussen werk_start en werk_eind), de terugreis zodra de persoon niet thuis is en het nog
+            // een uur is tot zijn vertrektijd (kantoor_vertrek van vandaag), tot 22:00.
+            const directionOf = s => {
+              const name = String(s.attributes.friendly_name ?? s.entity_id);
+              // Alleen een naam met werk (kantoor) én thuis (huis) is een route tussen die twee
+              const work = name.search(/(?<![a-z])(werk|kantoor)(?![a-z])/i), home = name.search(/(?<![a-z])(thuis|huis)(?![a-z])/i);
+              return work >= 0 && home >= 0 ? (work < home ? 'home' : 'work') : null;
+            };
+            const hoursOf = id => { const m = String(states[id]?.state ?? '').match(/^(\d+):(\d+)/); return m ? +m[1] + m[2] / 60 : null; };
+            const nowDate = new Date(), hourNow = nowDate.getHours() + nowDate.getMinutes() / 60;
+            const dayNames = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
+            // De tijden van vandaag uit de entities van OfficeTimes (kantoor_aankomst = 10 min voor de start, kantoor_vertrek = 10 min na het einde),
+            // als die over vandaag gaan; anders de werkuren van de persoon
+            const todayText = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
+            const targetOf = id => { const m = String(states[id]?.state ?? '').match(/^(\d{4}-\d{2}-\d{2}) (\d+):(\d+)/); return m && m[1] === todayText ? +m[2] + m[3] / 60 : null; };
+            const personKey = s => String(s.attributes.person).replace('person.', '').split('_')[0];
+            // Auto of OV: wat voor vandaag op de kaart is gekozen, anders de keuze van deze weekdag (per weekdag in te stellen)
+            const chosenKind = s => { const today = states[`input_select.vervoer_vandaag_${personKey(s)}`]?.state; return today === 'OV' ? 'ov' : today === 'Auto' ? 'car' : states[`input_select.vervoer_${personKey(s)}_${dayNames[nowDate.getDay()]}`]?.state === 'OV' ? 'ov' : 'car'; };
+            const wanted = s => {
+              const key = personKey(s);
+              const office = states[`input_select.werkdag_${key}_${dayNames[nowDate.getDay()]}`]?.state === 'Kantoor'
+                && states[`input_boolean.vrij_${key}`]?.state !== 'on' && states[`input_boolean.vakantie_${key}`]?.state !== 'on' && states['input_boolean.onvacation']?.state !== 'on';
+              if (!office) return false;
+              // De heenreis alleen als de persoon thuis is; de terugreis als de persoon niet thuis is
+              const atHome = states[`input_boolean.away${key}`]?.state !== 'on';
+              const arrival = targetOf(`input_datetime.kantoor_aankomst_${key}`), leave = targetOf(`input_datetime.kantoor_vertrek_${key}`);
+              const start = arrival != null ? arrival + 10 / 60 : (hoursOf(`input_datetime.werk_start_${key}`) ?? 8.5);
+              const end = leave != null ? leave - 10 / 60 : (hoursOf(`input_datetime.werk_eind_${key}`) ?? 17);
+              const middle = (start + end) / 2;
+              const from = Math.max(7, (arrival ?? start) - 4);
+              // De terugreis staat er vanaf een uur voordat de persoon vertrekt (de ingestelde tijd van vandaag), tot 22:00
+              const homeFrom = (leave ?? end + 10 / 60) - 1;
+              return s.dir === (atHome ? 'work' : 'home') && (atHome ? hourNow >= from && hourNow < middle : hourNow >= homeFrom && hourNow < 22);
+            };
+            const asked = new URLSearchParams(window.location.search).get('reis');
+            const isAsked = s => asked === `${personKey(s)}-${s.dir}-${s.kind}`;
+            // Een afspraak ("C: Tandarts") begint binnen vier uur (of net begonnen): dan komen de overige routes van de persoon in beeld als hij thuis is
+            const appointmentSoon = key => {
+              // NetDaemon zet afspraak_route aan zes uur voor de afspraak als de persoon dan thuis is; daarna blijft het blok tot de afspraak voorbij is
+              // of de persoon op het station van Nijmegen aankwam
+              const m = String(states[`input_text.afspraak_${key}`]?.state ?? '').match(/\|(\d{4})-(\d{2})-(\d{2}) (\d+):(\d+)/);
+              if (!m || states[`input_boolean.afspraak_route_${key}`]?.state !== 'on' || states[`input_boolean.afspraak_aangekomen_${key}`]?.state === 'on') return false;
+              return nowDate < new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+            };
+            // Automatische afspraakroutes (AppointmentRoutes): blijven zichtbaar zolang de afspraak actief is
+            const autoAppointmentFor = s => {
+              const rid = s.attributes?.route_id;
+              if (!rid) return null;
+              return ['vincent', 'carleen', 'samen']
+                .map(k => states[`sensor.afspraak_vertrek_${k}`])
+                .find(st => st?.attributes?.actief && (st.attributes.route_heen_id === rid || st.attributes.route_terug_id === rid)) ?? null;
+            };
+            // Een route met alleen een werk- of thuisnaam (dir 'other') is geen werkroute: die is er voor als je een afspraak hebt
+            /* Een overige route (bijvoorbeeld bij een afspraak) is standaard met het OV: de auto komt pas in beeld als voor vandaag de auto is gekozen */ const otherKind = s => states[`input_select.vervoer_vandaag_${personKey(s)}`]?.state === 'Auto' ? 'car' : 'ov'; /* Een route van thuis naar de ander staat er alleen als de persoon thuis is, een route naar thuis alleen als de persoon weg is */ const otherPlace = (s, ap = null) => { const parts = String(s.attributes.friendly_name ?? '').replace(/^(9292|ANWB Route)\s+/i, '').split(/->|=>|→/).map(x => x.trim()); if (parts.length < 2) return true; const owner = ap?.attributes?.eigenaar; const away = owner === 'samen' ? (states['input_boolean.awayvincent']?.state === 'on' || states['input_boolean.awaycarleen']?.state === 'on') : states[`input_boolean.away${owner ?? personKey(s)}`]?.state === 'on'; if (/^(thuis|huis)$/i.test(parts[0])) return !away; if (/^(thuis|huis)\b/i.test(parts[1])) return away; return true; }; /* "Niet tonen" bij een overige route geldt voor de afspraak waarvoor hij kwam: een andere afspraak laat hem weer zien */ const hiddenFor = key => { const h = String(states[`input_text.afspraak_verborgen_${key}`]?.state ?? ''); return h !== '' && h !== 'unknown' && h === String(states[`input_text.afspraak_${key}`]?.state ?? ''); }; const flagged = s => s.dir === 'other' ? (autoAppointmentFor(s) ? false : hiddenFor(personKey(s))) : states[`input_boolean.reis_niet_${personKey(s)}_${s.dir}`]?.state === 'on';
+            const dirOrder = { work: 0, home: 1, other: 2 };
+            const candidates = Object.values(states)
+              .filter(s => /^sensor\.(anwb_route_.*_route|9292_.*_lijnen)$/.test(s.entity_id) && s.attributes.person)
+              .map(s => ({ entity_id: s.entity_id, attributes: s.attributes, dir: directionOf(s) ?? 'other', kind: s.entity_id.startsWith('sensor.9292_') ? 'ov' : 'car' }))
+              .filter(s => {
+                if (variables.mode === 'all' || isAsked(s)) return true;
+                if (s.dir !== 'other') return wanted(s);
+                const ap = autoAppointmentFor(s);
+                if (ap) return otherPlace(s, ap) && s.kind === (ap.attributes.vervoer === 'auto' ? 'car' : 'ov');
+                return appointmentSoon(personKey(s)) && s.kind === otherKind(s) && otherPlace(s);
+              })
+              .filter((s, i, all) => variables.mode === 'all' || isAsked(s) || s.dir === 'other' || s.kind === chosenKind(s)
+                || !all.some(o => o.attributes.person === s.attributes.person && o.dir === s.dir && o.kind === chosenKind(s)))
+              .sort((a, b) => String(a.attributes.person).localeCompare(String(b.attributes.person)) || dirOrder[a.dir] - dirOrder[b.dir] || (a.kind === 'car' ? -1 : 1));
+            // Een route die niet nodig is (bijvoorbeeld "komt niet thuis") is weg, behalve op Weer en verkeer: daar staat hij gedempt, om het ongedaan te maken
+            const rows = variables.mode === 'all' ? candidates : candidates.filter(s => !flagged(s));
+            // Wie nu een route zou moeten hebben maar er geen heeft in die richting krijgt een melding hoe je er een maakt
+            if (variables.mode !== 'all') {
+              const owners = new Set(Object.values(states).filter(s => /^sensor\.(anwb_route_.*_route|9292_.*_lijnen)$/.test(s.entity_id) && s.attributes.person).map(s => s.attributes.person));
+              for (const person of owners) {
+                const dir = states[`input_boolean.away${personKey({ attributes: { person } })}`]?.state !== 'on' ? 'work' : 'home';
+                if (wanted({ attributes: { person }, dir }) && !candidates.some(r => r.attributes.person === person && r.dir === dir))
+                  rows.push({ entity_id: '', attributes: { person }, dir, kind: 'missing' });
+              }
+            }
+
+            return rows.length ? 'block' : 'none';
+          ]]]
+    grid:
+      - grid-template-areas: '"traffic"'
+    custom_fields:
+      traffic:
+        - display: block
+        - width: 100%
+  custom_fields:
+    traffic: |
+      [[[
+        // De routes die nu getoond worden. Elke route van de ANWB-koppeling heeft een eigenaar (attribute person) en een richting;
+        // de richting volgt uit de naam ("werk" voor "thuis" = naar huis, "thuis" voor "werk" = naar kantoor), anders uit of hij thuis
+        // begint of eindigt. Een nieuwe route (ook van iemand anders) komt zo vanzelf bij. mode 'all' = alle routes, 'auto' = per
+        // persoon alleen de route die nu telt: op een kantoordag (niet vrij, niet op vakantie) de heenreis vanaf 07:00 zolang de persoon thuis is en
+        // de werkdag niet halverwege is (midden tussen werk_start en werk_eind), de terugreis zodra de persoon niet thuis is en het nog
+        // een uur is tot zijn vertrektijd (kantoor_vertrek van vandaag), tot 22:00.
+        const directionOf = s => {
+          const name = String(s.attributes.friendly_name ?? s.entity_id);
+          // Alleen een naam met werk (kantoor) én thuis (huis) is een route tussen die twee
+          const work = name.search(/(?<![a-z])(werk|kantoor)(?![a-z])/i), home = name.search(/(?<![a-z])(thuis|huis)(?![a-z])/i);
+          return work >= 0 && home >= 0 ? (work < home ? 'home' : 'work') : null;
+        };
+        const hoursOf = id => { const m = String(states[id]?.state ?? '').match(/^(\d+):(\d+)/); return m ? +m[1] + m[2] / 60 : null; };
+        const nowDate = new Date(), hourNow = nowDate.getHours() + nowDate.getMinutes() / 60;
+        const dayNames = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
+        // De tijden van vandaag uit de entities van OfficeTimes (kantoor_aankomst = 10 min voor de start, kantoor_vertrek = 10 min na het einde),
+        // als die over vandaag gaan; anders de werkuren van de persoon
+        const todayText = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
+        const targetOf = id => { const m = String(states[id]?.state ?? '').match(/^(\d{4}-\d{2}-\d{2}) (\d+):(\d+)/); return m && m[1] === todayText ? +m[2] + m[3] / 60 : null; };
+        const personKey = s => String(s.attributes.person).replace('person.', '').split('_')[0];
+        // Auto of OV: wat voor vandaag op de kaart is gekozen, anders de keuze van deze weekdag (per weekdag in te stellen)
+        const chosenKind = s => { const today = states[`input_select.vervoer_vandaag_${personKey(s)}`]?.state; return today === 'OV' ? 'ov' : today === 'Auto' ? 'car' : states[`input_select.vervoer_${personKey(s)}_${dayNames[nowDate.getDay()]}`]?.state === 'OV' ? 'ov' : 'car'; };
+        const wanted = s => {
+          const key = personKey(s);
+          const office = states[`input_select.werkdag_${key}_${dayNames[nowDate.getDay()]}`]?.state === 'Kantoor'
+            && states[`input_boolean.vrij_${key}`]?.state !== 'on' && states[`input_boolean.vakantie_${key}`]?.state !== 'on' && states['input_boolean.onvacation']?.state !== 'on';
+          if (!office) return false;
+          // De heenreis alleen als de persoon thuis is; de terugreis als de persoon niet thuis is
+          const atHome = states[`input_boolean.away${key}`]?.state !== 'on';
+          const arrival = targetOf(`input_datetime.kantoor_aankomst_${key}`), leave = targetOf(`input_datetime.kantoor_vertrek_${key}`);
+          const start = arrival != null ? arrival + 10 / 60 : (hoursOf(`input_datetime.werk_start_${key}`) ?? 8.5);
+          const end = leave != null ? leave - 10 / 60 : (hoursOf(`input_datetime.werk_eind_${key}`) ?? 17);
+          const middle = (start + end) / 2;
+          const from = Math.max(7, (arrival ?? start) - 4);
+          // De terugreis staat er vanaf een uur voordat de persoon vertrekt (de ingestelde tijd van vandaag), tot 22:00
+          const homeFrom = (leave ?? end + 10 / 60) - 1;
+          return s.dir === (atHome ? 'work' : 'home') && (atHome ? hourNow >= from && hourNow < middle : hourNow >= homeFrom && hourNow < 22);
+        };
+        const asked = new URLSearchParams(window.location.search).get('reis');
+        const isAsked = s => asked === `${personKey(s)}-${s.dir}-${s.kind}`;
+        // Een afspraak ("C: Tandarts") begint binnen vier uur (of net begonnen): dan komen de overige routes van de persoon in beeld als hij thuis is
+        const appointmentSoon = key => {
+          // NetDaemon zet afspraak_route aan zes uur voor de afspraak als de persoon dan thuis is; daarna blijft het blok tot de afspraak voorbij is
+          // of de persoon op het station van Nijmegen aankwam
+          const m = String(states[`input_text.afspraak_${key}`]?.state ?? '').match(/\|(\d{4})-(\d{2})-(\d{2}) (\d+):(\d+)/);
+          if (!m || states[`input_boolean.afspraak_route_${key}`]?.state !== 'on' || states[`input_boolean.afspraak_aangekomen_${key}`]?.state === 'on') return false;
+          return nowDate < new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+        };
+        // Automatische afspraakroutes (AppointmentRoutes): blijven zichtbaar zolang de afspraak actief is
+        const autoAppointmentFor = s => {
+          const rid = s.attributes?.route_id;
+          if (!rid) return null;
+          return ['vincent', 'carleen', 'samen']
+            .map(k => states[`sensor.afspraak_vertrek_${k}`])
+            .find(st => st?.attributes?.actief && (st.attributes.route_heen_id === rid || st.attributes.route_terug_id === rid)) ?? null;
+        };
+        // Een route met alleen een werk- of thuisnaam (dir 'other') is geen werkroute: die is er voor als je een afspraak hebt
+        /* Een overige route (bijvoorbeeld bij een afspraak) is standaard met het OV: de auto komt pas in beeld als voor vandaag de auto is gekozen */ const otherKind = s => states[`input_select.vervoer_vandaag_${personKey(s)}`]?.state === 'Auto' ? 'car' : 'ov'; /* Een route van thuis naar de ander staat er alleen als de persoon thuis is, een route naar thuis alleen als de persoon weg is */ const otherPlace = (s, ap = null) => { const parts = String(s.attributes.friendly_name ?? '').replace(/^(9292|ANWB Route)\s+/i, '').split(/->|=>|→/).map(x => x.trim()); if (parts.length < 2) return true; const owner = ap?.attributes?.eigenaar; const away = owner === 'samen' ? (states['input_boolean.awayvincent']?.state === 'on' || states['input_boolean.awaycarleen']?.state === 'on') : states[`input_boolean.away${owner ?? personKey(s)}`]?.state === 'on'; if (/^(thuis|huis)$/i.test(parts[0])) return !away; if (/^(thuis|huis)\b/i.test(parts[1])) return away; return true; }; /* "Niet tonen" bij een overige route geldt voor de afspraak waarvoor hij kwam: een andere afspraak laat hem weer zien */ const hiddenFor = key => { const h = String(states[`input_text.afspraak_verborgen_${key}`]?.state ?? ''); return h !== '' && h !== 'unknown' && h === String(states[`input_text.afspraak_${key}`]?.state ?? ''); }; const flagged = s => s.dir === 'other' ? (autoAppointmentFor(s) ? false : hiddenFor(personKey(s))) : states[`input_boolean.reis_niet_${personKey(s)}_${s.dir}`]?.state === 'on';
+        const dirOrder = { work: 0, home: 1, other: 2 };
+        const candidates = Object.values(states)
+          .filter(s => /^sensor\.(anwb_route_.*_route|9292_.*_lijnen)$/.test(s.entity_id) && s.attributes.person)
+          .map(s => ({ entity_id: s.entity_id, attributes: s.attributes, dir: directionOf(s) ?? 'other', kind: s.entity_id.startsWith('sensor.9292_') ? 'ov' : 'car' }))
+          .filter(s => {
+            if (variables.mode === 'all' || isAsked(s)) return true;
+            if (s.dir !== 'other') return wanted(s);
+            const ap = autoAppointmentFor(s);
+            if (ap) return otherPlace(s, ap) && s.kind === (ap.attributes.vervoer === 'auto' ? 'car' : 'ov');
+            return appointmentSoon(personKey(s)) && s.kind === otherKind(s) && otherPlace(s);
+          })
+          .filter((s, i, all) => variables.mode === 'all' || isAsked(s) || s.dir === 'other' || s.kind === chosenKind(s)
+            || !all.some(o => o.attributes.person === s.attributes.person && o.dir === s.dir && o.kind === chosenKind(s)))
+          .sort((a, b) => String(a.attributes.person).localeCompare(String(b.attributes.person)) || dirOrder[a.dir] - dirOrder[b.dir] || (a.kind === 'car' ? -1 : 1));
+        // Een route die niet nodig is (bijvoorbeeld "komt niet thuis") is weg, behalve op Weer en verkeer: daar staat hij gedempt, om het ongedaan te maken
+        const rows = variables.mode === 'all' ? candidates : candidates.filter(s => !flagged(s));
+        // Wie nu een route zou moeten hebben maar er geen heeft in die richting krijgt een melding hoe je er een maakt
+        if (variables.mode !== 'all') {
+          const owners = new Set(Object.values(states).filter(s => /^sensor\.(anwb_route_.*_route|9292_.*_lijnen)$/.test(s.entity_id) && s.attributes.person).map(s => s.attributes.person));
+          for (const person of owners) {
+            const dir = states[`input_boolean.away${personKey({ attributes: { person } })}`]?.state !== 'on' ? 'work' : 'home';
+            if (wanted({ attributes: { person }, dir }) && !candidates.some(r => r.attributes.person === person && r.dir === dir))
+              rows.push({ entity_id: '', attributes: { person }, dir, kind: 'missing' });
+          }
+        }
+
+        const clock = t => t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+        const margin = 0.03;
+        // De naam van een overige route zoals de eigenaar hem gaf (zonder 9292/ANWB, de eigenaar en Lijnen/Route)
+        const routeName = s => String(s.attributes.friendly_name ?? s.entity_id).replace(/^(9292|ANWB Route)\s+/i, '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+(Lijnen|Route)\s*$/i, '').trim();
+        // Begin en eind van een route: een OV-route kent zijn plaatsen (from/to), een autoroute alleen coördinaten: die krijgen de naam van de zone waar ze in of vlak bij liggen
+        const placeAt = point => {
+          if (!Array.isArray(point) || point.length < 2) return null;
+          const near = Object.values(states).filter(z => z.entity_id.startsWith('zone.') && z.attributes.latitude != null).map(z => {
+            const dLat = (z.attributes.latitude - point[0]) * 111320, dLon = (z.attributes.longitude - point[1]) * 111320 * Math.cos(point[0] * Math.PI / 180);
+            return { name: z.attributes.friendly_name, gap: Math.hypot(dLat, dLon) - (z.attributes.radius ?? 100) };
+          }).sort((a, b) => a.gap - b.gap)[0];
+          return near && near.gap < 500 ? near.name : null;
+        };
+        const endpointsOf = s => {
+          const from = s.kind === 'ov' ? s.attributes.from : placeAt(s.attributes.origin), to = s.kind === 'ov' ? s.attributes.to : placeAt(s.attributes.destination);
+          return from && to ? `<div style="font-size:12px;opacity:.8;margin:1px 0">📍 ${from} → ${to}</div>` : '';
+        };
+        const badgeOf = (s, color) => {
+          const icon = s.dir === 'work' ? 'mdi:office-building-outline' : s.dir === 'home' ? 'mdi:home-import-outline' : 'mdi:map-marker-path';
+          const picture = states[s.attributes.person]?.attributes.entity_picture;
+          return `<div style="position:relative;width:52px;height:52px;flex:0 0 52px">
+                    <div style="width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:${color}33;
+                      ${picture ? `background-image:url('${picture}');background-size:cover;background-position:center;` : ''}box-shadow:0 0 0 2px ${color}">
+                      ${picture ? '' : `<ha-icon icon="${icon}" style="--mdc-icon-size:26px;color:${color}"></ha-icon>`}
+                    </div>
+                    <div style="position:absolute;right:-4px;bottom:-4px;width:22px;height:22px;border-radius:50%;background:#1b2130;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px ${color}">
+                      <ha-icon icon="${icon}" style="--mdc-icon-size:14px;color:${color}"></ha-icon>
+                    </div>
+                  </div>`;
+        };
+        const modeIcon = mode => ({ Bus: '🚌', Tram: '🚋', Metro: '🚇', Ferry: '⛴️' })[mode] ?? '🚆';
+        // Een bus, tram of metro heet naar zijn lijnnummer; een trein naar zijn soort (het nummer is van de treinserie en zegt een reiziger niets)
+        const legLabel = l => ['Bus', 'Tram', 'Metro', 'Ferry'].includes(l.mode) ? `${modeIcon(l.mode)} ${l.line}`
+          : `${modeIcon(l.mode)} ${l.mode === 'FastTrain' ? 'Intercity' : l.mode === 'SlowTrain' ? 'Sprinter' : 'Trein'}`;
+        const hm = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60) % 60).padStart(2, '0')}`;
+        // Minuten leesbaar: 45 min, 1 u 22 min, 17 u 47 min, 2 dagen
+        const span = n => { n = Math.round(n); if (n < 60) return `${n} min`; if (n < 1440) return `${Math.floor(n / 60)} u${n % 60 ? ` ${n % 60} min` : ''}`; const d = Math.floor(n / 1440); return `${d} ${d === 1 ? 'dag' : 'dagen'}`; };
+        const timeOf = x => { const d = new Date(x); return isNaN(d) ? '' : clock(d); };
+
+        // Details in een venster: tik op een blok. De inhoud wordt bij het tekenen klaargezet, bij een OV-reis worden de stappen (haltes, spoor) bij het openen opgehaald
+        window.huisReisDetail = {};
+        const register = (s, title, html, journey = null) => {
+          const key = `${s.entity_id}|${s.dir}`;
+          window.huisReisDetail[key] = { title, html, journey };
+          // Ook onder "persoon-richting-soort" (carleen-work-ov), waar een link uit een WhatsApp-bericht naar verwijst
+          window.huisReisDetail[`${personKey(s)}-${s.dir}-${s.kind}`] = window.huisReisDetail[key];
+          return key;
+        };
+        window.huisReisLegs = detail => {
+          const late = x => { const m = Math.round((new Date(x?.real) - new Date(x?.time)) / 60000); return m >= 1 ? ` <span style="color:#ffb060">+${m}</span>` : ''; };
+          const at = x => timeOf(x?.real ?? x?.time);
+          const platformOf = (x, mode) => x?.platform ? ` · ${['Bus', 'Tram', 'Metro', 'Ferry'].includes(mode) ? 'perron' : 'spoor'} ${x.platform}` : '';
+          let previous = null, out = '';
+          for (const leg of detail?.legs ?? []) {
+            if (leg.mode === 'Walking') {
+              out += `<div style="margin:10px 0;opacity:.9">🚶 <b>${at(leg.from)}</b> Loop naar ${leg.to?.name ?? ''}${leg.distance_m ? ` <span style="opacity:.7">(${Math.round(leg.distance_m / 10) * 10} m)</span>` : ''}</div>`;
+              continue;
+            }
+            if (previous) {
+              const wait = Math.round((new Date(leg.from?.real ?? leg.from?.time) - new Date(previous.to?.real ?? previous.to?.time)) / 60000);
+              out += `<div style="margin:10px 0;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,0.07)">🔁 Overstappen op <b>${leg.from?.name ?? ''}</b>: ${Math.max(0, wait)} min${previous.to?.platform && leg.from?.platform && previous.to.platform !== leg.from.platform ? ` · van spoor ${previous.to.platform} naar ${leg.from.platform}` : ''}</div>`;
+            }
+            // Niet elke halte, wel hoeveel er tussen zitten
+            const between = (leg.stops ?? []).filter(x => x.name !== leg.from?.name && x.name !== leg.to?.name).length;
+            const stops = between ? `<div style="opacity:.75;font-size:13px;padding-left:2px">… ${between} ${between === 1 ? 'halte' : 'haltes'}</div>` : '';
+            out += `<div style="margin:10px 0;border-left:3px solid ${leg.cancelled ? '#ff6b6b' : '#7aa2ff'};padding:2px 0 2px 12px">
+              <div>${legLabel({ mode: leg.mode, line: leg.line })} <b>${at(leg.from)}</b>${late(leg.from)}${leg.destination ? ` richting ${leg.destination}` : ''}</div>
+              <div style="opacity:.8;font-size:13px">vanaf ${leg.from?.name ?? ''}${platformOf(leg.from, leg.mode)}</div>
+              ${stops}
+              <div style="margin-top:2px"><b>${at(leg.to)}</b>${late(leg.to)} &nbsp;${leg.to?.name ?? ''}${platformOf(leg.to, leg.mode)}</div>
+              ${leg.cancelled ? '<div style="color:#ff6b6b">❌ Deze rit vervalt</div>' : ''}
+              ${(leg.disruptions ?? []).slice(0, 2).map(m => `<div style="color:#ffb060;font-size:13px">⚠️ ${m}</div>`).join('')}
+            </div>`;
+            previous = leg;
+          }
+          const last = (detail?.legs ?? []).slice(-1)[0];
+          return out + (last?.to ? `<div style="margin-top:12px;font-weight:700">🏁 Aankomst ${at(last.to)} ${last.to.name ?? ''}</div>` : '');
+        };
+        // Een kaart in een venster in het midden van het scherm: de ANWB-kaart (files) of de 9292-kaart (OV-reizen), met eventueel een route al geselecteerd.
+        // De kaarten lezen window.anwbFileShowRoute / window.ov9292ShowRoute ({ slug, person }) en selecteren die route.
+        window.huisKaartOpen = (kind, route = null) => {
+          document.getElementById('huis-kaart')?.remove();
+          const ov = kind === 'ov';
+          const el = document.createElement('div');
+          el.id = 'huis-kaart';
+          el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,8,16,0.8);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+          el.innerHTML = `<div style="width:min(1100px,100%);max-height:92vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:14px 16px 16px;color:#f2f4f8">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+                <div style="font-size:18px;font-weight:700">${ov ? 'Kaart van de OV-reizen (9292)' : 'Files, werkzaamheden en flitsers (ANWB)'}</div>
+                <span id="huis-kaart-sluit" style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
+              <div id="huis-kaart-inhoud"></div></div>`;
+          document.body.appendChild(el);
+          el.addEventListener('click', e => { if (e.target === el || e.target.id === 'huis-kaart-sluit') el.remove(); });
+          const tag = ov ? 'ov-9292-card' : 'anwb-file-map-card';
+          if (!customElements.get(tag)) {
+            el.querySelector('#huis-kaart-inhoud').textContent = ov ? 'De 9292-kaart is niet geladen.' : 'De ANWB-kaart is niet geladen.';
+            return;
+          }
+          if (route) window[ov ? 'ov9292ShowRoute' : 'anwbFileShowRoute'] = route;
+          const card = document.createElement(tag);
+          card.setConfig(ov ? { show_edit: false, height: 560 } : { radius_km: 20, height: 560 });
+          el.querySelector('#huis-kaart-inhoud').appendChild(card);
+          card.hass = document.querySelector('home-assistant').hass;
+          const refresh = setInterval(() => { if (!el.isConnected) clearInterval(refresh); else card.hass = document.querySelector('home-assistant').hass; }, 5000);
+          if (route) setTimeout(() => window.dispatchEvent(new CustomEvent(ov ? 'ov-9292-show-route' : 'anwb-file-show-route')), 1500);
+        };
+        window.huisReisMap = (entityId, person) => {
+          if (Date.now() - (window.huisReisMapAt ?? 0) < 600) return;
+          window.huisReisMapAt = Date.now();
+          document.getElementById('huis-reis')?.remove();
+          window.huisKaartOpen('anwb', { slug: entityId.replace(/^sensor\.anwb_route_/, '').replace(/_route$/, ''), person });
+        };
+        // Stappen van één reis uitklappen (ophalen bij 9292), met de knop om die reis te nemen
+        window.huisReisTrip = async (key, i) => {
+          const d = window.huisReisDetail[key], x = d.journey.trips[i], box = document.getElementById(`huis-reis-rit-${i}`);
+          if (!box) return;
+          if (box.style.display !== 'none') { box.style.display = 'none'; return; }
+          box.style.display = 'block';
+          if (box.dataset.loaded) return;
+          box.dataset.loaded = '1';
+          box.innerHTML = '<div style="opacity:.7">Stappen ophalen…</div>';
+          let steps = '<div style="opacity:.7">De stappen en het spoor zijn nu niet op te halen.</div>';
+          try {
+            if (x.id) steps = window.huisReisLegs(await document.querySelector('home-assistant').hass.callWS({ type: 'ov_9292/journey', journey_id: x.id, route_id: d.journey.routeId }));
+          } catch (e) { /* de korte weergave blijft */ }
+          const chosenNow = x.planned === d.journey.chosen;
+          box.innerHTML = `${steps}<div style="margin-top:10px"><span style="display:inline-block;padding:8px 18px;border-radius:14px;cursor:pointer;font-weight:600;background:rgba(122,162,255,0.25);border:1px solid rgba(147,178,255,0.45)" onclick="window.huisReisChoose('${key}',${i})">${chosenNow ? 'Gekozen: tik om weer automatisch te kiezen' : 'Deze reis nemen'}</span></div>`;
+        };
+        window.huisReisChoose = (key, i) => {
+          const d = window.huisReisDetail[key], x = d.journey.trips[i];
+          const value = x.planned === d.journey.chosen ? '' : x.planned;
+          document.querySelector('home-assistant').hass.callService('input_text', 'set_value', { entity_id: d.journey.choiceId, value });
+          d.journey.chosen = value;
+          d.journey.trips.forEach((y, j) => {
+            const mark = document.getElementById(`huis-reis-vink-${j}`);
+            if (mark) mark.textContent = y.planned === value ? '✓ Gekozen' : '';
+            const box = document.getElementById(`huis-reis-rit-${j}`);
+            if (box) delete box.dataset.loaded;
+            if (box && box.style.display !== 'none') window.huisReisTrip(key, j), window.huisReisTrip(key, j);
+          });
+        };
+        window.huisReisOpen = async key => {
+          const d = window.huisReisDetail?.[key];
+          if (!d || Date.now() - (window.huisReisOpenedAt ?? 0) < 600) return;
+          window.huisReisOpenedAt = Date.now();
+          document.getElementById('huis-reis')?.remove();
+          const el = document.createElement('div');
+          el.id = 'huis-reis';
+          el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,8,16,0.8);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+          el.innerHTML = `<div style="width:min(640px,100%);max-height:86vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:18px 20px 24px;color:#f2f4f8;font-size:14px;line-height:1.45;text-align:left">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <div style="font-size:18px;font-weight:700">${d.title}</div>
+                <span id="huis-reis-sluit" style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
+              <div id="huis-reis-inhoud">${d.html}</div></div>`;
+          document.body.appendChild(el);
+          el.addEventListener('click', e => { if (e.target === el || e.target.id === 'huis-reis-sluit') el.remove(); });
+          if (d.journey?.trips) {
+            // Een OV-reis: alle reizen onder elkaar; een tik op een reis klapt de stappen uit, daar kies je "Deze reis nemen"
+            const rows = d.journey.trips.map((x, i) => `<div style="border-top:1px solid rgba(255,255,255,0.08)">
+                <div style="padding:8px 0;cursor:pointer" onclick="window.huisReisTrip('${key}',${i})">
+                  <span id="huis-reis-vink-${i}" style="float:right;color:#4ade80;font-weight:600">${x.planned === d.journey.chosen ? '✓ Gekozen' : ''}</span>${x.html}</div>
+                <div id="huis-reis-rit-${i}" style="display:none;padding:0 0 10px 0"></div></div>`).join('');
+            el.querySelector('#huis-reis-inhoud').innerHTML = `${d.html}<div style="font-weight:600;margin-bottom:2px">Reizen (tik voor de stappen)</div>${rows}`;
+          }
+        };
+        // Een blok opent het venster bij een tik (niet bij vegen)
+        // (pointerup voor een scherm met aanraking, click voor de muis: één van de twee komt altijd aan, een tweede binnen 0,6 s telt niet)
+        const blockAttrs = key => `onpointerdown="this._x=event.clientX;this._y=event.clientY" onpointerup="if(Math.hypot(event.clientX-this._x,event.clientY-this._y)<10)window.huisReisOpen('${key}')" onclick="window.huisReisOpen('${key}')"`;
+        window.huisReisForward = (key, name, el, route = '', self = false) => {
+          if (Date.now() - (window.huisReisForwardedAt ?? 0) < 600) return;
+          window.huisReisForwardedAt = Date.now();
+          const hass = document.querySelector('home-assistant').hass;
+          // Een overige route: eerst zeggen welke, daarna pas drukken (leeg = de route van de dag)
+          const current = hass.states[`input_text.reis_doorsturen_route_${key}`]?.state;
+          if (route || (current && current !== 'unknown')) hass.callService('input_text', 'set_value', { entity_id: `input_text.reis_doorsturen_route_${key}`, value: route });
+          setTimeout(() => hass.callService('input_button', 'press', { entity_id: `input_button.reis_doorsturen${self ? '_zelf' : ''}_${key}` }), route || current ? 400 : 0);
+          el.querySelector('span').textContent = self ? `Verstuurd naar ${name}` : `Doorgestuurd naar ${name}`;
+          el.querySelector('ha-icon').setAttribute('icon', 'mdi:check-circle');
+        };
+        // Openbaar vervoer (9292 OV): de eerstvolgende reis met de lijnen, vertraging of een vervallen reis, en de reizen daarna
+        const ovCard = s => {
+          const title = s.dir === 'work' ? 'naar kantoor' : s.dir === 'home' ? 'naar huis' : routeName(s);
+          const ownerName = (states[s.attributes.person]?.attributes.friendly_name ?? '').split(' ')[0];
+          const trips = (s.attributes.upcoming ?? []).filter(t => new Date(t.departure_actual).getTime() >= Date.now() - 60000);
+          // De reizen die net voor de gewenste tijd vertrekken (uit de integratie), voor wie eerder weg wil of moet
+          const earlier = (s.attributes.earlier ?? []).filter(t => new Date(t.departure_actual).getTime() >= Date.now() - 60000);
+          // De gekozen reis (venster van de reis, "Deze reis nemen"): het vertrek volgens de dienstregeling van vandaag, dus ook bij vertraging dezelfde
+          const stamp = x => { const d = new Date(new Date(x.departure_actual).getTime() - (x.delay_min ?? 0) * 60000), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+          const choiceId = `input_text.reis_keuze_${personKey(s)}_${s.dir}`;
+          const choice = String(states[choiceId]?.state ?? '');
+          const chosen = choice.startsWith(todayText) ? [...earlier, ...trips].find(x => stamp(x) === choice) : null;
+          const next = chosen ?? trips[0];
+          if (!next) {
+            return `<div style="display:flex;align-items:center;gap:14px;text-align:left">${badgeOf(s, '#94a3b8')}
+              <div><div style="font-size:12px;opacity:.65">${ownerName} · ${title} · OV</div><div style="font-size:14px;opacity:.8">Geen reis gevonden</div></div></div>`;
+          }
+          const delay = next.delay_min ?? 0;
+          const color = next.cancelled || delay >= 5 ? '#ff6b6b' : delay >= 1 ? '#ffb060' : '#4ade80';
+          const lines = (next.legs ?? []).filter(l => l.line).map(legLabel).join(' → ');
+          const departure = new Date(next.departure_actual);
+          const minutes = Math.max(0, Math.round((departure - Date.now()) / 60000));
+          const ap = s.dir === 'other' ? autoAppointmentFor(s) : null;
+          const apOut = ap && ap.attributes.route_heen_id === s.attributes.route_id;
+          const wantedTime = s.dir === 'other' ? null : targetOf(`input_datetime.${s.dir === 'work' ? 'kantoor_aankomst' : 'kantoor_vertrek'}_${personKey(s)}`);
+          const apLine = ap ? (apOut && ap.attributes.afspraak_tijd
+            ? `Afspraak om ${ap.attributes.afspraak_tijd} (${ap.attributes.marge_minuten ?? 10} min marge)`
+            : !apOut && ap.attributes.afspraak_eind ? `Terug vanaf ${ap.attributes.afspraak_eind}` : null) : null;
+          const later = trips.filter(t => t !== next).filter((t, i, all) => all.findIndex(o => o.departure_actual === t.departure_actual) === i).slice(0, 3).map(t => `${clock(new Date(t.departure_actual))}${t.cancelled ? ' ❌' : t.delay_min >= 1 ? ` (+${Math.round(t.delay_min)})` : ''}`).join(' · ');
+          const tripLine = tr => `<b>${clock(new Date(tr.departure_actual))}</b> → ${clock(new Date(tr.arrival))} · ${span(tr.duration_min)}${tr.transfers ? ` · ${tr.transfers} overstap${tr.transfers === 1 ? '' : 'pen'}` : ''}${tr.delay_min >= 1 ? ` <span style="color:#ffb060">+${Math.round(tr.delay_min)}</span>` : ''}${tr.cancelled ? ' ❌' : ''}<div style="opacity:.8;font-size:13px">${(tr.legs ?? []).filter(l => l.line).map(legLabel).join(' → ')}</div>`;
+          const earlierLine = earlier.filter(t => t !== next).map(t => `<b>${clock(new Date(t.departure_actual))}</b> → ${clock(new Date(t.arrival))}${t.cancelled ? ' ❌' : t.delay_min >= 1 ? ` (+${Math.round(t.delay_min)})` : ''}`).join(' · ');
+          const slug = routeName(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+          const mapButton = `<div style="margin:4px 0 12px"><span style="display:inline-block;padding:7px 16px;border-radius:14px;cursor:pointer;background:rgba(122,162,255,0.25);border:1px solid rgba(147,178,255,0.45);font-weight:600" onclick="document.getElementById('huis-reis')?.remove();window.huisKaartOpen('ov',{slug:'${slug}',person:'${s.attributes.person}'})">🗺️ Kaart van deze reis</span></div>`;
+          const modalHtml = endpointsOf(s) + mapButton + (wantedTime == null ? (apLine ? `<div style="font-weight:600;color:#7aa2ff;margin-bottom:6px">${apLine}</div>` : '') : `<div style="font-weight:600;color:#7aa2ff;margin-bottom:6px">${s.dir === 'work' ? 'Op kantoor om' : 'Weg van kantoor om'} ${hm(wantedTime)}</div>`);
+          const key = register(s, `${ownerName} · ${title} · OV`, modalHtml, {
+            routeId: s.attributes.route_id, choiceId, chosen: chosen ? choice : '',
+            trips: [...earlier, ...trips].map(x => ({ id: x.id, planned: stamp(x), html: tripLine(x) }))
+          });
+          return `<div ${blockAttrs(key)} style="display:flex;align-items:center;gap:14px;text-align:left">${badgeOf(s, color)}
+                    <div style="line-height:1.35;min-width:0">
+                      <div style="font-size:12px;opacity:.65">${ownerName} · ${title} · OV</div>
+                      ${endpointsOf(s)}
+                      <div style="font-size:18px;font-weight:700">${span(next.duration_min)}
+                        <span style="font-size:13px;font-weight:500;color:${color}">${next.cancelled ? 'vervalt' : delay >= 1 ? `+${Math.round(delay)} min` : 'op tijd'}</span></div>
+                      <div style="font-size:13px;opacity:.85">Vertrek ${clock(departure)} (over ${span(minutes)}) · aankomst ${clock(new Date(next.arrival))}${next.transfers ? ` · ${next.transfers} overstap${next.transfers === 1 ? '' : 'pen'}` : ''}</div>
+                      ${wantedTime == null ? (apLine ? `<div style="font-size:13px;font-weight:600;color:#7aa2ff">${apLine}</div>` : '') : `<div style="font-size:13px;font-weight:600;color:#7aa2ff">${s.dir === 'work' ? 'Op kantoor om' : 'Weg van kantoor om'} ${hm(wantedTime)}</div>`}
+                      ${lines ? `<div style="font-size:12px;opacity:.85">${lines}</div>` : ''}
+                      ${chosen ? `<div style="font-size:12px;color:#7aa2ff">✓ Jouw gekozen reis</div>` : ''}
+                      ${earlierLine ? `<div style="font-size:13px;color:#ffd479">Eerder: ${earlierLine}</div>` : ''}
+                      ${later ? `<div style="font-size:12px;opacity:.7">Daarna: ${later}</div>` : ''}
+                    </div>
+                  </div>`;
+        };
+        const missingCard = s => {
+          const name = (states[s.attributes.person]?.attributes.friendly_name ?? '').split(' ')[0];
+          const toWork = s.dir === 'work';
+          return `<div style="display:flex;align-items:center;gap:14px;text-align:left">${badgeOf(s, '#94a3b8')}
+            <div style="line-height:1.35;min-width:0">
+              <div style="font-size:12px;opacity:.65">${name} · ${toWork ? 'naar kantoor' : 'naar huis'}</div>
+              <div style="font-size:14px;font-weight:600">Nog geen route ${toWork ? 'naar kantoor' : 'naar huis'}</div>
+              <div style="font-size:12px;opacity:.75">Maak een route (ANWB of 9292 OV) met ${name} als eigenaar en in de naam ${toWork ? '"Thuis" vóór "Werk"' : '"Werk" vóór "Thuis"'}, bijvoorbeeld "${toWork ? 'Thuis -> Werk' : 'Werk -> Thuis'}".</div>
+            </div></div>`;
+        };
+        const card = s => {
+          if (s.kind === 'missing') return missingCard(s);
+          if (s.kind === 'ov') return ovCard(s);
+          const toWork = s.dir === 'work';
+          const prefix = s.entity_id.replace(/_route$/, '');
+          const title = s.dir === 'other' ? routeName(s) : toWork ? 'Naar kantoor' : 'Naar huis';
+          const owner = states[s.attributes.person];
+          const ownerName = (owner?.attributes.friendly_name ?? '').split(' ')[0];
+          const picture = owner?.attributes.entity_picture;
+          // Na het verlaten van het werk blijft de route naar huis staan zoals hij toen was (NetDaemon, CommuteReport): reistijd, vertraging en aankomst veranderen onderweg niet meer
+          const frozen = (() => { if (s.dir !== 'home') return null; try { const f = JSON.parse(states[`input_text.reis_vast_${personKey(s)}`]?.state ?? ''); return f?.date === todayText ? f : null; } catch (e) { return null; } })();
+          const duration = frozen ? frozen.duration : parseFloat(states[`${prefix}_reistijd`]?.state);
+          const route = s.attributes;
+          const badge = color => badgeOf(s, color);
+          if (isNaN(duration)) {
+            return `<div style="display:flex;align-items:center;gap:14px;text-align:left">${badge('#94a3b8')}
+              <div><div style="font-size:12px;opacity:.65">${ownerName} · ${title.toLowerCase()}</div><div style="font-size:14px;opacity:.8">Verkeersinformatie niet beschikbaar</div></div></div>`;
+          }
+          const normal = frozen ? frozen.normal : parseFloat(states[`${prefix}_reistijd`].attributes.normal_duration_min) || duration;
+          const delay = frozen ? frozen.delay : parseFloat(states[`${prefix}_vertraging`]?.state) || Math.max(0, duration - normal);
+          const arrival = frozen ? new Date(frozen.arrival) : new Date(states[`${prefix}_aankomsttijd`]?.state);
+          const via = route.via ?? [], o = route.origin ?? [0, 0], d = route.destination ?? [0, 0];
+          const inArea = (lat, lon) => lat >= Math.min(o[0], d[0]) - margin && lat <= Math.max(o[0], d[0]) + margin
+            && lon >= Math.min(o[1], d[1]) - margin && lon <= Math.max(o[1], d[1]) + margin;
+          const geo = Object.values(states).filter(g => g.entity_id.startsWith('geo_location.') && g.attributes.source === 'anwb_file' && via.includes(g.attributes.road));
+          const jams = geo.filter(g => g.attributes.category === 'jams').filter(g => {
+            const p = g.attributes.path ?? [];
+            if (!(p.length ? p.some(([la, lo]) => inArea(la, lo)) : inArea(g.attributes.latitude, g.attributes.longitude))) return false;
+            if (p.length < 2) return true;
+            return (p[p.length - 1][0] - p[0][0]) * (d[0] - o[0]) + (p[p.length - 1][1] - p[0][1]) * (d[1] - o[1]) > 0;
+          }).sort((a, b) => (b.attributes.delay_min ?? 0) - (a.attributes.delay_min ?? 0));
+          const radars = geo.filter(g => g.attributes.category === 'radars' && inArea(g.attributes.latitude, g.attributes.longitude));
+          // De route is de snelste die de ANWB vindt: heeft hij geen vertraging terwijl de files op zijn wegen die wel hebben, dan rijdt hij eromheen
+          const jamDelay = jams.reduce((n, j) => n + (j.attributes.delay_min ?? 0), 0);
+          const goesAround = jamDelay >= 5 && delay < Math.max(3, jamDelay * 0.25);
+          // Advies: wanneer vertrekken om op tijd te zijn (heenreis of afspraak), of wanneer je van kantoor weg kunt (terugreis)
+          const ap = s.dir === 'other' ? autoAppointmentFor(s) : null;
+          const apOut = ap && ap.attributes.route_heen_id === s.attributes.route_id;
+          const apStart = ap && apOut && ap.attributes.afspraak_start_iso ? new Date(ap.attributes.afspraak_start_iso) : null;
+          const apTarget = apStart && !isNaN(apStart) ? new Date(apStart.getTime() - (ap.attributes.marge_minuten ?? 10) * 60000) : null;
+          const apLeave = apTarget ? new Date(apTarget.getTime() - duration * 60000) : null;
+          const wantedTime = s.dir === 'other' ? null : targetOf(`input_datetime.${toWork ? 'kantoor_aankomst' : 'kantoor_vertrek'}_${personKey(s)}`);
+          const leaveBy = wantedTime == null ? null : wantedTime - duration / 60;
+          const advice = ap ? (apLeave && nowDate < apStart
+            ? `<div style="font-size:13px;font-weight:600;color:#7aa2ff">Advies: ${apLeave <= nowDate ? 'nu vertrekken' : 'vertrek om ' + clock(apLeave)} (afspraak ${ap.attributes.afspraak_tijd}, ${ap.attributes.marge_minuten ?? 10} min marge)</div>`
+            : (!apOut && ap.attributes.afspraak_eind ? `<div style="font-size:13px;font-weight:600;color:#7aa2ff">Terug vanaf ${ap.attributes.afspraak_eind}</div>` : ''))
+            : (wantedTime == null || (toWork && hourNow > wantedTime) ? ''
+              : toWork ? `<div style="font-size:13px;font-weight:600;color:#7aa2ff">Advies: ${leaveBy < hourNow ? 'nu vertrekken' : 'vertrek om ' + hm(leaveBy)} (op kantoor om ${hm(wantedTime)})</div>`
+              : `<div style="font-size:13px;font-weight:600;color:#7aa2ff">Weg van kantoor om ${hm(wantedTime)}</div>`);
+          const color = delay >= 10 ? '#ff6b6b' : goesAround ? '#a3e635' : delay >= 3 || jams.length ? '#ffb060' : '#4ade80';
+          const status = jams.length ? `${jams.length} ${jams.length === 1 ? 'file' : 'files'} op ${goesAround ? 'de wegen van je route, de route rijdt eromheen' : 'je route'}`
+            : delay >= 3 ? 'Drukker dan normaal' : 'Geen files op je route';
+          const jamLines = jams.slice(0, 3).map(j => {
+            const a = j.attributes, since = a.start ? ` · sinds ${clock(new Date(a.start))}` : '';
+            return `<div style="font-size:12px;opacity:.85">• ${a.road} ${a.from}–${a.to}${a.length_km ? ` · ${String(a.length_km).replace('.', ',')} km` : ''}${a.delay_min ? ` · +${a.delay_min} min` : ''}${since}</div>`;
+          }).join('');
+          const radarLine = radars.length
+            ? `<div style="font-size:12px;opacity:.85">📸 ${radars.length} ${radars.length === 1 ? 'flitser' : 'flitsers'}: ${radars.slice(0, 3).map(r => `${r.attributes.road} ${r.attributes.from}`).join(', ')}</div>` : '';
+          const km = v => String(v).replace('.', ',');
+          const distance = parseFloat(states[`${prefix}_afstand`]?.state);
+          const jamDetail = jams.map(j => { const a = j.attributes; return `<div style="padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)"><b>${a.road}</b> ${a.from} → ${a.to}<div style="opacity:.85;font-size:13px">${a.direction ? a.direction.replace(/ - /g, ' → ') + ' · ' : ''}${a.length_km ? km(a.length_km) + ' km · ' : ''}${a.delay_min ? '+' + a.delay_min + ' min · ' : ''}${a.start ? 'sinds ' + clock(new Date(a.start)) : ''}</div>${a.reason ? `<div style="opacity:.7;font-size:13px">${a.reason}</div>` : ''}</div>`; }).join('') || '<div style="opacity:.7">Geen files op de wegen van je route.</div>';
+          const radarDetail = radars.map(r => { const a = r.attributes; return `<div style="padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)">📸 <b>${a.road}</b> ${a.from}<div style="opacity:.85;font-size:13px">${a.direction ? 'richting ' + String(a.direction).split(' - ').slice(-1)[0] : ''}${a.reason ? ' · ' + a.reason : ''}</div></div>`; }).join('') || '<div style="opacity:.7">Geen flitsers gemeld op je route.</div>';
+          const altDetail = (route.alternatives ?? []).map(a => `<div style="padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)">via ${(a.via ?? []).join(' · ')} · <b>${Math.round(a.duration_min)} min</b><span style="opacity:.8"> (${a.difference_min <= 0 ? '' : '+'}${Math.round(a.difference_min)} min, ${km(a.distance_km)} km)</span></div>`).join('');
+          const modalHtml = endpointsOf(s) + `<div style="display:flex;flex-wrap:wrap;gap:18px;margin-bottom:10px"><div><div style="opacity:.65;font-size:12px">Reistijd</div><b style="font-size:20px">${span(duration)}</b>${delay >= 1 ? ` <span style="color:${color}">+${Math.round(delay)}</span>` : ''}</div><div><div style="opacity:.65;font-size:12px">Normaal</div><b style="font-size:20px">${span(normal)}</b></div>${isNaN(arrival) ? '' : `<div><div style="opacity:.65;font-size:12px">Aankomst</div><b style="font-size:20px">${clock(arrival)}</b></div>`}${isNaN(distance) ? '' : `<div><div style="opacity:.65;font-size:12px">Afstand</div><b style="font-size:20px">${km(distance)} km</b></div>`}</div>${via.length ? `<div style="opacity:.85">Via ${via.join(' · ')}</div>` : ''}${advice}<div style="font-weight:600;margin:14px 0 2px">Files op de wegen van je route</div>${jamDetail}<div style="font-weight:600;margin:14px 0 2px">Flitsers</div>${radarDetail}${altDetail ? `<div style="font-weight:600;margin:14px 0 2px">Andere routes</div>${altDetail}` : ''}<div style="margin-top:16px"><span style="display:inline-block;padding:7px 16px;border-radius:14px;cursor:pointer;background:rgba(122,162,255,0.25);border:1px solid rgba(147,178,255,0.45);font-weight:600" onpointerup="window.huisReisMap('${s.entity_id}','${s.attributes.person}')" onclick="window.huisReisMap('${s.entity_id}','${s.attributes.person}')">🗺️ Open de kaart met alle files</span></div>`;
+          const key = register(s, `${ownerName} · ${title.toLowerCase()}`, modalHtml);
+          return `<div ${blockAttrs(key)} style="display:flex;align-items:center;gap:14px;text-align:left">${badge(color)}
+                    <div style="line-height:1.35;min-width:0">
+                      <div style="font-size:12px;opacity:.65">${ownerName} · ${title.toLowerCase()}${via.length ? ' · via ' + via.join(' · ') : ''}</div>
+                      ${endpointsOf(s)}
+                      <div style="font-size:18px;font-weight:700">${span(duration)}
+                        <span style="font-size:13px;font-weight:500;color:${color}">${delay >= 1 ? `+${Math.round(delay)} min` : 'geen vertraging'}</span></div>
+                      <div style="font-size:13px;opacity:.85">${status}${isNaN(arrival) ? '' : ` · aankomst ${clock(arrival)}`}${frozen ? ` · vertrokken om ${clock(new Date(frozen.left))}` : ''}</div>
+                      ${advice}
+                      ${jamLines}${radarLine}
+                    </div>
+                  </div>`;
+        };
+        // "Stuur door": de verwachte tijden gaan per WhatsApp naar de ander (NetDaemon, input_button.reis_doorsturen_{persoon})
+        const forwardButton = s => {
+          if (s.kind === 'missing') return '';
+          const key = personKey(s);
+          const ownerName = key === 'vincent' ? 'Vincent' : 'Carleen';
+          const otherName = key === 'vincent' ? 'Carleen' : 'Vincent';
+          const route = s.dir === 'other' ? s.entity_id : '';
+          // Twee knoppen: naar de ander (doorsturen) en naar de eigenaar van de route zelf
+          const button = (self, name, label) => `<span style="display:inline-flex;align-items:center;gap:8px;padding:7px 16px 7px 12px;border-radius:14px;cursor:pointer;
+              font-size:13px;font-weight:600;color:#dbe7ff;background:linear-gradient(135deg, rgba(122,162,255,0.30), rgba(167,139,250,0.22));
+              border:1px solid rgba(147,178,255,0.45);box-shadow:0 2px 10px rgba(80,110,200,0.25)"
+            onpointerdown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()"
+            onpointerup="event.stopPropagation();window.huisReisForward('${key}','${name}',this,'${route}',${self})" onclick="event.stopPropagation();window.huisReisForward('${key}','${name}',this,'${route}',${self})">
+            <ha-icon icon="${self ? 'mdi:send' : 'mdi:share-variant'}" style="--mdc-icon-size:18px"></ha-icon><span>${label}</span></span>`;
+          return `<div style="display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:10px">${button(true, ownerName, `Stuur naar ${ownerName}`)}${button(false, otherName, `Stuur door naar ${otherName}`)}</div>`;
+        };
+        // De routes als blokken naast elkaar (op een smal scherm onder elkaar); een blok opent bij een tik zijn venster
+        // "Komt niet thuis" / "Gaat niet": de route is dan voor vandaag niet nodig en verdwijnt (NetDaemon zet hem 's nachts weer terug)
+        // "Niet tonen" bij een overige route: onthoudt de afspraak waarvoor hij kwam (input_text.afspraak_verborgen_{persoon}); nog eens tikken zet het terug
+        window.huisReisHide = person => {
+          if (Date.now() - (window.huisReisHideAt ?? 0) < 600) return;
+          window.huisReisHideAt = Date.now();
+          const st = document.querySelector('home-assistant').hass.states;
+          const current = String(st[`input_text.afspraak_${person}`]?.state ?? '');
+          const hidden = String(st[`input_text.afspraak_verborgen_${person}`]?.state ?? '');
+          document.querySelector('home-assistant').hass.callService('input_text', 'set_value', { entity_id: `input_text.afspraak_verborgen_${person}`, value: hidden === current ? '' : current });
+        };
+        window.huisReisSkip = entityId => {
+          if (Date.now() - (window.huisReisSkipAt ?? 0) < 600) return;
+          window.huisReisSkipAt = Date.now();
+          document.querySelector('home-assistant').hass.callService('input_boolean', 'toggle', { entity_id: entityId });
+        };
+        // "Komt met de auto" op de OV-kaart (of andersom): alleen voor vandaag; 's nachts staat het weer volgens het schema (NetDaemon, CommuteReport)
+        window.huisReisVervoer = (person, option) => {
+          if (Date.now() - (window.huisReisVervoerAt ?? 0) < 600) return;
+          window.huisReisVervoerAt = Date.now();
+          document.querySelector('home-assistant').hass.callService('input_select', 'select_option', { entity_id: `input_select.vervoer_vandaag_${person}`, option });
+        };
+        const kindStyle = s => s.dir === 'work' ? { label: 'Naar kantoor', rgb: '96,165,250', icon: 'mdi:office-building-outline' }
+          : s.dir === 'home' ? { label: 'Naar huis', rgb: '74,222,128', icon: 'mdi:home-import-outline' }
+          : { label: 'Overige route', rgb: '148,163,184', icon: 'mdi:map-marker-path' };
+        // Boven elke route: wat voor route het is, en bij een kantoorroute de knop om te zeggen dat het vandaag niet doorgaat
+        const toolbar = s => {
+          if (s.kind === 'missing') return '';
+          const k = kindStyle(s), person = personKey(s);
+          const skipped = flagged(s);
+          const name = (states[s.attributes.person]?.attributes.friendly_name ?? '').split(' ')[0];
+          const skipText = s.dir === 'home' ? `${name} komt niet thuis` : `${name} gaat niet`;
+          // Hoe de persoon vandaag komt: de kaart van het OV heeft "komt met de auto" (dan komt de ANWB-kaart in beeld), en terug naar het schema
+          const today = states[`input_select.vervoer_vandaag_${person}`]?.state;
+          const hasOv = Object.values(states).some(x => /^sensor\.9292_.*_lijnen$/.test(x.entity_id) && x.attributes.person === s.attributes.person && (directionOf(x) ?? 'other') === s.dir);
+          const chip = (text, option, active) => `<span style="cursor:pointer;font-size:12px;font-weight:600;padding:3px 10px;border-radius:10px;
+              color:${active ? '#4ade80' : 'rgba(255,255,255,0.75)'};border:1px solid ${active ? 'rgba(74,222,128,0.6)' : 'rgba(255,255,255,0.2)'}"
+              onpointerdown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onpointerup="event.stopPropagation();window.huisReisVervoer('${person}','${option}')"
+              onclick="event.stopPropagation();window.huisReisVervoer('${person}','${option}')">${text}</span>`;
+          // Een route die thuis begint ("Thuis -> ...", of naar kantoor) gaat de persoon met de auto of het OV; een route naar thuis komt hij
+          const first = String(s.attributes.friendly_name ?? '').replace(/^(9292|ANWB Route)\s+/i, '').split(/->|=>|→/)[0].trim();
+          const verb = s.dir === 'work' || /^(thuis|huis)$/i.test(first) ? 'gaat' : 'komt';
+          // Is de auto gekozen maar heeft de persoon geen autoroute in deze richting, dan blijft de OV-reis staan (er is niets anders te tonen):
+          // de knop laat dan zien dat de keuze er is, en met een tik ga je terug naar het schema
+          const carChosen = s.kind === 'ov' && today === 'Auto';
+          const vervoer = [
+            s.kind === 'ov' && today !== 'OV' && !carChosen ? chip(`${name} ${verb} met de auto`, 'Auto') : '',
+            carChosen ? chip(`✓ ${verb} met de auto · terug naar schema`, 'Volgens schema', true) : '',
+            s.kind === 'ov' && today === 'OV' ? chip(`✓ ${verb} met het OV · terug naar schema`, 'Volgens schema', true) + chip(`${name} ${verb} met de auto`, 'Auto') : '',
+            s.kind === 'car' && today === 'Auto' ? chip(`✓ ${verb} met de auto · terug naar schema`, 'Volgens schema', true) : '',
+            s.kind === 'car' && today !== 'Auto' && hasOv ? chip(`${name} ${verb} met het OV`, 'OV') : ''
+          ].join('');
+          const skip = `<span style="cursor:pointer;font-size:12px;font-weight:600;padding:3px 10px;border-radius:10px;
+              color:${skipped ? '#ffb060' : 'rgba(255,255,255,0.75)'};border:1px solid ${skipped ? 'rgba(255,176,96,0.6)' : 'rgba(255,255,255,0.2)'}"
+              onpointerdown="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onpointerup="event.stopPropagation();${s.dir === 'other' ? `window.huisReisHide('${person}')` : `window.huisReisSkip('input_boolean.reis_niet_${person}_${s.dir}')`}"
+              onclick="event.stopPropagation();${s.dir === 'other' ? `window.huisReisHide('${person}')` : `window.huisReisSkip('input_boolean.reis_niet_${person}_${s.dir}')`}">${skipped ? `✓ ${s.dir === 'other' ? 'verborgen' : skipText} · ongedaan maken` : (s.dir === 'other' ? 'Niet tonen' : skipText)}</span>`;
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:rgb(${k.rgb})">
+              <ha-icon icon="${k.icon}" style="--mdc-icon-size:16px"></ha-icon>${k.label}</span><span style="display:flex;flex-wrap:wrap;gap:6px">${vervoer}${skip}</span></div>`;
+        };
+        // Een route met zijn knoppen; gedempt als hij vandaag niet doorgaat
+        // Is de auto gekozen en is er geen autoroute in deze richting, dan staat de OV-reis er alleen ter info (gedempt, met uitleg)
+        const noCarRoute = s => s.kind === 'ov' && s.dir !== 'other' && states[`input_select.vervoer_vandaag_${personKey(s)}`]?.state === 'Auto'
+          && !Object.values(states).some(x => /^sensor\.anwb_route_.*_route$/.test(x.entity_id) && x.attributes.person === s.attributes.person && (directionOf(x) ?? 'other') === s.dir);
+        const noCarNote = s => !noCarRoute(s) ? '' : `<div style="font-size:12px;opacity:.8;margin:-4px 0 10px;text-align:left">${(states[s.attributes.person]?.attributes.friendly_name ?? '').split(' ')[0]} gaat met de auto, ook terug. Er is geen autoroute ${s.dir === 'work' ? 'naar kantoor' : 'naar huis'} ingesteld, daarom staat hier de OV-reis nog ter info.</div>`;
+        const rowOf = s => `<div style="opacity:${flagged(s) ? 0.45 : 1}">${toolbar(s)}${noCarNote(s)}<div style="opacity:${noCarRoute(s) ? 0.6 : 1}">${card(s)}</div>${forwardButton(s)}</div>`;
+        // Op Home elke route in een eigen blok, gekleurd naar het soort route (blauw naar kantoor, groen naar huis, grijs gestippeld overig)
+        const blockOf = s => {
+          const k = kindStyle(s);
+          return `<div style="min-width:0;display:flex"><div style="flex:1;min-width:0;box-sizing:border-box;padding:14px 16px;border-radius:24px;background:rgba(${k.rgb},0.08);
+            border:1px ${s.dir === 'other' ? 'dashed' : 'solid'} rgba(${k.rgb},0.35);box-shadow:0 8px 32px rgba(0,0,0,0.18);pointer-events:auto;${s.kind === 'missing' ? '' : 'cursor:pointer'}">${rowOf(s)}</div></div>`;
+        };
+        const blocks = list => `<div style="white-space:normal;overflow-wrap:anywhere;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px 20px">${list.map(blockOf).join('')}</div>`;
+        // Op Weer en verkeer één blok per persoon, naast elkaar (op een smal scherm onder elkaar), met de routes van die persoon erin
+        const perPerson = (list = rows) => `<div style="white-space:normal;overflow-wrap:anywhere;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;align-items:start">`
+          + [...new Set(list.map(r => r.attributes.person))].map(person => {
+            const owner = states[person], picture = owner?.attributes.entity_picture;
+            const mine = list.filter(r => r.attributes.person === person);
+            return `<div style="min-width:0;box-sizing:border-box;padding:14px 16px;border-radius:24px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.08);
+                box-shadow:0 8px 32px rgba(0,0,0,0.18);pointer-events:auto">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:17px;font-weight:700">
+                <span style="width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,0.12);${picture ? `background-image:url('${picture}');background-size:cover;background-position:center` : ''}"></span>
+                ${(owner?.attributes.friendly_name ?? '').split(' ')[0]}</div>
+              ${mine.map(s => { const k = kindStyle(s); return `<div style="padding:12px;margin-bottom:10px;border-radius:18px;background:rgba(${k.rgb},0.08);border:1px ${s.dir === 'other' ? 'dashed' : 'solid'} rgba(${k.rgb},0.3);${s.kind === 'missing' ? '' : 'cursor:pointer'}">${rowOf(s)}</div>`; }).join('')}
+            </div>`;
+          }).join('') + `</div>`;
+        // Op Weer en verkeer (eerst_relevant): bovenaan alleen wat nu telt, naar kantoor als de persoon thuis is en naar huis als de persoon niet thuis is;
+        // de rest (andere richting, overige routes) staat achter "Toon meer routes". Het open of dicht blijft bewaard als de kaart opnieuw getekend wordt.
+        const relevantNu = s => (s.dir === 'work' || s.dir === 'home')
+          && (s.dir === 'work') === (states[`input_boolean.away${personKey(s)}`]?.state !== 'on');
+        window.huisVerkeerMeerOpen = open => { window.huisVerkeerMeer = open; };
+        const overview = variables.mode === 'all' && variables.eerst_relevant
+          ? perPerson(rows.filter(relevantNu))
+            + (rows.some(s => !relevantNu(s))
+              ? `<details ${window.huisVerkeerMeer ? 'open' : ''} style="margin-top:14px;pointer-events:auto" ontoggle="window.huisVerkeerMeerOpen(this.open)">
+                  <summary onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation()" style="pointer-events:auto;cursor:pointer;font-weight:600;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,0.06);display:inline-block">Toon meer routes (${rows.filter(s => !relevantNu(s)).length})</summary>
+                  <div style="margin-top:12px">${perPerson(rows.filter(s => !relevantNu(s)))}</div></details>`
+              : '')
+          : variables.mode === 'all' ? perPerson() : blocks(rows);
+        // Een link uit een WhatsApp-bericht (?reis=carleen-work-ov) opent meteen het venster van die reis, één keer
+        if (asked && window.huisReisDetail[asked] && window.huisReisLastOpened !== asked) {
+          window.huisReisLastOpened = asked;
+          setTimeout(() => {
+            window.huisReisOpen(asked);
+            const url = new URL(window.location.href);
+            url.searchParams.delete('reis');
+            history.replaceState(null, '', url.toString());
+          }, 500);
+        }
+        return overview;
+      ]]]
+
+# Is het weer goed genoeg voor een buitenactiviteit? Per activiteit (hardlopen, wielrennen, wandelen, tuinieren, hockey) een cijfer per uur uit de
+# verwachting van de komende 24 uur (sensor.weer_verwachting_per_uur): temperatuur, wind en windstoten, regen, onweer en donker. Het cijfer is het product van
+# vier onderdelen van 0 tot 1, dus één slecht onderdeel (veel wind, onweer) maakt het uur slecht. Per activiteit staat nu het oordeel met de reden, het beste
+# moment en een balkje van de komende 24 uur. De grenzen staan hieronder in ACTIVITEITEN en zijn eenvoudig aan te passen (een eigen weer-app kan andere wegen).
+activiteiten_weer:
+  template: glass
+  triggers_update:
+    - sensor.weer_verwachting_per_uur
+    - sensor.weer_verwachting_hockey
+    - sun.sun
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: none
+  custom_fields:
+    body: |
+      [[[
+        const verwachting = a => (states[a.bron ?? 'sensor.weer_verwachting_per_uur']?.attributes.forecast?.length ? states[a.bron ?? 'sensor.weer_verwachting_per_uur'] : states['sensor.weer_verwachting_per_uur'])?.attributes.forecast ?? [];
+        const forecast = (states['sensor.weer_verwachting_per_uur']?.attributes.forecast ?? []).slice(0, 26);
+        if (!forecast.length) return '<div style="opacity:.6;padding:8px">Nog geen verwachting (zie de template-sensor in het README).</div>';
+        // De grenzen per activiteit. temp: onder lo of boven hi onmogelijk, tussen ideaalLaag en ideaalHoog perfect; wind en windstoten in km/h; regen in mm per uur
+        const ACTIVITEITEN = [
+          { naam: 'Hardlopen',   icon: 'mdi:run-fast',        kleur: '#4ade80', temp: [-5, 5, 16, 26], wind: [15, 40], stoot: [35, 65], regen: [0.3, 3],  donker: 0.6 },
+          { naam: 'Wielrennen',  icon: 'mdi:bike-fast',       kleur: '#38bdf8', temp: [2, 12, 22, 32], wind: [15, 32], stoot: [30, 55], regen: [0.1, 1.5], donker: 0.3 },
+          { naam: 'Wandelen',    icon: 'mdi:walk',            kleur: '#a78bfa', temp: [-8, 6, 20, 30], wind: [20, 45], stoot: [40, 70], regen: [0.5, 4],  donker: 0.6 },
+          { naam: 'Tuinieren',   icon: 'mdi:shovel',          kleur: '#84cc16', temp: [2, 10, 24, 32], wind: [25, 50], stoot: [45, 75], regen: [0.2, 2.5], donker: 0.2 },
+          { naam: 'Hockey',      icon: 'mdi:hockey-sticks',   kleur: '#ff7a9c', temp: [0, 8, 20, 28],  wind: [20, 40], stoot: [40, 60], regen: [0.5, 3],  donker: 0.3, afgelasten: true, bron: 'sensor.weer_verwachting_hockey', station: 'nijmegen', plek: 'Union' }
+        ];
+        const lineair = (x, goed, slecht) => goed === slecht ? 1 : Math.max(0, Math.min(1, (slecht - x) / (slecht - goed)));
+        const tempScore = (x, [lo, idLaag, idHoog, hi]) => x <= lo || x >= hi ? 0 : x < idLaag ? (x - lo) / (idLaag - lo) : x <= idHoog ? 1 : (hi - x) / (hi - idHoog);
+        // Zonsopkomst en zonsondergang als uur van de dag (de volgende keer dat ze komen, het tijdstip is elke dag bijna hetzelfde)
+        const uurVan = iso => { const d = new Date(iso); return isNaN(d) ? null : d.getHours() + d.getMinutes() / 60; };
+        const op = uurVan(states['sun.sun']?.attributes.next_rising) ?? 7.5, onder = uurVan(states['sun.sun']?.attributes.next_setting) ?? 17;
+        const beoordeel = (a, f) => {
+          const tijd = new Date(f.datetime), uur = tijd.getHours() + 0.5;
+          const t = parseFloat(f.temperature), w = parseFloat(f.wind_speed) || 0, st = parseFloat(f.wind_gust_speed) || w, r = parseFloat(f.precipitation) || 0;
+          const kans = parseFloat(f.precipitation_probability) || 0;
+          const onweer = ['lightning', 'lightning-rainy'].includes(f.condition);
+          const delen = {
+            temp: tempScore(t, a.temp), wind: lineair(w, a.wind[0], a.wind[1]), stoot: lineair(st, a.stoot[0], a.stoot[1]),
+            regen: lineair(r, a.regen[0], a.regen[1]) * (1 - Math.max(0, kans - 50) / 100 * 0.4), onweer: onweer ? 0 : 1
+          };
+          const donker = uur < op || uur >= onder;
+          const factor = donker ? a.donker : 1;
+          const cijfer = Math.round(100 * delen.temp * delen.wind * delen.stoot * delen.regen * delen.onweer * factor);
+          // De reden: het slechtste onderdeel
+          const [sleutel, waarde] = Object.entries(delen).sort((x, y) => x[1] - y[1])[0];
+          let reden = '';
+          if (cijfer >= 75) reden = donker ? 'prima, al is het donker' : `${Math.round(t)}°, weinig wind, droog`;
+          else if (donker && factor < 1 && waarde >= 0.75) reden = 'het is donker';
+          else reden = ({ temp: t < a.temp[1] ? `te koud (${Math.round(t)}°)` : `te warm (${Math.round(t)}°)`, wind: `veel wind (${Math.round(w)} km/h)`,
+            stoot: `windstoten tot ${Math.round(st)} km/h`, regen: `regen (${r.toFixed(1).replace('.', ',')} mm${kans >= 60 ? `, ${Math.round(kans)}% kans` : ''})`, onweer: 'onweer' })[sleutel];
+          return { cijfer, reden, tijd, donker, delen, factor, t, w, st, r, kans, onweer, f };
+        };
+        const oordeel = c => c >= 75 ? ['Top', '#4ade80'] : c >= 55 ? ['Goed', '#a3e635'] : c >= 35 ? ['Matig', '#ffb060'] : ['Slecht', '#ff6b6b'];
+        const uurtekst = d => `${String(d.getHours()).padStart(2, '0')}:00`;
+        // De regels voor afgelasten staan in www/hockey.js (ook voor de pagina Hockey); ?v= ophogen na een wijziging van dat bestand
+        const kaart = this;
+        if (!window.huisHockey && !window.huisHockeyLaden) {
+          window.huisHockeyLaden = import('/local/huis/hockey.js?v=17').then(() => kaart?.requestUpdate?.()).catch(() => { window.huisHockeyLaden = null; });
+        }
+        const afgelasten = uren => window.huisHockey?.dag(uren, window.huisHockey.omstandigheden(states));
+        const rij = a => {
+          const uren = verwachting(a).slice(0, 26).map(f => beoordeel(a, f));
+          window.huisActiviteiten = window.huisActiviteiten ?? {};
+          window.huisActiviteiten[a.naam] = { a, uren };
+          const nu = uren[0], [woord, kleur] = oordeel(nu.cijfer);
+          // Het beste aaneengesloten moment: de uren die minstens 60 hebben en bij elkaar liggen, met het hoogste gemiddelde
+          let beste = null, start = -1;
+          for (let i = 0; i <= uren.length; i++) {
+            const goed = i < uren.length && uren[i].cijfer >= 60;
+            if (goed && start < 0) start = i;
+            if (!goed && start >= 0) {
+              const stuk = uren.slice(start, i), gem = stuk.reduce((x, u) => x + u.cijfer, 0) / stuk.length;
+              if (!beste || gem * Math.sqrt(stuk.length) > beste.score) beste = { van: stuk[0].tijd, tot: new Date(stuk[stuk.length - 1].tijd.getTime() + 3600000), gem, score: gem * Math.sqrt(stuk.length) };
+              start = -1;
+            }
+          }
+          const besteTekst = beste ? `Beste moment: ${uurtekst(beste.van)} tot ${uurtekst(beste.tot)}` : 'Geen goed moment de komende 24 uur';
+          const balk = uren.map(u => `<span title="${uurtekst(u.tijd)}: ${u.cijfer}" style="flex:1;height:8px;border-radius:2px;background:${oordeel(u.cijfer)[1]};opacity:${u.donker ? 0.4 : 1}"></span>`).join('');
+          return `<div onpointerdown="this._x=event.clientX;this._y=event.clientY" onpointerup="if(Math.hypot(event.clientX-this._x,event.clientY-this._y)<10)window.huisActiviteitOpen('${a.naam}')" onclick="window.huisActiviteitOpen('${a.naam}')"
+              style="cursor:pointer;pointer-events:auto;min-width:0;box-sizing:border-box;padding:14px 16px;border-radius:20px;background:rgba(255,255,255,0.05);border:1.5px solid ${a.kleur}66;text-align:left">
+              <div style="display:flex;align-items:center;gap:10px">
+                <span style="width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:${a.kleur}33;color:${a.kleur}"><ha-icon icon="${a.icon}" style="--mdc-icon-size:24px"></ha-icon></span>
+                <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:16px">${a.naam}${a.plek ? ` <span style="font-weight:500;opacity:.6;font-size:12px">bij ${a.plek}</span>` : ''}</div><div style="font-size:12px;opacity:.75">${nu.reden}</div></div>
+                <span style="padding:4px 12px;border-radius:10px;font-size:13px;font-weight:800;color:${kleur};background:${kleur}22;border:1px solid ${kleur}66">${woord}</span>
+              </div>
+              <div style="display:flex;gap:2px;margin-top:12px">${balk}</div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;opacity:.6;margin-top:3px"><span>nu</span><span>over 12 uur</span><span>over 24 uur</span></div>
+              <div style="font-size:13px;margin-top:8px;font-weight:600">${besteTekst} <span style="opacity:.55;font-weight:400"> · ${a.afgelasten ? 'tik voor de wedstrijden' : 'tik voor de uitleg'}</span></div>
+              ${a.afgelasten ? (() => { const g = afgelasten(uren); if (!g) return ''; return `<div style="font-size:12.5px;margin-top:6px;text-align:left;color:${g.kleur};font-weight:700"><ha-icon icon="mdi:calendar-remove" style="--mdc-icon-size:16px;vertical-align:-3px;margin-right:6px"></ha-icon>${g.woord}</div>`; })() : ''}
+            </div>`;
+        };
+        // Het venster met de uitleg: per onderdeel de waarde, de grens en wat dat betekent, daaronder de komende uren
+        window.huisActiviteitOpen = naam => {
+          if (Date.now() - (window.huisActiviteitAt ?? 0) < 600) return;
+          window.huisActiviteitAt = Date.now();
+          const gegevens = window.huisActiviteiten?.[naam];
+          if (!gegevens) return;
+          // Hockey heeft een eigen pagina: de wedstrijden, de teams en per wedstrijd het advies om af te lasten
+          if (gegevens.a.afgelasten) { history.pushState(null, '', '/dashboard-huis/weer-hockey'); window.dispatchEvent(new CustomEvent('location-changed')); return; }
+          const { a, uren } = gegevens;
+          const st = document.querySelector('home-assistant').hass.states;
+          const nu = uren[0], [woord, kleur] = oordeel(nu.cijfer);
+          const dec = x => String(Math.round(x * 10) / 10).replace('.', ',');
+          const stat = a.station ?? 'thuis';
+          const vocht = parseFloat(st[`sensor.weer_${stat}_luchtvochtigheid`]?.state), dauw = parseFloat(st[`sensor.weer_${stat}_dauwpunt`]?.state);
+          // Voelt als: windchill bij kou en wind (de gebruikelijke formule), anders de temperatuur zelf
+          const voelt = nu.t <= 10 && nu.w > 4.8 ? 13.12 + 0.6215 * nu.t - 11.37 * Math.pow(nu.w, 0.16) + 0.3965 * nu.t * Math.pow(nu.w, 0.16) : nu.t;
+          const status = x => x >= 0.85 ? ['✓', '#4ade80'] : x >= 0.5 ? ['~', '#ffb060'] : ['✗', '#ff6b6b'];
+          const regel = (label, waarde, grens, score, uitleg) => {
+            const [teken, kl] = status(score);
+            return `<div style="display:grid;grid-template-columns:28px 1fr;gap:2px 10px;padding:10px 0;border-top:1px solid rgba(255,255,255,0.08)">
+              <span style="grid-row:span 2;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;color:${kl};background:${kl}22">${teken}</span>
+              <div style="display:flex;justify-content:space-between;gap:8px"><b>${label}</b><span style="font-weight:700">${waarde}</span></div>
+              <div style="font-size:12.5px;opacity:.75">${grens}${uitleg ? ` · <span style="color:${kl};opacity:1;font-weight:600">${uitleg}</span>` : ''}</div></div>`;
+          };
+          const d = nu.delen;
+          const vochtig = !isNaN(vocht) && vocht >= 90 ? 'vochtig' : !isNaN(vocht) && vocht >= 80 ? 'wat vochtig' : '';
+          const regels = [
+            regel('Temperatuur', `${dec(nu.t)}°`, `ideaal ${a.temp[1]}° tot ${a.temp[2]}°`, d.temp, d.temp >= 0.99 ? 'prima' : nu.t < a.temp[1] ? 'te koud' : 'te warm'),
+            regel('Voelt als', `${dec(voelt)}°`, nu.w > 4.8 && nu.t <= 10 ? `door de wind van ${dec(nu.w)} km/h` : 'zo goed als gelijk aan de temperatuur', voelt < nu.t - 2 ? 1 : 1, voelt < nu.t - 2 ? 'kouder dan het is' : ''),
+            regel('Wind', `${dec(nu.w)} km/h`, `prima tot ${a.wind[0]}, te veel vanaf ${a.wind[1]}`, d.wind, d.wind >= 0.99 ? 'rustig' : d.wind > 0.5 ? 'merkbaar' : 'veel wind'),
+            regel('Windstoten', `${dec(nu.st)} km/h`, `prima tot ${a.stoot[0]}, te veel vanaf ${a.stoot[1]}`, d.stoot, d.stoot >= 0.99 ? '' : d.stoot > 0.5 ? 'pittig' : 'te hard'),
+            regel('Regen', `${dec(nu.r)} mm`, `droog tot ${dec(a.regen[0])} mm, te nat vanaf ${dec(a.regen[1])} mm · kans ${Math.round(nu.kans)}%`, d.regen, d.regen >= 0.99 ? 'droog' : d.regen > 0.5 ? 'wat nat' : 'nat'),
+            regel('Onweer', nu.onweer ? 'ja' : 'nee', 'bij onweer is buiten sporten niet veilig', d.onweer, nu.onweer ? 'niet doen' : ''),
+            regel('Licht', nu.donker ? 'donker' : 'dag', `zon op ${String(Math.floor(op)).padStart(2, '0')}:${String(Math.round((op % 1) * 60)).padStart(2, '0')}, zon onder ${String(Math.floor(onder)).padStart(2, '0')}:${String(Math.round((onder % 1) * 60)).padStart(2, '0')}`, nu.donker ? nu.factor : 1, nu.donker ? 'telt voor ' + Math.round(nu.factor * 100) + '% mee' : ''),
+            regel('Luchtvochtigheid', isNaN(vocht) ? '–' : `${Math.round(vocht)}%`, isNaN(dauw) ? 'telt niet mee in het cijfer' : `dauwpunt ${dec(dauw)}° · telt niet mee in het cijfer`, vochtig ? 0.7 : 1, vochtig)
+          ].join('');
+          const komend = uren.slice(1, 13).map(u => { const [w2, k2] = oordeel(u.cijfer); return `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.06);font-size:13px">
+              <span style="width:44px;font-weight:700">${uurtekst(u.tijd)}</span><span style="min-width:58px;text-align:center;padding:2px 8px;border-radius:8px;font-weight:700;color:${k2};background:${k2}22">${w2}</span>
+              <span style="opacity:.75">${u.reden}</span></div>`; }).join('');
+          document.getElementById('huis-activiteit')?.remove();
+          const el = document.createElement('div');
+          el.id = 'huis-activiteit';
+          el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(4,6,12,0.65);padding:16px;box-sizing:border-box';
+          el.innerHTML = `<div style="width:min(560px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:20px;color:#f2f4f8;font-family:inherit">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <div style="display:flex;align-items:center;gap:12px"><span style="width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:${a.kleur}33;color:${a.kleur}"><ha-icon icon="${a.icon}" style="--mdc-icon-size:26px"></ha-icon></span>
+                  <div><div style="font-size:19px;font-weight:700">${a.naam}</div><div style="font-size:13px;opacity:.75">Nu: <b style="color:${kleur}">${woord}</b> (${nu.cijfer} van 100) · ${nu.reden}</div></div></div>
+                <span data-sluit style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
+              ${regels}
+              <div style="margin-top:14px;font-weight:700">De komende uren</div>${komend}
+              <div style="margin-top:12px;font-size:11.5px;opacity:.55">Het cijfer is het product van temperatuur, wind, windstoten, regen en onweer (elk van 0 tot 1), met een afslag in het donker. Eén slecht onderdeel maakt het hele uur slecht.</div></div>`;
+          el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-sluit]')) el.remove(); });
+          document.body.appendChild(el);
+        };
+        return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;white-space:normal">${ACTIVITEITEN.map(rij).join('')}</div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 0
+      - background: transparent
+      - border: none
+      - box-shadow: none
+    custom_fields:
+      body:
+        - width: 100%
+
+# De pagina Hockey (Weer en verkeer > Buitenactiviteiten > Hockey): de thuiswedstrijden van Union per uur getoetst aan de afgelastingsregels van de KNHB
+# (www/hockey.js), en per gevolgd team de wedstrijden, uitslagen, stand en trainingen. De gegevens komen van de integratie "R.K.H.V. Union Hockey"
+# (github.com/vinnie1234/R.K.H.V-Union), het weer van sensor.weer_verwachting_hockey (verwachting voor Nijmegen).
+hockey_pagina:
+  template: glass
+  triggers_update:
+    - sensor.union_thuiswedstrijden
+    - sensor.union_afgelastingen
+    - sensor.union_trainingen
+    - sensor.weer_verwachting_hockey
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: none
+  custom_fields:
+    body: |
+      [[[
+        const kaart = this;
+        if (!window.huisHockey) {
+          if (!window.huisHockeyLaden) window.huisHockeyLaden = import('/local/huis/hockey.js?v=17').then(() => kaart?.requestUpdate?.()).catch(() => { window.huisHockeyLaden = null; });
+          return '<div style="opacity:.6;padding:8px">Laden…</div>';
+        }
+        // Een keuze op de pagina (filter, team) of het laden van het script zet de kaart opnieuw op
+        if (window.huisHockeyKaart !== kaart) {
+          window.removeEventListener('huis-hockey-klaar', window.huisHockeyLuister);
+          window.huisHockeyLuister = () => kaart?.requestUpdate?.();
+          window.addEventListener('huis-hockey-klaar', window.huisHockeyLuister);
+          window.huisHockeyKaart = kaart;
+        }
+        const H = window.huisHockey, e = H.esc;
+        // Een uitklapblok blijft open of dicht als de kaart opnieuw getekend wordt
+        const open = k => (window.huisHockeyOpen ?? {})[k] ? 'open' : '';
+        const toggle = k => `ontoggle="(window.huisHockeyOpen=window.huisHockeyOpen??{})['${k}']=this.open"`;
+        const paneel = 'padding:16px;border-radius:20px;background:rgba(255,255,255,0.05);border:1.5px solid rgba(255,122,156,0.4);text-align:left;pointer-events:auto;box-sizing:border-box';
+        const thuis = states['sensor.union_thuiswedstrijden'];
+        if (!thuis || thuis.state === 'unavailable') return `<div style="${paneel}"><b>De wedstrijden ontbreken</b><div style="opacity:.75;margin-top:4px;font-size:13px">Installeer de integratie "R.K.H.V. Union Hockey" (HACS, github.com/vinnie1234/R.K.H.V-Union) en voeg hem toe onder Instellingen, Apparaten en diensten.</div></div>`;
+        const eigenVerwachting = states['sensor.weer_verwachting_hockey']?.attributes.forecast;
+        const verwachting = eigenVerwachting?.length ? eigenVerwachting : (states['sensor.weer_verwachting_per_uur']?.attributes.forecast ?? []);
+        const vocht = H.omstandigheden(states);
+        const dagNaam = iso => new Date(iso + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+        const tijdNaam = iso => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+        const chip = (g, kort) => g ? `<span style="padding:3px 10px;border-radius:9px;font-size:12px;font-weight:700;white-space:nowrap;color:${g.kleur};background:${g.kleur}22;border:1px solid ${g.kleur}66">${kort ? ['Spelen', 'Let op', 'Afgelasten'][g.niveau] : g.woord}</span>`
+          : '<span style="padding:3px 10px;border-radius:9px;font-size:12px;white-space:nowrap;opacity:.55;border:1px solid rgba(255,255,255,0.2)">nog geen verwachting</span>';
+        const veldSoort = naam => thuis.attributes.field_types ? Object.entries(thuis.attributes.field_types).find(([n]) => (naam ?? '').toLowerCase().startsWith(n.toLowerCase()))?.[1] : null;
+        const soortTekst = s => s === 'water' ? 'waterveld' : s === 'kunstgras' ? 'kunstgras' : '';
+
+        // De teams die gevolgd worden (de sensoren van de integratie met een team_id) en wie erin speelt
+        const teams = Object.values(states).filter(x => x.entity_id.startsWith('sensor.union_') && x.attributes.team_id)
+          .sort((a, b) => a.attributes.team.localeCompare(b.attributes.team));
+        const persoon = id => { const t = teams.find(x => x.attributes.team_id === id); const p = t?.attributes.person; return p ? (states[p]?.attributes.friendly_name ?? p) : null; };
+
+        // ---- 1. het oordeel voor de komende 24 uur en de regels
+        const uren = verwachting.slice(0, 26).map(H.uitUur);
+        const g = uren.length ? H.dag(uren, vocht) : null;
+        const velden = Object.entries(thuis.attributes.field_types ?? {});
+        const vandaag = g ? `<div style="${paneel};border-color:${g.kleur}88">
+            <div style="text-align:left;font-size:17px;font-weight:800;color:${g.kleur}"><ha-icon icon="mdi:calendar-remove" style="--mdc-icon-size:22px;vertical-align:-5px;margin-right:8px"></ha-icon>${g.woord}</div>
+            <div style="font-size:12px;opacity:.7;margin:2px 0 6px">Weer bij Union van ${H.span(g.van, g.tot)}, getoetst aan het weerprotocol van Union en de KNHB. Dit is een advies: de vereniging beslist.</div>
+            ${H.tijdlijn(g)}
+            <details ${open('uitleg')} ${toggle('uitleg')} style="pointer-events:auto;margin-top:8px"><summary onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation()" style="pointer-events:auto;cursor:pointer;font-weight:700;font-size:13px">Uitleg van de regels die meespelen</summary>${H.uitleg(g)}</details>
+            <details ${open('velden')} ${toggle('velden')} style="pointer-events:auto;margin-top:8px"><summary onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation()" style="pointer-events:auto;cursor:pointer;font-weight:700;font-size:13px">Per soort veld (${velden.map(([n, s]) => `${H.veldNaam(n)}: ${soortTekst(s)}`).join(', ')})</summary>${H.velden(g)}</details>
+            <details ${open('procedure')} ${toggle('procedure')} style="pointer-events:auto;margin-top:8px"><summary onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation()" style="pointer-events:auto;cursor:pointer;font-weight:700;font-size:13px">Wie beslist en wanneer</summary><div style="margin-top:6px;font-size:12px;line-height:1.5;opacity:.8">${H.procedure()}</div></details>
+            <div style="margin-top:8px;font-size:11.5px;opacity:.55">Bronnen: het Weerprotocol van Union (unionhockey.nl/weerprotocol) en het Weerprotocol en de Procedure afgelastingen 2026 van de KNHB. Wat zij niet met een getal onderbouwen, staat als eigen inschatting aangeduid. Controleer altijd de afgelastingen op unionhockey.nl en knhb.nl en de KNMI-waarschuwingen.</div></div>`
+          : `<div style="${paneel}">Nog geen verwachting.</div>`;
+
+        // ---- 1b. afgelaste wedstrijden (uit Lisa en het wedstrijdschema), alle wedstrijden, ook de jeugd
+        const afgelast = states['sensor.union_afgelastingen']?.attributes.matches ?? [];
+        const afgelastPaneel = afgelast.length ? `<div style="${paneel};border-color:#ff6b6b88">
+            <div style="text-align:left;font-size:17px;font-weight:800;color:#ff6b6b"><ha-icon icon="mdi:calendar-remove" style="--mdc-icon-size:22px;vertical-align:-5px;margin-right:8px"></ha-icon>Afgelast (${afgelast.length})</div>
+            ${afgelast.map(m => `<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,0.08);font-size:13px"><b>${new Date(m.date + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })} ${e(m.time ?? '')}</b> · ${e(m.team)} tegen ${e(m.opponent)}${m.home ? '' : ' (uit)'}<div style="font-size:12px;opacity:.65">${e(m.field ? H.veldNaam(m.field) : '')}${m.remarks ? ` · ${e(m.remarks)}` : ''}</div></div>`).join('')}</div>` : '';
+
+        // ---- 2. de thuiswedstrijden
+        const filter = window.huisHockeyFilter ?? 'alle';
+        const wedstrijden = (thuis.attributes.matches ?? []).filter(m => !H.isJeugd(m)).map(m => ({ m, g: m.start && !m.cancelled && verwachting.length ? H.moment(m.start, null, verwachting, vocht) : null }));
+        const risico = wedstrijden.filter(x => x.g && x.g.niveau > 0).length;
+        // Afgelast in de afgelopen 7 dagen (uit de integratie, die elke afgelasting onthoudt), alle wedstrijden, ook de jeugd
+        const afgelopen = states['sensor.union_afgelastingen']?.attributes.last_7_days ?? [];
+        const zichtbaar = wedstrijden.filter(x => filter === 'alle' || (x.g && x.g.niveau > 0));
+        const perDag = {};
+        zichtbaar.forEach(x => (perDag[x.m.date] = perDag[x.m.date] ?? []).push(x));
+        const knop = (naam, label) => `<span onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation();window.huisHockeyFilter='${naam}';window.dispatchEvent(new Event('huis-hockey-klaar'))" style="cursor:pointer;padding:5px 12px;border-radius:12px;font-size:12.5px;font-weight:600;${filter === naam ? 'background:#ff7a9c33;color:#ff7a9c;border:1px solid #ff7a9c88' : 'background:rgba(255,255,255,0.07);border:1px solid transparent'}">${label}</span>`;
+        const rijWedstrijd = ({ m, g: gm }) => {
+          const wie = persoon(m.team_id);
+          return `<details ${open(m.id)} ${toggle(m.id)} style="pointer-events:auto;padding:8px 0;border-top:1px solid rgba(255,255,255,0.07)">
+            <summary onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation()" style="pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:10px;list-style:none">
+              <span style="width:48px;font-weight:700">${e(m.time ?? '–')}</span>
+              <span style="flex:1;min-width:0"><b>${e(m.team)}</b> <span style="opacity:.7">tegen ${e(m.opponent)}</span>${wie ? ` <span style="color:#ff7a9c;font-size:12px">· ${e(wie)}</span>` : ''}
+                <div style="font-size:12px;opacity:.65">${e(m.field ? H.veldNaam(m.field) : 'veld nog niet bekend')}${m.field_type ? ` · ${soortTekst(m.field_type)}` : ''}${m.cancelled ? ' · <b style="color:#ff6b6b">afgelast</b>' : ''}</div></span>
+              ${m.cancelled ? '<span style="padding:3px 10px;border-radius:9px;font-size:12px;font-weight:700;color:#ff6b6b;background:#ff6b6b22">Afgelast</span>' : chip(gm, true)}
+            </summary>
+            <div style="margin-top:6px">
+              ${gm ? `<div style="font-size:12.5px;opacity:.8;margin-bottom:2px">Weer van ${H.span(gm.van, gm.tot)}: <b style="color:${gm.kleur}">${gm.woord}</b></div>${H.tijdlijn(gm)}${gm.punten.length ? `<details ${open('u' + m.id)} ${toggle('u' + m.id)} style="pointer-events:auto;margin-top:4px"><summary onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation()" style="pointer-events:auto;cursor:pointer;font-weight:700;font-size:12.5px">Uitleg van de regels</summary>${H.uitleg(gm)}</details>` : ''}${m.field_type ? H.velden(gm, m.field_type) : ''}`
+                : '<div style="font-size:12.5px;opacity:.7">De verwachting gaat maar 48 uur vooruit, dus het weer voor deze wedstrijd is nog niet te beoordelen. Kijk later nog eens.</div>'}
+              ${H.keuring(m.time) ? `<div style="font-size:12.5px;margin-top:6px"><b>Wanneer beslist de club?</b> Uiterlijk om ${H.keuring(m.time)} uur keurt de thuisvereniging het veld en staat vast of de wedstrijd van ${e(m.time)} doorgaat. Dat is het laatste moment van het besluit, niet het moment om af te lasten: ${gm && gm.niveau > 0 ? 'bij dit weer is afkeuren mogelijk' : 'bij dit weer is er geen reden om af te lasten'}.${m.remarks ? ` Opmerking: ${e(m.remarks)}` : ''}</div>` : ''}
+            </div></details>`;
+        };
+        const afgelopenLijst = !afgelopen.length ? `<div style="opacity:.7;margin-top:8px;font-size:13px">In de afgelopen 7 dagen is er geen wedstrijd afgelast.</div>`
+          : Object.entries(afgelopen.reduce((o, m) => ((o[m.date] = o[m.date] ?? []).push(m), o), {})).sort((a, b) => b[0].localeCompare(a[0]))
+            .map(([d, lijstDag]) => `<div style="margin-top:12px"><div style="font-weight:700;text-transform:capitalize">${dagNaam(d)}</div>${lijstDag.map(m => `<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,0.07);font-size:13px"><b>${e(m.time ?? '')}</b> ${e(m.team)} <span style="opacity:.7">tegen ${e(m.opponent)}</span>${m.home ? '' : ' (uit)'}<div style="font-size:12px;opacity:.65">${e(m.field ? H.veldNaam(m.field) : '')}${m.remarks ? ` · ${e(m.remarks)}` : ''}</div></div>`).join('')}</div>`).join('');
+        const lijst = filter === 'afgelopen' ? afgelopenLijst : Object.keys(perDag).sort().map(d => `<div style="margin-top:12px"><div style="font-weight:700;text-transform:capitalize">${dagNaam(d)}</div>${perDag[d].map(rijWedstrijd).join('')}</div>`).join('')
+          || `<div style="opacity:.7;margin-top:8px;font-size:13px">${filter === 'alle' ? 'Geen thuiswedstrijden in de komende dagen.' : 'Geen wedstrijden met een risico.'}</div>`;
+        const wedstrijdPaneel = `<div style="${paneel}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div style="font-size:17px;font-weight:800">Thuiswedstrijden</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">${knop('alle', `Alle (${wedstrijden.length})`)}${knop('risico', `Let op (${risico})`)}${knop('afgelopen', `Afgelast, 7 dagen (${afgelopen.length})`)}</div></div>
+            <div style="font-size:12px;opacity:.65;margin-top:2px">${filter === 'afgelopen' ? 'Alle wedstrijden (ook de jeugd) die in de afgelopen 7 dagen zijn afgelast.' : `De komende ${thuis.attributes.days_ahead ?? 14} dagen, per wedstrijd getoetst aan het weer rond de aanvang, zonder de jeugd tot en met O18. Tik op een wedstrijd voor de reden.`}</div>
+            ${lijst}</div>`;
+
+        // ---- 3. het gevolgde team
+        let teamPaneel = '';
+        if (!teams.length) {
+          teamPaneel = `<div style="${paneel}"><div style="font-size:17px;font-weight:800">Teams</div><div style="opacity:.75;margin-top:4px;font-size:13px">Kies de teams die je wilt volgen onder Instellingen, Apparaten en diensten, R.K.H.V. Union Hockey, Configureren. Je kunt er ook een persoon aan koppelen, bijvoorbeeld Carleen.</div></div>`;
+        } else {
+          const gekozen = teams.find(x => x.attributes.team_id === (window.huisHockeyTeam ?? localStorage.getItem('huisHockeyTeam'))) ?? teams[0];
+          const t = gekozen.attributes;
+          const pillen = teams.map(x => `<span onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation();window.huisHockeyTeam='${x.attributes.team_id}';localStorage.setItem('huisHockeyTeam','${x.attributes.team_id}');window.dispatchEvent(new Event('huis-hockey-klaar'))" style="cursor:pointer;padding:6px 14px;border-radius:14px;font-size:13px;font-weight:600;${x.entity_id === gekozen.entity_id ? 'background:#ff7a9c33;color:#ff7a9c;border:1px solid #ff7a9c88' : 'background:rgba(255,255,255,0.07);border:1px solid transparent'}">${e(x.attributes.team)}${x.attributes.person ? ` · ${e(states[x.attributes.person]?.attributes.friendly_name ?? '')}` : ''}</span>`).join('');
+          const stand = t.position ? `<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px"><span><b style="font-size:20px">${t.position}e</b> in de poule</span><span><b>${t.points}</b> punten uit ${t.played}</span><span style="opacity:.75">${t.wins} gewonnen, ${t.draws} gelijk, ${t.losses} verloren</span></div><div style="font-size:12px;opacity:.6">${e(t.poule ?? '')}</div>` : '';
+          const volgende = (t.matches ?? []).slice(0, 6).map(m => {
+            const gm = m.home && m.start && !m.cancelled && verwachting.length ? H.moment(m.start, null, verwachting, vocht) : null;
+            return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,0.07);font-size:13px">
+              <span style="width:92px;line-height:1.25"><b>${new Date(m.date + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })}</b><br><span style="opacity:.7">${e(m.time ?? '–')}</span></span>
+              <span style="flex:1;min-width:0">${m.home ? '<b>Thuis</b>' : 'Uit'} tegen ${e(m.opponent)}<div style="font-size:12px;opacity:.65">${e(m.field ? H.veldNaam(m.field) : (m.location ?? ''))}${m.city && !m.home ? `, ${e(m.city)}` : ''}${m.arrival_time && !m.home ? ` · verzamelen ${e(m.arrival_time)}` : ''}</div></span>
+              ${m.cancelled ? '<span style="color:#ff6b6b;font-weight:700">afgelast</span>' : m.home ? chip(gm, true) : ''}</div>`;
+          }).join('') || '<div style="opacity:.7;font-size:13px">Geen wedstrijden gepland.</div>';
+          const uitslagen = (t.results ?? []).slice(0, 6).map(r => `<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.07);font-size:13px"><span style="width:78px;opacity:.7">${new Date(r.date + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}</span><span style="width:16px;font-weight:800;color:${{ W: '#4ade80', D: '#ffb060', L: '#ff6b6b' }[r.outcome] ?? 'inherit'}">${{ W: 'W', D: 'G', L: 'V' }[r.outcome] ?? ''}</span><span style="flex:1">${e(r.home_team)} – ${e(r.away_team)}</span><b>${r.score_home ?? '–'} – ${r.score_away ?? '–'}</b></div>`).join('');
+          const trainingen = (t.trainings ?? []).filter(x => !x.cancelled).slice(0, 8).map(x => {
+            const gt = verwachting.length ? H.moment(x.start, x.end, verwachting, vocht) : null;
+            const s = new Date(x.start);
+            return `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.07);font-size:13px">
+              <span style="width:92px;line-height:1.25"><b>${s.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })}</b><br><span style="opacity:.7">${tijdNaam(x.start)} tot ${tijdNaam(x.end)}</span></span>
+              <span style="flex:1">${e(H.veldNaam(x.field))}${veldSoort(x.field) ? ` <span style="opacity:.6">· ${soortTekst(veldSoort(x.field))}</span>` : ''}${x.comment ? `<div style="font-size:12px;opacity:.65">${e(x.comment)}</div>` : ''}</span>${chip(gt, true)}</div>`;
+          }).join('');
+          const tabel = (t.table ?? []).length ? `<details ${open('poule')} ${toggle('poule')} style="pointer-events:auto;margin-top:10px"><summary onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation()" ontouchstart="event.stopPropagation()" ontouchend="event.stopPropagation()" onclick="event.stopPropagation()" style="pointer-events:auto;cursor:pointer;font-weight:700;font-size:13px">De poule</summary>${t.table.map(r => `<div style="display:flex;gap:8px;padding:4px 0;font-size:12.5px;${r.current ? 'color:#ff7a9c;font-weight:700' : ''}"><span style="width:22px">${r.position}</span><span style="flex:1">${e(r.team)}</span><span>${r.played}</span><span style="width:34px;text-align:right">${r.points}</span></div>`).join('')}</details>` : '';
+          const kop = (naam) => `<div style="margin-top:14px;font-weight:700">${naam}</div>`;
+          teamPaneel = `<div style="${paneel}">
+              <div style="font-size:17px;font-weight:800">Team volgen</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${pillen}</div>
+              ${t.person ? `<div style="margin-top:8px;font-size:13px">Speelt hier: <b>${e(states[t.person]?.attributes.friendly_name ?? t.person)}</b></div>` : ''}
+              ${stand}${kop('Komende wedstrijden')}${volgende}${uitslagen ? kop('Uitslagen') + uitslagen : ''}${trainingen ? kop('Trainingen') + trainingen : ''}${tabel}</div>`;
+        }
+
+        return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;white-space:normal;align-items:start">${afgelastPaneel}${vandaag}${wedstrijdPaneel}${teamPaneel}</div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 0
+      - background: transparent
+      - border: none
+      - box-shadow: none
+    custom_fields:
+      body:
+        - width: 100%
+
+# Wasadvies voor de hele dag: wanneer de wasmachine starten, met de stroomprijs én de kans om buiten te drogen.
+# - Starten kan vanaf 08:00, het programma duurt 3 uur.
+# - Buiten drogen kan als de 3 uur na het einde droog zijn en vóór zonsondergang vallen;
+#   zonnig telt het zwaarst, dan half bewolkt/winderig, dan bewolkt.
+# - Een moment met buiten drogen mag tot ~€ 0,10/kWh duurder zijn dan een moment zonder.
+# - Na 20:00 het advies voor morgen (als die prijzen er zijn).
+# Bronnen: hourly_prices van de ANWB-sensor en sensor.weer_verwachting_per_uur (template-sensor, zie README).
+wash_advice:
+  template: glass
+  triggers_update:
+    - sensor.anwb_electricity_all_in_price_current
+    - sensor.weer_verwachting_per_uur
+    - sun.sun
+    - sensor.badkamer_wasmachine_machinestatus
+    - binary_sensor.badkamer_wasmachine_actief
+    - sensor.wasmachine_laatst_gedraaid
+    - binary_sensor.wasmachine_vandaag_gedraaid
+    - binary_sensor.wasadvies_verbergen
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: none
+  custom_fields:
+    advice: |
+      [[[
+        const WASH_HOURS = 3, DRY_HOURS = 3, EARLIEST = 8, DRY_BONUS = 0.10;
+        const time = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+        const euro = v => `€ ${v.toFixed(2).replace('.', ',')}`;
+
+        // Welke dag: vandaag, of morgen na 20:00 als die prijzen er al zijn
+        const prices = Object.entries(states['sensor.anwb_electricity_all_in_price_current']?.attributes.hourly_prices ?? {})
+          .map(([t, p]) => [new Date(t), parseFloat(p.all_in_price)])
+          .filter(([t, v]) => !isNaN(t) && !isNaN(v));
+        const now = new Date();
+        const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
+        const hasTomorrow = prices.some(([t]) => t.toDateString() === tomorrow.toDateString());
+        const day = now.getHours() >= 20 && hasTomorrow ? tomorrow : now;
+        const dayName = day === now ? 'Vandaag' : 'Morgen';
+        const priceAt = {};
+        prices.filter(([t]) => t.toDateString() === day.toDateString()).forEach(([t, v]) => { priceAt[t.getHours()] = v; });
+
+        // Zonsondergang van die dag (sun.sun geeft de eerstvolgende; zo nodig een dag terug of verder rekenen)
+        const nextSetting = new Date(states['sun.sun']?.attributes.next_setting ?? NaN);
+        let sunset = 18;
+        if (!isNaN(nextSetting)) {
+          const s = new Date(nextSetting);
+          while (s.toDateString() !== day.toDateString() && s > day) s.setDate(s.getDate() - 1);
+          while (s.toDateString() !== day.toDateString() && s < day) s.setDate(s.getDate() + 1);
+          sunset = s.getHours() + s.getMinutes() / 60;
+        }
+
+        // Droogweer per uur uit de verwachting
+        const quality = { sunny: 1, partlycloudy: 0.75, windy: 0.7, 'windy-variant': 0.6, cloudy: 0.4, fog: 0.15 };
+        const forecast = {};
+        (states['sensor.weer_verwachting_per_uur']?.attributes.forecast ?? []).forEach(f => {
+          const t = new Date(f.datetime);
+          if (t.toDateString() !== day.toDateString()) return;
+          const dry = !(parseFloat(f.precipitation) > 0) && !(f.precipitation_probability >= 40) && quality[f.condition] !== undefined;
+          forecast[t.getHours()] = { dry, quality: quality[f.condition] ?? 0, condition: f.condition };
+        });
+        const haveForecast = Object.keys(forecast).length > 0;
+
+        // Alle starttijden vanaf 08:00 langs
+        let best = null;
+        for (let start = EARLIEST; start + WASH_HOURS <= 24; start++) {
+          const wash = [...Array(WASH_HOURS).keys()].map(i => priceAt[start + i]);
+          if (wash.some(v => v === undefined)) continue;
+          const avg = wash.reduce((a, b) => a + b, 0) / WASH_HOURS;
+          const end = start + WASH_HOURS;
+          const dryHours = [...Array(DRY_HOURS).keys()].map(i => forecast[end + i]);
+          const canDry = haveForecast && end + DRY_HOURS <= sunset && dryHours.every(h => h?.dry);
+          const dryQuality = canDry ? dryHours.reduce((a, h) => a + h.quality, 0) / DRY_HOURS : 0;
+          const score = avg - (canDry ? DRY_BONUS * dryQuality : 0);
+          if (!best || score < best.score) best = { start, end, avg, canDry, dryQuality, score };
+        }
+        if (!best) return '<div style="opacity:.6">Nog geen prijzen voor vandaag.</div>';
+        window.huisWasAdvies = { start: best.start, end: best.end, day: day.toDateString() };
+
+        const sunny = best.dryQuality >= 0.85 ? '☀️' : best.dryQuality >= 0.6 ? '🌤️' : '☁️';
+        const dryLine = best.canDry
+          ? `${sunny} Buiten drogen ${time(best.end)}–${time(best.end + DRY_HOURS)}`
+          : haveForecast ? `🌧️ ${dayName.toLowerCase()} niet buiten drogen` : 'Geen weersverwachting, alleen op prijs';
+        const passed = day === now && best.start < now.getHours() ? ' (al voorbij)' : '';
+        return `<div style="display:flex;align-items:center;gap:14px;text-align:left">
+                  <div style="width:48px;height:48px;border-radius:50%;flex:0 0 48px;display:flex;align-items:center;justify-content:center;
+                    background:${best.canDry ? 'rgba(255,209,102,0.2)' : 'rgba(122,162,255,0.2)'}">
+                    <ha-icon icon="mdi:washing-machine" style="--mdc-icon-size:26px;color:${best.canDry ? '#ffd166' : '#7aa2ff'}"></ha-icon>
+                  </div>
+                  <div style="line-height:1.35">
+                    <div style="font-size:12px;opacity:.65">Wasadvies ${dayName.toLowerCase()}</div>
+                    <div style="font-size:18px;font-weight:700">Start ${time(best.start)} · klaar ${time(best.end)}${passed}</div>
+                    <div style="font-size:13px;opacity:.85">${dryLine} · gem. ${euro(best.avg)}/kWh</div>
+                  </div>
+                </div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"advice"'
+    card:
+      - padding: 14px 16px
+      - display: |
+          [[[
+            const st = states['sensor.badkamer_wasmachine_machinestatus']?.state;
+            const running = ['active', 'pause'].includes(st) || states['binary_sensor.badkamer_wasmachine_actief']?.state === 'on';
+            const hidden = running || states['binary_sensor.wasadvies_verbergen']?.state === 'on';
+            return hidden ? 'none' : 'block';
+          ]]]
+    custom_fields:
+      advice:
+        - display: block
+        - width: 100%
+
+# Prijs per uur vandaag als eigen staafgrafiek: 24 even brede staven, kleur per staaf ten opzichte van het
+# daggemiddelde (groen goedkoop, oranje normaal, rood duur), het huidige uur gemarkeerd. Bron: hourly_prices.
+price_bars:
+  template: glass
+  entity: sensor.anwb_electricity_all_in_price_current
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: none
+  custom_fields:
+    bars: |
+      [[[
+        const now = new Date();
+        const prices = Object.entries(entity?.attributes.hourly_prices ?? {})
+          .map(([t, p]) => [new Date(t), parseFloat(p.all_in_price)])
+          .filter(([t, v]) => !isNaN(t) && !isNaN(v) && t.toDateString() === now.toDateString())
+          .sort((a, b) => a[0] - b[0]);
+        if (!prices.length) return '<div style="opacity:.6;padding:8px">Nog geen prijzen voor vandaag.</div>';
+        const values = prices.map(([, v]) => v);
+        const avg = values.reduce((a, b) => a + b, 0) / values.length;
+        const max = Math.max(...values), min = Math.min(...values);
+        const color = v => v < avg * 0.95 ? '#4ade80' : v > avg * 1.05 ? '#ff6b6b' : '#ffb060';
+        const euro = v => v.toFixed(2).replace('.', ',');
+        const bars = prices.map(([t, v]) => {
+          const hour = t.getHours();
+          const current = hour === now.getHours();
+          const height = Math.max(6, v / max * 150);
+          const extreme = v === max || v === min;
+          return `<div title="${String(hour).padStart(2, '0')}:00 · € ${euro(v)}" style="flex:1;display:flex;flex-direction:column;
+                    align-items:center;justify-content:flex-end;height:190px;min-width:0">
+                    <span style="font-size:10px;margin-bottom:3px;white-space:nowrap;${current || extreme ? 'font-weight:700' : 'opacity:0'}">
+                      ${current || extreme ? euro(v) : ''}</span>
+                    <div style="width:70%;height:${height}px;border-radius:4px 4px 2px 2px;background:${color(v)};
+                      ${current ? 'box-shadow:0 0 0 2px #fff, 0 0 14px rgba(255,255,255,0.4);' : 'opacity:0.85;'}"></div>
+                    <span style="font-size:10px;margin-top:6px;height:12px;${current ? 'font-weight:700;color:var(--accent-color)' : 'opacity:.55'}">
+                      ${current ? 'nu' : hour % 3 === 0 ? String(hour).padStart(2, '0') : ''}</span>
+                  </div>`;
+        }).join('');
+        const legend = [['#4ade80', 'Goedkoop'], ['#ffb060', 'Normaal'], ['#ff6b6b', 'Duur']].map(([c, n]) =>
+          `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:3px;background:${c}"></span>${n}</span>`).join('');
+        return `<div style="text-align:left">
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+                    <span style="font-size:15px;font-weight:600">Prijs per uur vandaag</span>
+                    <span style="font-size:12px;opacity:.7">gemiddeld € ${euro(avg)} · laagste € ${euro(min)} · hoogste € ${euro(max)}</span>
+                  </div>
+                  <div style="position:relative">
+                    <div style="position:absolute;left:0;right:0;bottom:${18 + avg / max * 150}px;border-top:1px dashed rgba(255,255,255,0.25)"></div>
+                    <div style="display:flex;gap:2px;align-items:flex-end">${bars}</div>
+                  </div>
+                  <div style="display:flex;gap:16px;justify-content:center;font-size:12px;opacity:.8;margin-top:8px">${legend}</div>
+                </div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 16px
+    grid:
+      - grid-template-areas: '"bars"'
+    custom_fields:
+      bars:
+        - display: block
+        - width: 100%
+
+# Tijdsduur in milliseconden (ping, latency, jitter). Sommige sensoren meten in seconden (0,006 = 6 ms).
+ms:
+  template: stat
+  state_display: |
+    [[[
+      const v = parseFloat(entity.state);
+      if (isNaN(v)) return 'Onbekend';
+      const unit = entity.attributes.unit_of_measurement;
+      const ms = unit === 's' || (unit !== 'ms' && v < 1) ? v * 1000 : v;
+      return `${ms < 10 ? ms.toFixed(1).replace('.', ',') : Math.round(ms)} ms`;
+    ]]]
+
+# Watchman-lijst: per ontbrekende entiteit of actie waar hij gebruikt wordt (bestand:regel) en een gok voor de vervanger
+# (een bestaande entiteit van hetzelfde domein met de meeste overeenkomende woorden in de naam).
+# Tik op de kaart om de lijst te kopiëren (om te plakken, bijvoorbeeld in een chat om hem te laten oplossen).
+watchman_list:
+  template: glass
+  triggers_update:
+    - sensor.watchman_missing_entities
+    - sensor.watchman_missing_actions
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        const items = (key, attr) => (states[key]?.attributes[attr] ?? []).map(i => `${i.id ?? i.entity_id ?? i}  ->  ${i.occurrences ?? ''}`);
+        const text = [...items('sensor.watchman_missing_entities', 'entities'),
+                      ...items('sensor.watchman_missing_actions', 'actions'), ...items('sensor.watchman_missing_actions', 'services')].join('\n');
+        const copy = t => navigator.clipboard?.writeText(t).catch(() => {}) ?? Promise.resolve();
+        copy(text).then(() => hass.callService('persistent_notification', 'create', {
+          title: 'Watchman', message: 'De lijst met ontbrekende entiteiten en acties is gekopieerd.', notification_id: 'watchman_kopie' }));
+      ]]]
+  custom_fields:
+    list: |
+      [[[
+        const tokens = id => id.split(/[._]/).filter(t => t.length > 1);
+        const guess = (id) => {
+          const [domain] = id.split('.');
+          const want = tokens(id).slice(1);
+          let best = null;
+          for (const other of Object.keys(states)) {
+            if (!other.startsWith(domain + '.')) continue;
+            const have = tokens(other).slice(1);
+            // Gelijk woord telt 1, een woord dat in een ander woord zit (machine / machinestatus) telt 0,5
+            const shared = want.reduce((sum, t) => sum + (have.includes(t) ? 1
+              : have.some(h => t.length >= 4 && h.length >= 4 && (h.includes(t) || t.includes(h))) ? 0.5 : 0), 0);
+            const score = shared / Math.max(want.length, have.length);
+            if (shared && (!best || score > best.score)) best = { id: other, score };
+          }
+          return best && best.score >= 0.34 ? best.id : null;
+        };
+        const occurrences = text => String(text ?? '').split(/,\s*/).filter(Boolean)
+          .map(o => `<code style="font-size:11px;background:rgba(255,255,255,0.08);padding:1px 6px;border-radius:6px">${o}</code>`).join(' ');
+        const row = (item, kind) => {
+          const id = item.id ?? item.entity_id ?? item;
+          const suggestion = kind === 'entiteit' ? guess(id) : null;
+          return `<div style="padding:10px 0;border-top:1px solid rgba(255,255,255,0.06);text-align:left">
+                    <div style="font-size:13px;font-weight:600;word-break:break-all">${id}
+                      <span style="font-size:11px;font-weight:400;opacity:.6">· ${kind}</span></div>
+                    <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px">${occurrences(item.occurrences)}</div>
+                    ${suggestion ? `<div style="font-size:12px;margin-top:5px;color:#4ade80">Misschien: ${suggestion}</div>` : ''}
+                  </div>`;
+        };
+        const ents = states['sensor.watchman_missing_entities']?.attributes.entities ?? [];
+        const acts = states['sensor.watchman_missing_actions']?.attributes.actions ?? states['sensor.watchman_missing_actions']?.attributes.services ?? [];
+        if (!ents.length && !acts.length) return '<div style="padding:8px;opacity:.7">Niets ontbreekt. 🎉</div>';
+        return `<div>
+                  <div style="font-size:12px;opacity:.6;text-align:left;margin-bottom:4px">Tik op deze lijst om hem te kopiëren</div>
+                  ${ents.map(e => row(e, 'entiteit')).join('')}${acts.map(a => row(a, 'actie')).join('')}
+                </div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 14px 16px
+    grid:
+      - grid-template-areas: '"list"'
+    custom_fields:
+      list:
+        - display: block
+        - width: 100%
+

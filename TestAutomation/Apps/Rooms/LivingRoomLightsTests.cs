@@ -21,14 +21,14 @@ public class LivingRoomLightsTests
         var ctx = AppTestContext.NewWithScheduler();
         ctx.HaContext.GetState("light.woonkamer").Returns(
             new EntityState { EntityId = "light.woonkamer", State = "on" });
-        ctx.WithEntityState("binary_sensor.motionwoonkamer", "on")
+        ctx.WithEntityState("binary_sensor.woonkamer_motion", "on")
             .WithEntityState("media_player.woonkamer_samsung_tv_qe65q95tctxxh", tvState);
         return ctx;
     }
 
     private static void MotionStops(AppTestContext ctx)
     {
-        ctx.ChangeStateFor("binary_sensor.motionwoonkamer").FromState("on").ToState("off");
+        ctx.ChangeStateFor("binary_sensor.woonkamer_motion").FromState("on").ToState("off");
         ctx.HaContextMock.ProcessPendingOperations();
     }
 

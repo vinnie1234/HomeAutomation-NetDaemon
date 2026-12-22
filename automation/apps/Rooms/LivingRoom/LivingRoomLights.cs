@@ -30,11 +30,7 @@ public class LivingRoomLights : BaseApp
         : base(ha, logger, notify, scheduler, appConfig)
     {
         _config = config.Value;
-        HaContext.Events.Where(x => x.EventType == "hue_event").Subscribe(x =>
-        {
-            var eventModel = x.DataElement?.ToObject<EventModel>();
-            if (eventModel != null) TurnOnPlafond(eventModel);
-        });
+        SubscribeHueInitialPress(_config.Lights.DeviceIds["HueWallLivingRoom"], _ => TogglePlafond());
 
         livingRoomPresenceService.OccupiedChanged.Subscribe(isOccupied =>
         {
@@ -51,7 +47,7 @@ public class LivingRoomLights : BaseApp
 
         Entities.InputSelect.Housemodeselect
             .StateChanges()
-            .Where(_ => Entities.Light.HueFilamentBulb2.IsOn() && Entities.InputBoolean.Datenight.IsOff())
+            .Where(_ => Entities.Light.PlafondWoonkamerLinks.IsOn() && Entities.InputBoolean.Datenight.IsOff())
             .Subscribe(_ =>
             {
                 LightExtension.SetLightSceneWoonkamer(Entities);
@@ -60,33 +56,24 @@ public class LivingRoomLights : BaseApp
         FixLightsDifferentColorWhenTurnOn();
     }
 
-    /// <summary>
-    /// Turns on or off the living room lights based on the event model.
-    /// </summary>
-    /// <param name="eventModel">The event model containing the switch event data.</param>
-    private void TurnOnPlafond(EventModel eventModel)
+    private void TogglePlafond()
     {
-        var hueWallLivingRoomId = _config.Lights.DeviceIds["HueWallLivingRoom"];
-
-        if (eventModel is { DeviceId: { } deviceId, Type: "initial_press" } && deviceId == hueWallLivingRoomId)
-        {
-            if (Entities.Light.HueFilamentBulb2.IsOff())
-                LightExtension.SetLightSceneWoonkamer(Entities);
-            else
-                Entities.Light.Woonkamer.TurnOff(transition: _config.Lights.DefaultTransitionSeconds);
-        }
+        if (Entities.Light.PlafondWoonkamerLinks.IsOff())
+            LightExtension.SetLightSceneWoonkamer(Entities);
+        else
+            Entities.Light.Woonkamer.TurnOff(transition: _config.Lights.DefaultTransitionSeconds);
     }
 
     /// <summary>
-    /// Fixes the issue of lights turning on with different colors by ensuring they are set correctly after turning on.
+    /// Ensures lights converge to the scene color after initial power-on (some bulbs report old colors briefly).
     /// </summary>
     private void FixLightsDifferentColorWhenTurnOn()
     {
-        Entities.Light.HueFilamentBulb2.WhenTurnsOn(_ =>
+        Entities.Light.PlafondWoonkamerLinks.WhenTurnsOn(_ =>
         {
             Scheduler.Schedule(TimeSpan.FromSeconds(10), () =>
             {
-                if (Entities.Light.HueFilamentBulb2.IsOn() && Entities.InputBoolean.Datenight.IsOff())
+                if (Entities.Light.PlafondWoonkamerLinks.IsOn() && Entities.InputBoolean.Datenight.IsOff())
                     LightExtension.SetLightSceneWoonkamer(Entities);
             });
         });

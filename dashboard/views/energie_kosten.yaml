@@ -25,49 +25,49 @@ sections:
         icon: mdi:cash-multiple
       - type: custom:button-card
         template: price
-        entity: sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_real_time_energy_cost
+        entity: sensor.slimme_meter_active_real_time_energy_cost
         name: Nu (per uur)
         icon: mdi:cash-clock
         grid_options:
           columns: 6
       - type: custom:button-card
         template: price
-        entity: sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_15_minute_energy_cost
+        entity: sensor.slimme_meter_active_15_minute_energy_cost
         name: Dit kwartier
         icon: mdi:timer-outline
         grid_options:
           columns: 6
       - type: custom:button-card
         template: price
-        entity: sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_hourly_energy_cost
+        entity: sensor.slimme_meter_active_hourly_energy_cost
         name: Dit uur
         icon: mdi:clock-outline
         grid_options:
           columns: 6
       - type: custom:button-card
         template: price
-        entity: sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_daily_energy_cost
+        entity: sensor.slimme_meter_active_daily_energy_cost
         name: Vandaag
         icon: mdi:calendar-today
         grid_options:
           columns: 6
       - type: custom:button-card
         template: price
-        entity: sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_weekly_energy_cost
+        entity: sensor.slimme_meter_active_weekly_energy_cost
         name: Deze week
         icon: mdi:calendar-week
         grid_options:
           columns: 6
       - type: custom:button-card
         template: price
-        entity: sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_monthly_energy_cost
+        entity: sensor.slimme_meter_active_monthly_energy_cost
         name: Deze maand
         icon: mdi:calendar-month
         grid_options:
           columns: 6
       - type: custom:button-card
         template: price
-        entity: sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_yearly_energy_cost
+        entity: sensor.slimme_meter_active_yearly_energy_cost
         name: Dit jaar
         icon: mdi:calendar
         grid_options:
@@ -101,5 +101,5 @@ sections:
           - value: 0.5
             color: "#ff6b6b"
         entities:
-          - entity: sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_real_time_energy_cost
+          - entity: sensor.slimme_meter_active_real_time_energy_cost
             name: Kosten

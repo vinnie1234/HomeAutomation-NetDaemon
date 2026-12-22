@@ -6,40 +6,18 @@ using Microsoft.Extensions.Options;
 
 namespace Automation.apps;
 
-/// <summary>
-/// Represents the base application class that provides common functionality for all derived applications.
-/// </summary>
-public class BaseApp
+public class BaseApp : IDisposable
 {
-    /// <summary>
-    /// Gets the entities available in the Home Assistant context.
-    /// </summary>
+    private const int FullBrightnessPct = 100;
+    private static readonly TimeSpan DefaultLightOffDelay = TimeSpan.FromMinutes(5);
+
     internal readonly Entities Entities;
-
-    /// <summary>
-    /// Gets the logger instance for logging messages.
-    /// </summary>
     internal readonly ILogger Logger;
-
-    /// <summary>
-    /// Gets the notification service for sending notifications.
-    /// </summary>
     internal readonly INotify Notify;
-
-    /// <summary>
-    /// Gets the scheduler for scheduling tasks.
-    /// </summary>
     internal readonly IScheduler Scheduler;
-
-    /// <summary>
-    /// Gets the services available in the Home Assistant context.
-    /// </summary>
     internal readonly IServices Services;
-
-    /// <summary>
-    /// Gets the Home Assistant context.
-    /// </summary>
     internal readonly IHaContext HaContext;
+    protected readonly AppConfig AppConfig;
 
     internal readonly VincentModel Vincent;
     internal readonly CarleenModel Carleen;
@@ -128,13 +106,6 @@ public class BaseApp
         Entities.InputBoolean.Away.IsOn() &&
         !HouseSitter.IsHome;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="BaseApp"/> class.
-    /// </summary>
-    /// <param name="haContext">The Home Assistant context.</param>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="notify">The notification service.</param>
-    /// <param name="scheduler">The scheduler for scheduling tasks.</param>
     /// <param name="config">The app configuration, from which <see cref="Vincent"/> and <see cref="Carleen"/> get their WhatsApp IDs.</param>
     protected BaseApp(
         IHaContext haContext,
@@ -143,10 +114,12 @@ public class BaseApp
         IScheduler scheduler,
         IOptions<AppConfig> config)
     {
+        AppConfig = config.Value;
+
         // Everything the app does in Home Assistant goes through this wrapper, which also writes it to the activity log
         var people = new Dictionary<string, string>();
-        if (config.Value.Whatsapp.Vincent is { Length: > 0 } vincentJid) people[vincentJid] = "vincent";
-        if (config.Value.Whatsapp.Carleen is { Length: > 0 } carleenJid) people[carleenJid] = "carleen";
+        if (AppConfig.Whatsapp.Vincent is { Length: > 0 } vincentJid) people[vincentJid] = "vincent";
+        if (AppConfig.Whatsapp.Carleen is { Length: > 0 } carleenJid) people[carleenJid] = "carleen";
         haContext = new ActivityHaContext(haContext, GetType().Name, people, ActivityLog.RoomOfApp(GetType()));
 
         HaContext = haContext;
@@ -164,25 +137,47 @@ public class BaseApp
         CarleenSchedule = new WorkSchedule(haContext, "carleen");
     }
     
-    protected async Task ExecuteWithFallbackAsync(Func<Task> operation, Func<Task> fallback, string operationName)
+    protected int GetMotionBrightness(Helpers.ICircadianLightingService circadian, int fullBrightnessPct = FullBrightnessPct)
     {
-        try
-        {
-            await operation();
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Primary operation {Operation} failed, executing fallback", operationName);
-            try
-            {
-                await fallback();
-                Logger.LogInformation("Fallback for operation {Operation} executed successfully", operationName);
-            }
-            catch (Exception fallbackEx)
-            {
-                Logger.LogError(fallbackEx, "Fallback for operation {Operation} also failed", operationName);
-                throw new AggregateException("Both primary and fallback operations failed", ex, fallbackEx);
-            }
-        }
+        var night = IsLightSleepMode;
+        var brightness = night ? circadian.GetBrightness(true) : fullBrightnessPct;
+        ActivityContext.Note($"Helderheid {brightness}% ({(night ? "nachtstand" : "dagstand: vol aan")})");
+        return brightness;
+    }
+
+    protected TimeSpan GetLightOffDelay(double? nightMinutes, double? dayMinutes, TimeSpan? fallback = null)
+    {
+        var minutes = IsLightSleepMode ? nightMinutes : dayMinutes;
+        return minutes is > 0 ? TimeSpan.FromMinutes(minutes.Value) : fallback ?? DefaultLightOffDelay;
+    }
+
+    protected IDisposable SubscribeHueInitialPress(string deviceId, Action<EventModel> onPress) =>
+        HaContext.Events
+            .Where(x => x.EventType == "hue_event")
+            .Select(x => x.DataElement?.ToObject<EventModel>())
+            .Where(e => e is { Type: "initial_press" } && e.DeviceId == deviceId)
+            .Subscribe(e => onPress(e!));
+
+    protected string ResolveLocalMediaUrl(string fileName)
+    {
+        var cleanFile = fileName.TrimStart('/');
+        var baseUrl = AppConfig.BaseUrlHomeAssistant.TrimEnd('/');
+        return string.IsNullOrEmpty(baseUrl)
+            ? $"/local/{cleanFile}"
+            : $"{baseUrl}/local/{cleanFile}";
+    }
+
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing) return;
+        Vincent.Dispose();
+        Carleen.Dispose();
+        HouseSitter.Dispose();
     }
 }

@@ -95,4 +95,11 @@ public class TvPauseLight : BaseApp
         Logger.LogInformation("The film plays again: the pendant lamp goes out");
         Entities.Light.Hanglamp.TurnOff();
     }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            _pending.Dispose();
+        base.Dispose(disposing);
+    }
 }

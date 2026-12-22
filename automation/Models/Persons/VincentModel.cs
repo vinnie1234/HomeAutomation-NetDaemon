@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace Automation.Models.Persons;
 
-public class VincentModel: IPerson
+public sealed class VincentModel : IPerson, IDisposable
 {
     private readonly IDisposable _subscriptions;
 
@@ -29,7 +29,7 @@ public class VincentModel: IPerson
             entities.InputBoolean.Sleepingvincent.StateChanges().Subscribe(x => IsSleeping = x.New.IsOn()),
             entities.BinarySensor.VincentPhoneAndroidAuto.StateChanges().Subscribe(x => IsDriving = x.New.IsOn()),
             entities.InputBoolean.Awayvincent.StateChanges().Subscribe(x => IsHome = x.New.IsOff()),
-            entities.Sensor.ThuisSmS938bDirectionOfTravel.StateChanges().Subscribe(x =>
+            entities.Sensor.DistanceVincentDirectionOfTravel.StateChanges().Subscribe(x =>
             {
                 if (x.New?.State != null) DirectionOfTravel = x.New.State;
             }),

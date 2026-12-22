@@ -50,11 +50,11 @@ public static class ActivityLog
 
     private static readonly (string Room, string[] Words)[] Rooms =
     [
-        ("Woonkamer", ["woonkamer", "tv", "bank", "soundbar", "hanglamp", "hue_play", "hueplay", "kerstboom", "festavia", "bot29ff"]),
-        ("Keuken", ["keuken", "nestmini9818", "lampen_keuken", "koelkast"]),
-        ("Badkamer", ["badkamer", "douche", "googlehome0351", "wasmachine", "spiegel"]),
-        ("Slaapkamer", ["slaapkamer", "nachtkastje", "bed"]),
-        ("Gang", ["gang", "hal", "googlehome7421", "googlehome8627"]),
+        ("Woonkamer", ["woonkamer", "tv", "bank", "tv_kast", "soundbar", "hanglamp", "hue_play", "hueplay", "kerstboom", "festavia", "bot29ff"]),
+        ("Keuken", ["keuken", "keuken_speaker_cast", "lampen_keuken", "koelkast"]),
+        ("Badkamer", ["badkamer", "douche", "badkamer_speaker_cast", "wasmachine", "spiegel"]),
+        ("Slaapkamer", ["slaapkamer", "nachtkastje", "bed", "bureau"]),
+        ("Gang", ["gang", "hal", "gang_speaker_1_cast", "gang_speaker_2_cast"]),
         ("Berging", ["berging"]),
         ("Toilet", ["toilet", "wc"]),
         ("Buiten", ["buiten", "voordeur", "tuin", "oprit", "brievenbus"])
@@ -224,7 +224,8 @@ public static class ActivityLog
     {
         if (data == null) return null;
         try { return JsonSerializer.SerializeToElement(data); }
-        catch { return null; }
+        catch (JsonException) { return null; }
+        catch (NotSupportedException) { return null; }
     }
 
     /// <summary>What happened, in a sentence: the entities and then the action.</summary>

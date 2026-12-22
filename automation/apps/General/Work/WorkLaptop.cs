@@ -143,7 +143,7 @@ public class WorkLaptop : BaseApp
         _workModeDay = today;
         Logger.LogDebug("The work laptop started: work mode");
         Entities.Light.Nachtkastje.TurnOff();
-        Entities.Light.Plafondslaapkamer.TurnOn();
+        Entities.Light.PlafondSlaapkamer.TurnOn();
         if (Entities.MediaPlayer.LivingRoomTv.IsOn()) Entities.MediaPlayer.LivingRoomTv.TurnOff();
     }
 

@@ -45,21 +45,18 @@ public class CircadianLightingService : ICircadianLightingService
     private readonly Entities _entities;
     private readonly CircadianConfiguration _config;
     private readonly ILogger<CircadianLightingService> _logger;
+    private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="CircadianLightingService"/> class.
-    /// </summary>
-    /// <param name="haContext">The Home Assistant context, used to read the sun elevation.</param>
-    /// <param name="config">The application configuration holding the circadian curve settings.</param>
-    /// <param name="logger">The logger instance.</param>
     public CircadianLightingService(
         IHaContext haContext,
         IOptions<AppConfiguration> config,
-        ILogger<CircadianLightingService> logger)
+        ILogger<CircadianLightingService> logger,
+        TimeProvider? timeProvider = null)
     {
         _entities = new Entities(haContext);
         _config = config.Value.Circadian;
         _logger = logger;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -140,7 +137,7 @@ public class CircadianLightingService : ICircadianLightingService
 
         if (noon is null || dawn is null || dusk is null) return null;
 
-        var now = DateTimeOffset.Now;
+        var now = _timeProvider.GetLocalNow();
 
         // The next_* attributes always point into the future. Shift them by whole days so they
         // describe the solar day around "now" instead of the next occurrence.

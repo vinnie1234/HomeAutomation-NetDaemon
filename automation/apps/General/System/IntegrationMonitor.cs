@@ -90,7 +90,7 @@ public class IntegrationMonitor : BaseApp
         _config = config.Value;
 
         // At :00, :15, :30 and :45
-        scheduler.ScheduleCronNl("*/15 * * * *", () => _ = CheckIntegrationsAsync());
+        scheduler.ScheduleCronNl("*/15 * * * *", () => CheckIntegrationsAsync().FireAndForget(Logger));
     }
 
     /// <summary>
@@ -166,7 +166,7 @@ public class IntegrationMonitor : BaseApp
             });
             HaContext.CallService("homeassistant", "reload_config_entry", data: new { entry_id = entry.EntryId });
 
-            Scheduler.Schedule(RetryDelay, () => _ = CheckRepairAsync(entry, attempt));
+            Scheduler.Schedule(RetryDelay, () => CheckRepairAsync(entry, attempt).FireAndForget(Logger));
         }
         catch (Exception ex)
         {

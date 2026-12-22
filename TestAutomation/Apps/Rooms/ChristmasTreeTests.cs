@@ -48,7 +48,7 @@ public class ChristmasTreeTests
 
         Change("input_boolean.sleepingvincent", "on", "off");
 
-        _ctx.VerifyCallService("light", "turn_on", "festavia_string_lights_1", times: 1);
+        _ctx.VerifyCallService("light", "turn_on", "kerstboom", times: 1);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class ChristmasTreeTests
 
         Change("input_boolean.sleepingvincent", "off", "on");
 
-        _ctx.VerifyCallService("light", "turn_off", "festavia_string_lights_1", times: 1);
+        _ctx.VerifyCallService("light", "turn_off", "kerstboom", times: 1);
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class ChristmasTreeTests
         Change(ChristmasTree.Tree, "on", "off");
         _ctx.AdvanceTimeBy(TimeSpan.FromSeconds(3).Ticks);
 
-        _ctx.VerifyCallService("light", "turn_on", "festavia_string_lights_1", times: 1);
+        _ctx.VerifyCallService("light", "turn_on", "kerstboom", times: 1);
     }
 
     [Fact]

@@ -53,7 +53,7 @@ public class WorkTimeTracker : BaseApp
         _days = storage.Get<Dictionary<string, WorkDay>>(StorageKey) ?? [];
         _lastCounted = DateTimeOffset.TryParse(storage.Get<string>(LastCountedKey), CultureInfo.InvariantCulture, DateTimeStyles.None, out var stored) ? stored : null;
 
-        _ = CreateSensorAsync();
+        CreateSensorAsync().FireAndForget(Logger);
         new Entity(HaContext, AddButton).StateChanges().Where(x => DateTimeOffset.TryParse(x.New?.State, out _)).Subscribe(_ => AddByHand());
         Scheduler.SchedulePeriodic(TimeSpan.FromMinutes(1), Tick);
     }

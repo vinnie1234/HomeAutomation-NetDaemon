@@ -23,10 +23,6 @@ sections:
           navigation_path: /dashboard-huis/systeem
         grid_options:
           columns: full
-          name:
-            - justify-self: start
-        grid_options:
-          columns: 6
       - type: heading
         heading: Apparaten in het netwerk
         heading_style: title

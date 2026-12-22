@@ -6,7 +6,7 @@ namespace Automation.Models.Persons;
 /// The house sitter who looks after the house and Pixel while Vincent and Carleen are away.
 /// To change who the house sitter is, change <see cref="GetPerson"/>.
 /// </summary>
-public class HouseSitterModel
+public sealed class HouseSitterModel : IDisposable
 {
     private readonly IDisposable _subscription;
 
@@ -34,7 +34,7 @@ public class HouseSitterModel
     /// <summary>
     /// The person entity of the house sitter. This is the single place to change who the house sitter is.
     /// </summary>
-    private static PersonEntity GetPerson(IEntities entities) => entities.Person.Timo;
+    private static PersonEntity GetPerson(IEntities entities) => new(entities.Person.Carleen.HaContext, "person.timo");
 
     private static bool IsHomeState(string? state) => state?.ToLower() == "home";
 

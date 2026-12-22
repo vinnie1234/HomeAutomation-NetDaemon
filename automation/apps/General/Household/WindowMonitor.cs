@@ -100,14 +100,9 @@ public class WindowMonitor : BaseApp
             .Subscribe(_ => Evaluate());
         Scheduler.SchedulePeriodic(TimeSpan.FromMinutes(1), Evaluate);
 
-        _ = CreateSensorsAsync();
+        CreateSensorsAsync().FireAndForget(Logger);
     }
 
-    /// <summary>
-    /// Gets the id of the helper of a window.
-    /// </summary>
-    /// <param name="key">The key of the window.</param>
-    /// <returns>The entity id.</returns>
     public static string Helper(string key) => $"input_boolean.raam_{key}";
 
     private async Task CreateSensorsAsync()

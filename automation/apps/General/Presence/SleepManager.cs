@@ -8,11 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace Automation.apps.General.Presence;
 
-public static class TestExceptionCatcher { public static Exception? CaughtException; }
-
-/// <summary>
-/// Represents an application that manages sleep routines and related automations.
-/// </summary>
 [NetDaemonApp(Id = nameof(SleepManager))]
 public class SleepManager : BaseApp
 {
@@ -89,13 +84,12 @@ public class SleepManager : BaseApp
 
             // A day working at home: the desk light is on as soon as he is awake
             if (Vincent.IsHome && VincentSchedule.IsHomeWorkDay(Scheduler.NowNl().DayOfWeek))
-                Entities.Light.Bureau.TurnOn();
+                Entities.Light.StekkerBureau.TurnOn();
 
             SendBatteryWarning();
             DehumidifierBackToNormalWhenEveryoneIsAwake();
         } catch (Exception ex) {
             Logger.LogError(ex, "Error in the wake-up routine");
-            TestExceptionCatcher.CaughtException = ex;
         }
     }
 
@@ -173,7 +167,6 @@ public class SleepManager : BaseApp
                 Notify.NotifyPeopleHome("PetSnowy is vandaag nog niet geschoond", "De PetSnowy heeft vandaag nog niet schoongemaakt", true);
         } catch (Exception ex) {
             Logger.LogError(ex, "Error in the sleep routine");
-            TestExceptionCatcher.CaughtException = ex;
         }
     }
 
@@ -290,7 +283,7 @@ public class SleepManager : BaseApp
             Notify.NotifyPeopleHome("Telefoon bijna leeg", message, true);
 
         if (Entities.Sensor.TabS6VanVincentBatterij.State is < 30 && Entities.BinarySensor.TabS6VanVincentOpVoedingAangesloten.IsOff())
-            Notify.NotifyPhoneVincent("Tabled bijna leeg", "Je moet je tabled opladen", true);
+            Notify.NotifyPhoneVincent("Tablet bijna leeg", "Je moet je tablet opladen", true);
     }
 
     /// <summary>
@@ -316,14 +309,14 @@ public class SleepManager : BaseApp
                 Entities.InputBoolean.Sleepingcarleen.TurnOff();
         });
 
-        Entities.Light.Bureau.WhenTurnsOn(_ =>
+        Entities.Light.StekkerBureau.WhenTurnsOn(_ =>
         {
             if (Entities.InputBoolean.Sleepingvincent.IsOn()) 
                 Entities.InputBoolean.Sleepingvincent.TurnOff();            
         });
 
         // The bedroom ceiling light in the morning means getting up; in the evening it must not end the night
-        Entities.Light.Plafondslaapkamer.WhenTurnsOn(_ =>
+        Entities.Light.PlafondSlaapkamer.WhenTurnsOn(_ =>
         {
             switch (Scheduler.NowNl().Hour)
             {

@@ -98,11 +98,11 @@ public class TvTests
         Thread.Sleep(50);
 
         // Assert
-        ctx.VerifyCallService("light", "turn_off", "plafond_woonkamer", times: 1);
-        ctx.VerifyCallService("light", "turn_off", "hue_filament_bulb_1", times: 1);
-        ctx.VerifyCallService("light", "turn_off", "hue_filament_bulb_2", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "plafond_woonkamer_rechts", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "plafond_woonkamer_midden", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "plafond_woonkamer_links", times: 1);
         ctx.VerifyCallService("light", "turn_off", "lampen_keuken", times: 1);
-        ctx.VerifyCallService("light", "turn_off", "plafondslaapkamer", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "plafond_slaapkamer", times: 1);
         ctx.VerifyCallService("light", "turn_off", "nachtkastje", times: 1);
     }
 
@@ -120,22 +120,23 @@ public class TvTests
         TurnTvOn(ctx);
 
         // Assert - the living room goes to the movie scene, the bedroom (his office) is left alone
-        ctx.VerifyCallService("light", "turn_off", "plafond_woonkamer", times: 1);
-        ctx.VerifyCallService("light", "turn_off", "plafondslaapkamer", times: 0);
+        ctx.VerifyCallService("light", "turn_off", "plafond_woonkamer_rechts", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "plafond_slaapkamer", times: 0);
         ctx.VerifyCallService("light", "turn_off", "nachtkastje", times: 0);
     }
 
     [Theory]
-    [InlineData("unavailable", "on", "off")]   // the laptop is off
-    [InlineData("3600", "off", "off")]         // the laptop is on, but he is not working (a day off)
-    [InlineData("3600", "on", "on")]           // working, but not at home (the laptop entities would be unavailable too)
-    public void TvTurnsOn_TurnsOffTheBedroomLights_WhenNotWorkingAtHomeWithTheLaptop(string laptop, string working, string awayVincent)
+    [InlineData("unavailable", "on", "off", "off")]   // the laptop is off
+    [InlineData("3600", "off", "off", "on")]          // the laptop is on, but he is not working and Carleen is away
+    [InlineData("3600", "on", "on", "off")]           // working, but not at home (the laptop entities would be unavailable too)
+    public void TvTurnsOn_TurnsOffTheBedroomLights_WhenNotWorkingAtHomeWithTheLaptop(string laptop, string working, string awayVincent, string awayCarleen)
     {
         // Arrange
         var ctx = AppTestContext.NewWithScheduler();
         SetupDefaultStates(ctx);
         ctx.WithEntityState("input_boolean.working", working);
         ctx.WithEntityState("input_boolean.awayvincent", awayVincent);
+        ctx.WithEntityState("input_boolean.awaycarleen", awayCarleen);
         ctx.WithEntityState("sensor.werk_laptop_uptime", laptop);
         ctx.InitApp<Tv>();
 
@@ -143,8 +144,27 @@ public class TvTests
         TurnTvOn(ctx);
 
         // Assert
-        ctx.VerifyCallService("light", "turn_off", "plafondslaapkamer", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "plafond_slaapkamer", times: 1);
         ctx.VerifyCallService("light", "turn_off", "nachtkastje", times: 1);
+    }
+
+    [Fact]
+    public void TvTurnsOn_KeepsTheBedroomLights_WhenBothHomeWithTheWorkLaptopOn_EvenWhenNotWorking()
+    {
+        // Arrange - Vincent and Carleen are both home and the work laptop is on, even outside working hours
+        var ctx = AppTestContext.NewWithScheduler();
+        SetupDefaultStates(ctx);
+        ctx.WithEntityState("input_boolean.working", "off");
+        ctx.WithEntityState("sensor.werk_laptop_uptime", "3600");
+        ctx.InitApp<Tv>();
+
+        // Act
+        TurnTvOn(ctx);
+
+        // Assert
+        ctx.VerifyCallService("light", "turn_off", "plafond_woonkamer_rechts", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "plafond_slaapkamer", times: 0);
+        ctx.VerifyCallService("light", "turn_off", "nachtkastje", times: 0);
     }
 
     [Fact]
@@ -311,7 +331,7 @@ public class TvTests
         Thread.Sleep(50);
 
         // Assert
-        ctx.VerifyCallService("light", "turn_on", "plafondslaapkamer", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "plafond_slaapkamer", times: 1);
     }
 
     [Fact]

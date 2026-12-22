@@ -14,10 +14,6 @@ using NetDaemon.Runtime;
 
 #pragma warning disable CA1812
 
-//dotnet tool run nd-codegen
-//dotnet publish -c Release -o ./Release
-//[Focus]
-
 try
 {
     Environment.CurrentDirectory = AppDomain.CurrentDomain.BaseDirectory;

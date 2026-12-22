@@ -41,7 +41,7 @@ public class NetDaemonHeartbeat : BaseApp
         _entityManager = entityManager;
         Beat();
         Scheduler.SchedulePeriodic(Interval, Beat);
-        _ = CreateMqttSensorAsync();
+        CreateMqttSensorAsync().FireAndForget(Logger);
     }
 
     private async Task CreateMqttSensorAsync()

@@ -30,10 +30,10 @@ public class PcManager : BaseApp
             .StateChanges()
             .Subscribe(_ =>
             {
-                Entities.Light.Bureau.TurnOn();
+                Entities.Light.StekkerBureau.TurnOn();
                 Entities.Light.Nachtkastje.TurnOff();
                 if (!IsSleepMode)
-                    Entities.Light.Plafondslaapkamer.TurnOn();
+                    Entities.Light.PlafondSlaapkamer.TurnOn();
                 Entities.MediaPlayer.LivingRoomTv.TurnOff();
             });
 

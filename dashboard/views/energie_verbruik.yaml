@@ -217,21 +217,21 @@ sections:
         icon: mdi:power-socket-eu
       - type: custom:button-card
         template: stat
-        entity: sensor.energysocket_5c2faf02a546_active_power
+        entity: sensor.energie_warmtepomp_active_power
         name: Warmtepomp
         icon: mdi:heat-pump-outline
         grid_options:
           columns: 4
       - type: custom:button-card
         template: stat
-        entity: sensor.energysocket_5c2faf0c7564_active_power
+        entity: sensor.energie_ventilatie_active_power
         name: Ventilatie
         icon: mdi:fan
         grid_options:
           columns: 4
       - type: custom:button-card
         template: stat
-        entity: sensor.energysocket_5c2faf0d8364_active_power
+        entity: sensor.energie_gamehoek_active_power
         name: Gamehoek
         icon: mdi:controller
         grid_options:

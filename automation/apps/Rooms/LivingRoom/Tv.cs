@@ -23,6 +23,11 @@ public class Tv : BaseApp
     private bool WorksAtHome => Vincent.IsHome && IsWorking && WorkLaptop.IsOnline(HaContext);
 
     /// <summary>
+    /// Gets a value indicating whether Vincent and Carleen are both home while the work laptop is on.
+    /// </summary>
+    private bool BothHomeWithWorkLaptop => Vincent.IsHome && Carleen.IsHome && WorkLaptop.IsOnline(HaContext);
+
+    /// <summary>
     /// Gets a value indicating whether light automations are disabled.
     /// </summary>
     private bool DisableLightAutomations => Entities.InputBoolean.Disablelightautomationlivingroom.IsOn();
@@ -79,7 +84,7 @@ public class Tv : BaseApp
             });
 
         // Green is broken, red is always good
-        Entities.Light.Bank
+        Entities.Light.TvKast
             .StateChanges()
             .Where(x => x.New.IsOn())
             .Subscribe(x =>
@@ -121,7 +126,7 @@ public class Tv : BaseApp
                 break;
         }
 
-        if (IsWorking) Entities.Light.Plafondslaapkamer.TurnOn();
+        if (IsWorking) Entities.Light.PlafondSlaapkamer.TurnOn();
     }
 
     /// <summary>
@@ -136,15 +141,15 @@ public class Tv : BaseApp
             // The soundbar is left to the Soundbar app: av_soundbar is the Google Cast side of it, and turning that on launches a cast
             // receiver, which switched the soundbar to its Wi-Fi input and, minutes later, back to the wrong HDMI input.
             Entities.Scene.WoonkamerMovie2.TurnOn();
-            Entities.Light.PlafondWoonkamer.TurnOff();
-            Entities.Light.HueFilamentBulb1.TurnOff();
-            Entities.Light.HueFilamentBulb2.TurnOff();
+            Entities.Light.PlafondWoonkamerRechts.TurnOff();
+            Entities.Light.PlafondWoonkamerMidden.TurnOff();
+            Entities.Light.PlafondWoonkamerLinks.TurnOff();
             Entities.Light.LampenKeuken.TurnOff();
 
-            // Working at home the bedroom lights stay as they are: a TV in the living room is no reason to sit in the dark
-            if (!WorksAtHome)
+            // Working at home or both home with the work laptop on: the bedroom lights stay as they are
+            if (!WorksAtHome && !BothHomeWithWorkLaptop)
             {
-                Entities.Light.Plafondslaapkamer.TurnOff();
+                Entities.Light.PlafondSlaapkamer.TurnOff();
                 Entities.Light.Nachtkastje.TurnOff();
             }
 

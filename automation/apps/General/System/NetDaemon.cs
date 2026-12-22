@@ -9,7 +9,7 @@ namespace Automation.apps.General.System;
 /// Represents an application that manages the NetDaemon and handles its restart logic.
 /// </summary>
 [NetDaemonApp(Id = nameof(NetDaemon))]
-public class NetDaemon : BaseApp, IAsyncInitializable, IDisposable
+public class NetDaemon : BaseApp, IAsyncInitializable
 {
     private readonly AppConfig _config;
     private readonly IDataRepository _storage;
@@ -40,7 +40,7 @@ public class NetDaemon : BaseApp, IAsyncInitializable, IDisposable
         {
             // Translate the value from IReadOnlyList<double> to IReadOnlyCollection<int>
             IReadOnlyCollection<int> lightColorInInt = [(int)lightColor[0], (int)lightColor[1], (int)lightColor[2]];
-            Entities.Light.Koelkast.TurnOn(rgbColor: lightColorInInt);
+            Entities.Light.LampKoelkast.TurnOn(rgbColor: lightColorInInt);
         }
 
         // Always clear the stored color: it has been consumed, and clearing it with a
@@ -54,8 +54,8 @@ public class NetDaemon : BaseApp, IAsyncInitializable, IDisposable
 
         Entities.InputButton.Restartnetdaemon.StateChanges().Subscribe(_ =>
         {
-            _storage.Save("NetDaemonRestart", Entities.Light.Koelkast.Attributes?.RgbColor);
-            Entities.Light.Koelkast.TurnOn(rgbColor: LightColors.Red);
+            _storage.Save("NetDaemonRestart", Entities.Light.LampKoelkast.Attributes?.RgbColor);
+            Entities.Light.LampKoelkast.TurnOn(rgbColor: LightColors.Red);
             // Only announce through the speakers when Vincent is home
             if (Vincent.IsHome)
                 Notify.NotifyHouse("Het huis wordt opnieuw opgestart", "Het huis wordt opnieuw opgestart", true);
@@ -69,22 +69,22 @@ public class NetDaemon : BaseApp, IAsyncInitializable, IDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    /// Disposes the resources used by the <see cref="NetDaemon"/> class.
-    /// </summary>
-#pragma warning disable CA1816
-    public void Dispose()
-#pragma warning restore CA1816
+    protected override void Dispose(bool disposing)
     {
-        // Send directly instead of via Notify.NotifyDiscord: that sends on a background task, which runs after
-        // NetDaemon has already disposed this app's Home Assistant context (ObjectDisposedException).
-        try
+        if (disposing)
         {
-            Services.Notify.DiscordHomeassistant("NetDaemon stopped", "", new[] { _config.Discord.Logs });
+            // Send directly instead of via Notify.NotifyDiscord: that sends on a background task, which runs after
+            // NetDaemon has already disposed this app's Home Assistant context (ObjectDisposedException).
+            try
+            {
+                Services.Notify.DiscordHomeassistant("NetDaemon stopped", "", new[] { _config.Discord.Logs });
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Could not send the NetDaemon stopped notification to Discord");
+            }
         }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Could not send the NetDaemon stopped notification to Discord");
-        }
+
+        base.Dispose(disposing);
     }
 }

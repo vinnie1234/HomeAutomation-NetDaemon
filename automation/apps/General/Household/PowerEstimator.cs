@@ -34,7 +34,7 @@ public class PowerEstimator : BaseApp
 
         foreach (var device in appConfiguration.Value.PowerEstimation.Devices)
         {
-            _ = CreateSensorAsync(device);
+            CreateSensorAsync(device).FireAndForget(Logger);
 
             new Entity(HaContext, device.StatusEntity).StateChanges()
                 .Subscribe(change =>

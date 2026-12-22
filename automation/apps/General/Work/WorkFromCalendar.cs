@@ -43,21 +43,21 @@ public class WorkFromCalendar : BaseApp
         _storage = storage;
         _people = [("vincent", 'v', VincentSchedule), ("carleen", 'c', CarleenSchedule)];
 
-        Scheduler.ScheduleCronNl("50 23 * * *", () => _ = SyncAsync(1, 1));
+        Scheduler.ScheduleCronNl("50 23 * * *", () => SyncAsync(1, 1).FireAndForget(Logger));
         Scheduler.ScheduleCronNl("05 0 * * *", ResetDaysThatAreOver);
         // The appointments of today come and go during the day; the days themselves are only set at night, on the button or at a restart
-        Scheduler.SchedulePeriodic(TimeSpan.FromMinutes(30), () => _ = SyncAsync(0, 0, applyDays: false));
+        Scheduler.SchedulePeriodic(TimeSpan.FromMinutes(30), () => SyncAsync(0, 0, applyDays: false).FireAndForget(Logger));
         foreach (var (person, _, _) in _people)
         {
             var name = person;
             // An input_button's state is the time of the last press; creating it at startup gives "unknown", which is not a press
             new Entity(HaContext, $"input_button.sync_agenda_{name}").StateChanges().Where(x => DateTimeOffset.TryParse(x.New?.State, out _))
-                .Subscribe(press => _ = SyncAsync(0, 6, name));
+                .Subscribe(_ => SyncAsync(0, 6, name).FireAndForget(Logger));
         }
         // After a restart the nightly steps may have been missed; both are safe to repeat
         ResetDaysThatAreOver();
-        _ = SyncAsync(1, 1);
-        _ = SyncAsync(0, 0, applyDays: false);
+        SyncAsync(1, 1).FireAndForget(Logger);
+        SyncAsync(0, 0, applyDays: false).FireAndForget(Logger);
     }
 
     /// <summary>Whether the title of an event says "C: werk" (or the letter of somebody else), with any capitals and spaces.</summary>

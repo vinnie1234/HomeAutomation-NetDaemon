@@ -235,5 +235,6 @@ public class AssistPipelineClient(
     {
         DisposeSocket();
         _lock.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

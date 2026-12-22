@@ -35,7 +35,7 @@ public partial class GroceryList : BaseApp
         : base(ha, logger, notify, scheduler, config)
     {
         Entities.InputButton.BoodschappenAllesGehaald.StateChanges().Where(x => DateTimeOffset.TryParse(x.New?.State, out _))
-            .Subscribe(press => _ = CompleteAllAsync());
+            .Subscribe(_ => CompleteAllAsync().FireAndForget(Logger));
 
         foreach (var person in People)
         {
@@ -89,7 +89,7 @@ public partial class GroceryList : BaseApp
         if (!IsSupermarket(oldState)) return;
 
         Cancel(person);
-        _waiting[person] = Scheduler.Schedule(ShowAfter, () => { _ = AskAsync(person); });
+        _waiting[person] = Scheduler.Schedule(ShowAfter, () => AskAsync(person).FireAndForget(Logger));
     }
 
     private void Cancel(string person)

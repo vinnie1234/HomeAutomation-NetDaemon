@@ -3,21 +3,21 @@
 // (met stippellijnen van de ring naar elke kamer) en onderaan de totalen van vandaag.
 // Gebruik: `type: custom:huis-energiestroom` (geladen vanuit de tab-template, ?v= daar ophogen na een wijziging van dit bestand).
 
-const GRID = 'sensor.p1_meter_3c39e72a64e8_active_power';       // + = afnemen van het net, - = terugleveren
-const SOLAR = 'sensor.p1_meter_vermogen';                        // opwek van de zonnepanelen (W)
+const GRID = 'sensor.slimme_meter_active_power';       // + = afnemen van het net, - = terugleveren
+const SOLAR = 'sensor.zonnepanelen_meter_vermogen';                // opwek van de zonnepanelen (W)
 const PRICE_NOW = 'sensor.anwb_electricity_all_in_price_current';
 const PRICE_AVG = 'sensor.anwb_electricity_all_in_price_average_today';
 const PRICE_LOW = 'sensor.anwb_electricity_all_in_price_lowest_today';
 const PRICE_HIGH = 'sensor.anwb_electricity_all_in_price_highest_today';
-const COST_NOW = 'sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_real_time_energy_cost';
-const COST_DAY = 'sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_daily_energy_cost';
-const COST_MONTH = 'sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_monthly_energy_cost';
+const COST_NOW = 'sensor.slimme_meter_active_real_time_energy_cost';
+const COST_DAY = 'sensor.slimme_meter_active_daily_energy_cost';
+const COST_MONTH = 'sensor.slimme_meter_active_monthly_energy_cost';
 const STANDBY = 'sensor.all_standby_power';
-const STAT_IMPORT = 'sensor.p1_meter_3c39e72a64e8_total_power_import';
-const STAT_EXPORT = 'sensor.p1_meter_3c39e72a64e8_total_power_export';
-const STAT_PV = 'sensor.p1_meter_energie_export';
-const WATER_NOW = 'sensor.watermeter_5c2faf0e9b0a_active_water_usage';   // L/min
-const STAT_WATER = 'sensor.watermeter_5c2faf0e9b0a_total_water_usage'; // m³, teller
+const STAT_IMPORT = 'sensor.slimme_meter_total_power_import';
+const STAT_EXPORT = 'sensor.slimme_meter_total_power_export';
+const STAT_PV = 'sensor.zonnepanelen_meter_energie_export';
+const WATER_NOW = 'sensor.watermeter_active_water_usage';   // L/min
+const STAT_WATER = 'sensor.watermeter_total_water_usage'; // m³, teller
 const COLOR_WATER = '#38bdf8';
 
 /** Onder deze opwek (W) meet de omvormer alleen ruis: dat telt als 0. */
@@ -30,33 +30,35 @@ const COLOR_HOME = '#22d3ee';
 // Kamers en hun apparaten: [naam, vermogenssensor (W, nu), energiesensor (kWh, teller; voor het verbruik over een periode)]
 const ROOMS = [
   { name: 'Woonkamer', icon: 'mdi:sofa', color: '#8b8cff', devices: [
-    ['Plafond', 'sensor.plafond_woonkamer_power', 'sensor.plafond_woonkamer_energy'],
+    ['Plafond links', 'sensor.plafond_woonkamer_links_power', 'sensor.plafond_woonkamer_links_energy'],
+    ['Plafond midden', 'sensor.plafond_woonkamer_midden_power', 'sensor.plafond_woonkamer_midden_energy'],
+    ['Plafond rechts', 'sensor.plafond_woonkamer_rechts_power', 'sensor.plafond_woonkamer_rechts_energy'],
     ['Hue Play links', 'sensor.hue_play_links_power', 'sensor.hue_play_links_energy'],
     ['Hue Play midden', 'sensor.hue_play_midden_power', 'sensor.hue_play_midden_energy'],
     ['Hue Play rechts', 'sensor.hue_play_rechts_power', 'sensor.hue_play_rechts_energy'],
     ['TV kast', 'sensor.tv_kast_power', 'sensor.tv_kast_energy'],
     ['Woonkamer', 'sensor.woonkamer_power', 'sensor.woonkamer_energy'],
     ['Soundbar', 'sensor.soundbar_power_meter', 'sensor.soundbar_energy_meter'],
-    ['Gamehoek', 'sensor.energysocket_5c2faf0d8364_active_power', 'sensor.energysocket_5c2faf0d8364_totale_energie_import'],
-    ['Koelkast (lamp)', 'sensor.koelkast_power', 'sensor.koelkast_energy'],
-    ['Buiten deur (lamp)', 'sensor.buiten_deur_power', 'sensor.buiten_deur_energy']] },
+    ['Gamehoek', 'sensor.energie_gamehoek_active_power', 'sensor.energie_gamehoek_totale_energie_import'],
+    ['Koelkast (lamp)', 'sensor.lamp_koelkast_power', 'sensor.lamp_koelkast_energy'],
+    ['Buiten deur (lamp)', 'sensor.lamp_buitendeur_power', 'sensor.lamp_buitendeur_energy']] },
   { name: 'Keuken', icon: 'mdi:silverware-fork-knife', color: '#4fd1c5', devices: [
-    ['Keuken', 'sensor.keuken_power', 'sensor.keuken_energy'],
-    ['Bureau', 'sensor.plug_bureau_device_power', 'sensor.plug_bureau_device_energy'],
-    ['Nest Mini', 'sensor.nestmini9818_power', 'sensor.nestmini9818_energy']] },
+    ['Lampen keuken', 'sensor.lampen_keuken_power', 'sensor.lampen_keuken_energy'],
+    ['Keuken Speaker', 'sensor.keuken_speaker_cast_power', 'sensor.keuken_speaker_cast_energy']] },
   { name: 'Slaapkamer', icon: 'mdi:bed-outline', color: '#f6ad55', devices: [
     ['Plafond', 'sensor.plafond_slaapkamer_power', 'sensor.plafond_slaapkamer_energy'],
-    ['Nachtkastje', 'sensor.nachtkastje_power', 'sensor.nachtkastje_energy']] },
+    ['Nachtkastje', 'sensor.nachtkastje_power', 'sensor.nachtkastje_energy'],
+    ['Stekker Bureau', 'sensor.stekker_bureau_power', 'sensor.stekker_bureau_energy']] },
   { name: 'Badkamer', icon: 'mdi:shower-head', color: '#38bdf8', devices: [
     ['Plafond', 'sensor.plafond_badkamer_power', 'sensor.plafond_badkamer_energy'],
     ['Wasmachine', 'sensor.wasmachine_vermogen', 'sensor.badkamer_wasmachine_energie']] },
   { name: 'Gang en berging', icon: 'mdi:door-open', color: '#f472b6', devices: [
-    ['Hal', 'sensor.hal_power', 'sensor.hal_energy'],
-    ['Hal (2)', 'sensor.hal_device_power', 'sensor.hal_device_energy'],
-    ['Berging', 'sensor.berging_power', 'sensor.berging_energy'],
+    ['Hal lamp', 'sensor.hal_lamp_power', 'sensor.hal_lamp_energy'],
+    ['Hal stekker', 'sensor.hal_stekker_power', 'sensor.hal_stekker_energy'],
+    ['Plafond berging', 'sensor.plafond_berging_power', 'sensor.plafond_berging_energy'],
     ['Sigaret', 'sensor.sigaret_device_power', 'sensor.sigaret_device_energy'],
-    ['Ventilatie', 'sensor.energysocket_5c2faf0c7564_active_power', 'sensor.energysocket_5c2faf0c7564_totale_energie_import'],
-    ['Warmtepomp', 'sensor.energysocket_5c2faf02a546_active_power', 'sensor.energysocket_5c2faf02a546_totale_energie_import']] },
+    ['Ventilatie', 'sensor.energie_ventilatie_active_power', 'sensor.energie_ventilatie_totale_energie_import'],
+    ['Warmtepomp', 'sensor.energie_warmtepomp_active_power', 'sensor.energie_warmtepomp_totale_energie_import']] },
 ];
 
 /** De periodes waarover het verbruik per kamer getoond kan worden: [sleutel, knop, naam in de kaart]. */
@@ -258,6 +260,8 @@ class HuisEnergiestroom extends HTMLElement {
         { type: 'custom:button-card', template: 'homework_tile' },
       ];
       this._cards = configs.map((c) => { const el = helpers.createCardElement(c); el.hass = this._hass; this._el('extra').appendChild(el); return el; });
+      this._washCard = this._cards[1];
+      this._updateWashCard();
     } catch (e) {
       console.warn('huis-energiestroom: kaarten niet geladen', e);
     }
@@ -375,7 +379,17 @@ class HuisEnergiestroom extends HTMLElement {
     if (kamersHtml !== this._kamersHtml) { this._kamersHtml = kamersHtml; this._el('kamers').innerHTML = kamersHtml; }
 
     this._renderTiles();
+    this._updateWashCard();
     this._drawLines();
+  }
+
+  _updateWashCard() {
+    if (!this._washCard || !this._hass) return;
+    const s = this._hass.states;
+    const st = s['sensor.badkamer_wasmachine_machinestatus']?.state;
+    const running = ['active', 'pause'].includes(st) || s['binary_sensor.badkamer_wasmachine_actief']?.state === 'on';
+    const hide = running || s['binary_sensor.wasadvies_verbergen']?.state === 'on';
+    this._washCard.style.display = hide ? 'none' : '';
   }
 
   /** Stippellijnen: zon en net naar de ring, van de ring naar elke kamer. Het element blijft staan zodat de animatie doorloopt. */

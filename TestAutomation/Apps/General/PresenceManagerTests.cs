@@ -68,19 +68,19 @@ public class PresenceManagerTests
     public void VincentLeaves_WhileCarleenSleeps_TurnsTheLightsOff()
     {
         var ctx = Arrange(awayVincent: "off", awayCarleen: "off", away: "off", sleepingCarleen: "on");
-        ctx.HaContext.GetAllEntities().Returns(new List<NetDaemon.HassModel.Entities.Entity> { new(ctx.HaContext, "light.hal") });
+        ctx.HaContext.GetAllEntities().Returns(new List<NetDaemon.HassModel.Entities.Entity> { new(ctx.HaContext, "light.hal_stekker") });
 
         ctx.ChangeStateFor("input_boolean.awayvincent").FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
 
-        ctx.VerifyCallService("light", "turn_off", "hal");
+        ctx.VerifyCallService("light", "turn_off", "hal_stekker");
     }
 
     [Fact]
     public void VincentLeaves_WhileCarleenIsAwake_LeavesTheLightsAlone()
     {
         var ctx = Arrange(awayVincent: "off", awayCarleen: "off", away: "off", sleepingCarleen: "off");
-        ctx.HaContext.GetAllEntities().Returns(new List<NetDaemon.HassModel.Entities.Entity> { new(ctx.HaContext, "light.hal") });
+        ctx.HaContext.GetAllEntities().Returns(new List<NetDaemon.HassModel.Entities.Entity> { new(ctx.HaContext, "light.hal_stekker") });
 
         ctx.ChangeStateFor("input_boolean.awayvincent").FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
@@ -101,8 +101,8 @@ public class PresenceManagerTests
         ctx.VerifyCallService("media_player", "turn_off", "woonkamer_samsung_tv_qe65q95tctxxh");
         ctx.VerifyCallService("media_player", "media_stop", "hele_huis");
         // The kitchen and bathroom speakers aren't playing, so no (failing) stop is sent to them
-        ctx.VerifyCallService("media_player", "media_stop", "nestmini9818", times: 0);
-        ctx.VerifyCallService("media_player", "media_stop", "googlehome0351", times: 0);
+        ctx.VerifyCallService("media_player", "media_stop", "keuken_speaker_cast", times: 0);
+        ctx.VerifyCallService("media_player", "media_stop", "badkamer_speaker_cast", times: 0);
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public class PresenceManagerTests
             .SelectMany(c => ((NetDaemon.HassModel.Entities.ServiceTarget?)c.GetArguments()[2])?.EntityIds ?? [])
     ];
 
-    private static readonly string[] SourceArray = ["light.bureau", "light.plafond_woonkamer"];
+    private static readonly string[] SourceArray = ["light.stekker_bureau", "light.bureau", "light.plafond_woonkamer_rechts"];
 
     [Theory]
     [InlineData("Thuis", false)]
@@ -211,7 +211,29 @@ public class PresenceManagerTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         var off = LightsTurnedOff(ctx);
-        off.Should().Contain("light.plafond_woonkamer");
+        off.Should().Contain("light.plafond_woonkamer_rechts");
+        off.Contains("light.stekker_bureau").Should().Be(deskGoesOff);
         off.Contains("light.bureau").Should().Be(deskGoesOff);
+    }
+
+    [Fact]
+    public void BothAway_KeepsDeskAndBureauRoomOn_WhenWorkingOnOfficeDayWithLaptopOnline()
+    {
+        var ctx = AppTestContext.NewWithScheduler();
+        ctx.HaContext.GetState("input_select.werkdag_vincent_zaterdag").Returns(
+            new NetDaemon.HassModel.Entities.EntityState { EntityId = "input_select.werkdag_vincent_zaterdag", State = "Kantoor" });
+        var lights = SourceArray.Select(id => new NetDaemon.HassModel.Entities.Entity(ctx.HaContext, id)).ToList();
+        ctx.HaContext.GetAllEntities().Returns(lights);
+        foreach (var (id, state) in new[] { ("input_boolean.awayvincent", "off"), ("input_boolean.awaycarleen", "on"), ("input_boolean.away", "off"), ("input_boolean.sleepingcarleen", "off"), ("input_boolean.vrij_vincent", "off"), ("input_boolean.workingvincent", "on"), ("sensor.werk_laptop_uptime", "3600") })
+            ctx.HaContext.GetState(id).Returns(new NetDaemon.HassModel.Entities.EntityState { EntityId = id, State = state });
+        ctx.InitApp<PresenceManager>();
+
+        ctx.ChangeStateFor("input_boolean.away").FromState("off").ToState("on");
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        var off = LightsTurnedOff(ctx);
+        off.Should().Contain("light.plafond_woonkamer_rechts");
+        off.Should().NotContain("light.stekker_bureau");
+        off.Should().NotContain("light.bureau");
     }
 }

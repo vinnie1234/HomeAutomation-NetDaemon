@@ -35,7 +35,7 @@ public class TabletScreen : BaseApp
         : base(ha, logger, notify, scheduler, config)
     {
         // Wake up
-        Entities.BinarySensor.Motionwoonkamer.StateChanges()
+        Entities.BinarySensor.WoonkamerMotion.StateChanges()
             .Where(x => x.Old.IsOff() && x.New.IsOn())
             .Subscribe(_ => Wake("beweging in de woonkamer"));
         Entities.InputBoolean.Awayvincent.StateChanges().Where(x => x.Old.IsOn() && x.New.IsOff()).Subscribe(_ => Wake("Vincent komt thuis", force: true));

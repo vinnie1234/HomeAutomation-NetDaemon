@@ -60,7 +60,7 @@ public class LivingRoomPresenceService : ILivingRoomPresenceService, IDisposable
         var gracePeriod = config.Value.Presence.LivingRoomGracePeriod;
         _isOccupiedSubject = new BehaviorSubject<bool>(ReadInitialAnchorState());
 
-        var anchorChanges = _entities.BinarySensor.Motionwoonkamer.StateChanges().Select(_ => Unit.Default)
+        var anchorChanges = _entities.BinarySensor.WoonkamerMotion.StateChanges().Select(_ => Unit.Default)
                 .Merge(_entities.MediaPlayer.LivingRoomTv.StateChanges().Select(_ => Unit.Default))
             .Select(_ => HasActiveAnchor())
             .DistinctUntilChanged();
@@ -118,7 +118,7 @@ public class LivingRoomPresenceService : ILivingRoomPresenceService, IDisposable
     /// </remarks>
     private bool HasActiveAnchor() => IsMotionDetected() || IsTvActive();
 
-    private bool IsMotionDetected() => _entities.BinarySensor.Motionwoonkamer.IsOn();
+    private bool IsMotionDetected() => _entities.BinarySensor.WoonkamerMotion.IsOn();
 
     private bool IsTvActive() =>
         _entities.MediaPlayer.LivingRoomTv.State is { } state

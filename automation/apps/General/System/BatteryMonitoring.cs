@@ -66,7 +66,7 @@ public class BatteryMonitoring : BaseApp
             TimeSpan.FromDays(7).TotalMinutes,
             [
                 new ActionModel(action: "URI", title: "Ga naar batterij checks",
-                    uri: _config.BaseUrlHomeAssistant + "/status-huis")
+                    uri: _config.BaseUrlHomeAssistant + "/dashboard-huis/systeem")
             ]);
     }
 }

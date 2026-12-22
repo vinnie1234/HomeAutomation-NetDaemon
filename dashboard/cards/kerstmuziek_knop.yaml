@@ -6,7 +6,7 @@ conditions:
     entity: sensor.kerstknop
     state: "ja"
   - condition: state
-    entity: light.festavia_string_lights_1
+    entity: light.kerstboom
     state:
       - "on"
       - "off"

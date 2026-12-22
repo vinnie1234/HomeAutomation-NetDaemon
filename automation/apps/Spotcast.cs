@@ -18,9 +18,9 @@ public class Spotcast(IHaContext rawHa, IScheduler scheduler) : ISpotcast
     /// <summary>The speakers (Cast, Google Home) and the Music Assistant player of the same speaker.</summary>
     public static readonly IReadOnlyDictionary<string, string> MusicAssistantPlayers = new Dictionary<string, string>
     {
-        ["media_player.nestmini9818"] = "media_player.keuken_keuken",
+        ["media_player.keuken_speaker_cast"] = "media_player.keuken_keuken",
         ["media_player.woonkamer"] = "media_player.woonkamer_woonkamer",
-        ["media_player.googlehome0351"] = "media_player.badkamer_badkamer_speaker",
+        ["media_player.badkamer_speaker_cast"] = "media_player.badkamer_badkamer_speaker",
         ["media_player.friends_speakers"] = "media_player.gang_friends_speakers",
         ["media_player.hele_huis"] = "media_player.hele_huis_2",
         ["media_player.hub_vincent"] = "media_player.slaapkamer_hub_vincent",
