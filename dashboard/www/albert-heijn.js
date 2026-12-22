@@ -1,0 +1,1673 @@
+// Albert Heijn: compleet overzicht van de Albert Heijn-integratie voor Vincent en Carleen.
+// Toont alle sensoren, binaire sensoren, attributen en service-resultaten (bonnen, eerder gekochte producten en productdetails):
+//   Overzicht, Bonus & Advies, Kassabonnen (+ categorie wijzigen), Koopgewoonten en Kaart/Zegels/Winkel/Berichten.
+//
+// Gebruik (zie de template albert_heijn_pagina in templates/03_huis_en_meldingen.yaml):
+//   import('/local/huis/albert-heijn.js?v=1'); en dan <huis-albert-heijn></huis-albert-heijn>
+// ?v= ophogen na een wijziging van dit bestand.
+
+const BLUE = '#00ade6';
+const ACCENT = '#5b9dff';
+const GREEN = '#4ade80';
+const AMBER = '#ffb060';
+const RED = '#ff6b6b';
+const PURPLE = '#a78bfa';
+
+const POLL_MS = 2000;
+const OFFERS_PAGE_SIZE = 36;
+const KNOWN_CATEGORIES = [
+  'Aardappel, groente, fruit',
+  'Vlees, vis',
+  'Kaas, vleeswaren',
+  'Zuivel, eieren',
+  'Brood, bakkerij',
+  'Ontbijt, beleg',
+  'Pasta, rijst, wereldkeuken',
+  'Snoep, koek, chips',
+  'Frisdrank, sap, koffie, thee',
+  'Bier, wijn',
+  'Diepvries',
+  'Huishouden',
+  'Drogisterij',
+  'Baby, kind',
+  'Huisdier',
+  'Statiegeld',
+  'Overig'
+];
+
+export const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export const safeUrl = url => (/^https?:\/\//i.test(String(url ?? '').trim()) ? String(url).trim() : null);
+
+export function formatEuro(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '–';
+  return `€ ${num.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function formatNumber(value, decimals = 0) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '–';
+  return num.toLocaleString('nl-NL', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+export function formatDate(value, withYear = false) {
+  if (!value) return '–';
+  const d = new Date(String(value).length === 10 ? `${value}T12:00:00` : value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString('nl-NL', {
+    day: 'numeric',
+    month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
+    timeZone: 'Europe/Amsterdam'
+  });
+}
+
+export function formatDateTime(value) {
+  if (!value) return '–';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString('nl-NL', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Amsterdam'
+  });
+}
+
+export function formatMonthLabel(ym) {
+  if (!/^\d{4}-\d{2}$/.test(String(ym ?? ''))) return String(ym ?? '');
+  const d = new Date(`${ym}-01T12:00:00`);
+  return d.toLocaleDateString('nl-NL', { month: 'short', year: '2-digit', timeZone: 'Europe/Amsterdam' });
+}
+
+/**
+ * Combineert maandtotalen van uitgaven en besparingen tot een gesorteerde lijst (alleen maanden met gegevens, ten hoogste de laatste 12).
+ */
+export function monthRows(spentMonths, savedMonths) {
+  const spent = spentMonths && typeof spentMonths === 'object' ? spentMonths : {};
+  const saved = savedMonths && typeof savedMonths === 'object' ? savedMonths : {};
+  const keys = [...new Set([...Object.keys(spent), ...Object.keys(saved)])].sort();
+  const nonZero = keys.filter(k => (Number(spent[k]) || 0) > 0 || (Number(saved[k]) || 0) > 0);
+  const used = (nonZero.length ? nonZero : keys).slice(-12);
+  return used.map(month => ({
+    month,
+    label: formatMonthLabel(month),
+    spent: Number(spent[month]) || 0,
+    saved: Number(saved[month]) || 0
+  }));
+}
+
+/**
+ * Zet een categoriedict om naar een gesorteerde lijst met bedragen en percentages.
+ */
+export function formatCategories(dict) {
+  if (!dict || typeof dict !== 'object') return [];
+  const entries = Object.entries(dict)
+    .map(([name, amount]) => ({ name, amount: Number(amount) || 0 }))
+    .filter(item => item.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+  const total = entries.reduce((sum, item) => sum + item.amount, 0);
+  return entries.map(item => ({ ...item, share: total > 0 ? (item.amount / total) * 100 : 0 }));
+}
+
+// ---- EAN-13 barcode generator voor de Bonuskaart ----
+
+const EAN_PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+const EAN_L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+const EAN_G = ['0100111', '0110011', '0011011', '0100001', '0011101', '0111001', '0000101', '0010001', '0001001', '0010111'];
+const EAN_R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '1010000', '1000100', '1001000', '1010100'];
+
+export function ean13CheckDigit(digits12) {
+  let sum = 0;
+  for (let i = 0; i < 12; i++) {
+    sum += Number(digits12[i]) * (i % 2 === 0 ? 1 : 3);
+  }
+  return (10 - (sum % 10)) % 10;
+}
+
+export function encodeEan13Bits(rawCode) {
+  const clean = String(rawCode ?? '').replace(/\D/g, '');
+  if (clean.length !== 12 && clean.length !== 13) return null;
+  const code = clean.length === 12 ? `${clean}${ean13CheckDigit(clean)}` : clean;
+  if (ean13CheckDigit(code.slice(0, 12)) !== Number(code[12])) return null;
+  const parity = EAN_PARITY[Number(code[0])];
+  let bits = '101';
+  for (let i = 1; i <= 6; i++) {
+    const d = Number(code[i]);
+    bits += parity[i - 1] === 'L' ? EAN_L[d] : EAN_G[d];
+  }
+  bits += '01010';
+  for (let i = 7; i <= 12; i++) {
+    bits += EAN_R[Number(code[i])];
+  }
+  bits += '101';
+  return { code, bits };
+}
+
+export function renderEan13Svg(rawCode) {
+  const encoded = encodeEan13Bits(rawCode);
+  if (!encoded) return '';
+  const { code, bits } = encoded;
+  const quiet = 10;
+  const width = quiet * 2 + bits.length;
+  const height = 56;
+  let paths = '';
+  let i = 0;
+  while (i < bits.length) {
+    if (bits[i] === '1') {
+      let len = 1;
+      while (bits[i + len] === '1') len++;
+      const isGuard = i < 3 || (i >= 45 && i < 50) || i >= 92;
+      const barH = isGuard ? 44 : 38;
+      paths += `<rect x="${quiet + i}" y="4" width="${len}" height="${barH}" fill="#0f172a"/>`;
+      i += len;
+    } else {
+      i++;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Bonuskaart barcode ${esc(code)}">
+    <rect width="${width}" height="${height}" rx="4" fill="#ffffff"/>
+    ${paths}
+    <text x="5" y="53" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700" fill="#0f172a">${esc(code[0])}</text>
+    <text x="${quiet + 24}" y="53" text-anchor="middle" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700" fill="#0f172a">${esc(code.slice(1, 7))}</text>
+    <text x="${quiet + 71}" y="53" text-anchor="middle" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700" fill="#0f172a">${esc(code.slice(7, 13))}</text>
+  </svg>`;
+}
+
+// ---- Filters en modelopbouw uit HA-states ----
+
+export function filterOffers(offers, { query = '', category = 'all', segment = 'all', onlyActivated = false } = {}) {
+  const q = String(query).trim().toLowerCase();
+  return (offers ?? []).filter(o => {
+    if (onlyActivated && !o.activated) return false;
+    if (category !== 'all' && (o.category || 'Overig') !== category) return false;
+    if (segment !== 'all' && (o.segment || 'AH') !== segment) return false;
+    if (!q) return true;
+    return [o.title, o.subtitle, o.label, o.category].some(v => String(v ?? '').toLowerCase().includes(q));
+  });
+}
+
+export function filterHabits(habits, { query = '', onlyBonus = false, onlyRegular = false, sort = 'due' } = {}) {
+  const q = String(query).trim().toLowerCase();
+  const filtered = (habits ?? []).filter(h => {
+    if (onlyBonus && !h.in_bonus) return false;
+    if (onlyRegular && !h.regular) return false;
+    if (!q) return true;
+    return [h.product, h.category].some(v => String(v ?? '').toLowerCase().includes(q));
+  });
+  return [...filtered].sort((a, b) => {
+    if (sort === 'count') return (b.times_bought ?? 0) - (a.times_bought ?? 0);
+    if (sort === 'price') return (b.usual_price ?? 0) - (a.usual_price ?? 0);
+    if (sort === 'name') return String(a.product ?? '').localeCompare(String(b.product ?? ''), 'nl');
+    return String(a.next_due ?? '9999').localeCompare(String(b.next_due ?? '9999'));
+  });
+}
+
+export function filterProducts(products, { query = '', category = 'all', onlyBonus = false } = {}) {
+  const q = String(query).trim().toLowerCase();
+  return (products ?? []).filter(p => {
+    if (onlyBonus && !p.bonus) return false;
+    if (category !== 'all' && (p.category || 'Overig').split('/')[0].trim() !== category) return false;
+    if (!q) return true;
+    return [p.title, p.brand, p.category, p.bonus].some(v => String(v ?? '').toLowerCase().includes(q));
+  });
+}
+
+/**
+ * Leest alle Albert Heijn-entiteiten uit hass.states, zowel voor het huishouden als per gekoppeld AH-account.
+ */
+export function extractAhModel(states) {
+  const s = states ?? {};
+  const get = id => s[id] ?? null;
+  const hh = suffix => get(`sensor.albert_heijn_huishouden_${suffix}`);
+
+  // Ontdek alle accounts dynamisch op basis van sensor.albert_heijn_*_account
+  const accounts = Object.keys(s)
+    .filter(id => /^sensor\.albert_heijn_.+_account$/.test(id))
+    .sort()
+    .map(id => {
+      const slug = id.slice('sensor.albert_heijn_'.length, -'_account'.length);
+      const acc = suffix => get(`sensor.albert_heijn_${slug}_${suffix}`);
+      const bin = suffix => get(`binary_sensor.albert_heijn_${slug}_${suffix}`);
+      return {
+        slug,
+        account: get(id),
+        premium: bin('ah_premium'),
+        bonuskaart: acc('bonuskaart'),
+        winkel: acc('favoriete_winkel'),
+        winkelOpen: bin('favoriete_winkel_open'),
+        koopzegels: acc('koopzegels'),
+        bonusBox: acc('bonus_box_geactiveerd'),
+        berichten: acc('ongelezen_berichten'),
+        eerderInBonus: acc('eerder_gekocht_in_de_bonus'),
+        uitgavenWeek: acc('uitgegeven_deze_week'),
+        uitgavenMaand: acc('uitgegeven_deze_maand'),
+        bespaardMaand: acc('bespaard_deze_maand'),
+        bespaardJaar: acc('bespaard_dit_jaar'),
+        bespaardTotaal: acc('totaal_bespaard'),
+        kassabonnen: acc('kassabonnen'),
+        laatsteBon: acc('laatste_kassabon'),
+        vasteWinkel: acc('vaste_winkel'),
+        categorie: acc('grootste_categorie_deze_maand'),
+        advies: acc('boodschappenadvies'),
+        gewoonten: acc('koopgewoonten')
+      };
+    });
+
+  return {
+    household: {
+      bonusweek: hh('bonusweek'),
+      bonusaanbiedingen: hh('bonusaanbiedingen'),
+      uitgavenWeek: hh('uitgegeven_deze_week'),
+      uitgavenMaand: hh('uitgegeven_deze_maand'),
+      bespaardMaand: hh('bespaard_deze_maand'),
+      bespaardJaar: hh('bespaard_dit_jaar'),
+      bespaardTotaal: hh('totaal_bespaard'),
+      categorie: hh('grootste_categorie_deze_maand'),
+      kassabonnen: hh('kassabonnen'),
+      laatsteBon: hh('laatste_kassabon'),
+      vasteWinkel: hh('vaste_winkel'),
+      advies: hh('boodschappenadvies'),
+      gewoonten: hh('koopgewoonten')
+    },
+    accounts,
+    update: get('update.albert_heijn'),
+    todo: get('todo.boodschappen')
+  };
+}
+
+const STAMP_LABELS = {
+  STORE_BOOSTED: 'Extra koopzegels',
+  STORE: 'Koopzegels winkel',
+  ONLINE: 'Koopzegels bezorging',
+  PAYOUT: 'Uitbetaling vol boekje',
+  REDEEM: 'Verzilverd'
+};
+
+const MEMBERSHIP_LABELS = {
+  PREMIUM: 'AH Premium',
+  DIGITAL_AH_STAMPS: 'Digitale koopzegels',
+  DIGITAL_AH_STAMPS_ON: 'Koopzegels actief',
+  DIGITAL_AH_STAMPS_BOOSTER: 'Koopzegels Booster (2×)',
+  AH_MILES: 'Air Miles gekoppeld',
+  PERSONAL_OFFERS: 'Persoonlijke Bonus Box',
+  PURCHASES: 'Digitale kassabonnen',
+  DIGITAL_SAVINGS: 'Digitaal sparen',
+  LOYALTY: 'Bonuskaart',
+  WEBSHOP: 'Online bestellen',
+  MEMBER: 'Mijn AH'
+};
+
+const REASON_LABELS = {
+  due: 'Binnenkort weer nodig',
+  stock_up: 'Sla in · nu in de bonus'
+};
+
+const STYLE = `
+  :host { display: block; pointer-events: auto; color: var(--primary-text-color, #f2f4f8); text-align: left; white-space: normal; }
+  * { box-sizing: border-box; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid ${BLUE}; outline-offset: 2px; }
+
+  .wrap { display: flex; flex-direction: column; gap: 16px; }
+
+  /* Kop en accountkiezer */
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .pills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); }
+  .pill ha-icon { --mdc-icon-size: 16px; }
+  .pill.ah { background: rgba(0, 173, 230, 0.16); border-color: rgba(0, 173, 230, 0.45); color: #7ce0ff; }
+  .pill.open { background: rgba(74, 222, 128, 0.15); border-color: rgba(74, 222, 128, 0.42); color: ${GREEN}; }
+  .pill.closed { background: rgba(255, 107, 107, 0.14); border-color: rgba(255, 107, 107, 0.4); color: ${RED}; }
+  .pill.premium { background: rgba(255, 200, 61, 0.16); border-color: rgba(255, 200, 61, 0.42); color: #ffd970; }
+  .pill.warn { background: rgba(255, 176, 96, 0.16); border-color: rgba(255, 176, 96, 0.45); color: ${AMBER}; }
+  .refresh-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 12px; font-size: 13px; font-weight: 600;
+    background: rgba(0, 173, 230, 0.18); border: 1px solid rgba(0, 173, 230, 0.45); color: #9de8ff; transition: background 0.2s; }
+  .refresh-btn:hover { background: rgba(0, 173, 230, 0.28); }
+  .refresh-btn[disabled] { opacity: 0.6; cursor: progress; }
+  .refresh-btn ha-icon { --mdc-icon-size: 16px; }
+
+  /* Tabs */
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tab-btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 14px; font-size: 13.5px; font-weight: 600;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.10); color: rgba(242, 244, 248, 0.78); transition: all 0.2s; }
+  .tab-btn:hover { background: rgba(255, 255, 255, 0.10); color: #fff; }
+  .tab-btn.active { background: rgba(0, 173, 230, 0.22); border-color: rgba(0, 173, 230, 0.65); color: #fff; box-shadow: 0 0 18px rgba(0, 173, 230, 0.22); }
+  .tab-btn ha-icon { --mdc-icon-size: 18px; color: ${BLUE}; }
+  .tab-count { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+
+  /* Subtabs / filters */
+  .subbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.09); }
+  .input, .select { min-height: 38px; padding: 6px 12px; border-radius: 10px; font-size: 13.5px;
+    background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.16); color: inherit; }
+  .input { flex: 1 1 190px; min-width: 150px; }
+  .input::placeholder { color: inherit; opacity: 0.48; }
+  .select option { background: #121828; color: #f2f4f8; }
+  .chip-btn { padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: rgba(242, 244, 248, 0.8); }
+  .chip-btn.on { background: rgba(0, 173, 230, 0.22); border-color: rgba(0, 173, 230, 0.6); color: #fff; }
+
+  /* Layout-rasters en kaarten */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 14px; align-items: start; }
+  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr)); gap: 12px; }
+  .card { border-radius: 18px; padding: 14px 16px; background: color-mix(in srgb, var(--c, ${BLUE}) 8%, rgba(10, 14, 32, 0.72));
+    border: 1px solid color-mix(in srgb, var(--c, ${BLUE}) 36%, transparent); display: flex; flex-direction: column; gap: 8px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .card-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.78; }
+  .card-title ha-icon { --mdc-icon-size: 18px; color: var(--c, ${BLUE}); }
+  .big { font-size: 26px; font-weight: 700; color: var(--c, ${BLUE}); font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .muted { font-size: 12.5px; opacity: 0.74; line-height: 1.4; }
+  .kv { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+  .kv > div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .kv span { opacity: 0.75; }
+  .kv b { font-variant-numeric: tabular-nums; text-align: right; }
+
+  /* Maandgrafiek */
+  .chart { display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); gap: 8px; align-items: end; padding-top: 10px; }
+  .bar-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .bar-pair { height: 112px; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 3px; }
+  .bar { width: 12px; border-radius: 5px 5px 2px 2px; min-height: 2px; transition: height 0.25s ease; }
+  .bar.spent { background: linear-gradient(180deg, ${BLUE}, rgba(0, 173, 230, 0.45)); }
+  .bar.saved { background: linear-gradient(180deg, ${GREEN}, rgba(74, 222, 128, 0.45)); }
+  .bar-val { font-size: 10px; opacity: 0.78; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar-lbl { font-size: 11px; opacity: 0.68; white-space: nowrap; }
+  .legend { display: flex; gap: 14px; font-size: 12px; opacity: 0.82; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+  /* Voortgangsbalken (categorieen, koopzegels) */
+  .prog-list { display: flex; flex-direction: column; gap: 8px; }
+  .prog-item { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .prog-top { display: flex; justify-content: space-between; gap: 8px; }
+  .prog-track { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+  .prog-fill { height: 100%; border-radius: 999px; background: var(--c, ${BLUE}); }
+
+  /* Product-, aanbieding- en advieskaarten */
+  .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(275px, 100%), 1fr)); gap: 10px; }
+  .item-card { display: grid; grid-template-columns: 56px 1fr; gap: 10px; padding: 11px; border-radius: 15px;
+    background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.10); align-items: start; }
+  .item-card.bonus { border-color: rgba(255, 176, 96, 0.45); background: rgba(255, 176, 96, 0.06); }
+  .thumb { width: 56px; height: 56px; border-radius: 12px; background: #fff; object-fit: contain; padding: 3px; }
+  .thumb-empty { width: 56px; height: 56px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); display: grid; place-items: center; color: rgba(242, 244, 248, 0.55); }
+  .item-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .item-title { font-size: 13.5px; font-weight: 700; line-height: 1.25; }
+  .item-sub { font-size: 12px; opacity: 0.72; line-height: 1.3; }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 7px; background: rgba(255, 255, 255, 0.10); }
+  .badge.bonus { background: rgba(255, 140, 0, 0.24); color: #ffbe66; border: 1px solid rgba(255, 140, 0, 0.45); }
+  .badge.green { background: rgba(74, 222, 128, 0.18); color: ${GREEN}; }
+  .badge.blue { background: rgba(0, 173, 230, 0.18); color: #7ce0ff; }
+  .badge.red { background: rgba(255, 107, 107, 0.18); color: ${RED}; }
+  .item-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .mini-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 8px; font-size: 11.5px; font-weight: 600;
+    background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); text-decoration: none; color: inherit; }
+  .mini-btn:hover { background: rgba(0, 173, 230, 0.22); border-color: rgba(0, 173, 230, 0.5); }
+  .mini-btn ha-icon { --mdc-icon-size: 14px; }
+
+  /* Kassabonnen */
+  .receipts-layout { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 820px) { .receipts-layout { grid-template-columns: 1fr; } }
+  .receipt-list { display: flex; flex-direction: column; gap: 7px; max-height: 540px; overflow: auto; padding-right: 4px; }
+  .receipt-row { width: 100%; text-align: left; padding: 10px 12px; border-radius: 13px; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.09); }
+  .receipt-row:hover { background: rgba(255, 255, 255, 0.08); }
+  .receipt-row.active { background: rgba(0, 173, 230, 0.18); border-color: rgba(0, 173, 230, 0.6); }
+  .line-list { display: flex; flex-direction: column; gap: 7px; }
+  .line-row { display: grid; grid-template-columns: 38px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); }
+  .line-thumb { width: 38px; height: 38px; border-radius: 9px; object-fit: contain; background: #fff; padding: 2px; }
+  .line-thumb-empty { width: 38px; height: 38px; border-radius: 9px; background: rgba(255, 255, 255, 0.07); display: grid; place-items: center; opacity: 0.6; }
+  .cat-edit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+
+  /* Barcode */
+  .barcode-box { background: #fff; border-radius: 14px; padding: 10px 12px; max-width: 300px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+  .barcode-box svg { width: 100%; height: auto; display: block; }
+
+  /* Openingstijden & berichten */
+  .hours-table { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .hours-row { display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 8px; }
+  .hours-row.today { background: rgba(0, 173, 230, 0.16); border: 1px solid rgba(0, 173, 230, 0.35); font-weight: 700; }
+
+  /* Productdetailvenster */
+  .modal-back { position: fixed; inset: 0; z-index: 2147483000; background: rgba(4, 7, 18, 0.74); backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal { width: min(640px, 100%); max-height: 88dvh; overflow: auto; border-radius: 22px; padding: 18px 20px; background: #121828;
+    border: 1.5px solid rgba(0, 173, 230, 0.5); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 12px; }
+  .modal-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+  .modal-close { width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, 0.10); display: grid; place-items: center; flex: none; }
+  .notice { padding: 10px 12px; border-radius: 12px; font-size: 13px; background: rgba(0, 173, 230, 0.14); border: 1px solid rgba(0, 173, 230, 0.4); }
+  .notice.err { background: rgba(255, 107, 107, 0.15); border-color: rgba(255, 107, 107, 0.45); color: #ffd2d2; }
+  .more-btn { align-self: center; padding: 9px 18px; border-radius: 12px; font-size: 13px; font-weight: 700;
+    background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); }
+  .empty { padding: 18px; text-align: center; opacity: 0.7; font-size: 13.5px; }
+  .footer-note { font-size: 12px; opacity: 0.62; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+`;
+
+const BaseElement = globalThis.HTMLElement ?? class {};
+
+export class HuisAlbertHeijn extends BaseElement {
+  constructor() {
+    super();
+    this._tab = 'overzicht';
+    this._accountSlug = null;
+    this._catPeriod = 'this_month';
+
+    // Filters voor bonus & eerder gekocht
+    this._bonusSub = 'advies'; // advies | eerder | box | alles
+    this._offerQuery = '';
+    this._offerCat = 'all';
+    this._offerSeg = 'all';
+    this._offerLimit = OFFERS_PAGE_SIZE;
+
+    // Eerder gekocht (via service voor alle producten)
+    this._allProducts = null;
+    this._allProductsLoading = false;
+    this._prodQuery = '';
+    this._prodCat = 'all';
+    this._prodBonusOnly = false;
+    this._prodLimit = OFFERS_PAGE_SIZE;
+
+    // Gewoonten
+    this._habitQuery = '';
+    this._habitBonusOnly = false;
+    this._habitRegularOnly = false;
+    this._habitSort = 'due';
+
+    // Kassabonnen
+    this._receipts = null;
+    this._receiptsLoading = false;
+    this._receiptSearch = '';
+    this._receiptSince = '';
+    this._receiptUntil = '';
+    this._selectedReceiptId = null;
+    this._receiptDetail = null;
+    this._receiptDetailLoading = false;
+    this._editingCategoryFor = null;
+    this._customCategoryText = '';
+
+    // Productdetail-venster
+    this._productModal = null;
+    this._productLoading = false;
+
+    // Feedback / status
+    this._refreshing = false;
+    this._statusMsg = null;
+    this._addedItems = new Set();
+    this._lastSig = '';
+
+    this.attachShadow?.({ mode: 'open' });
+  }
+
+  get _hass() {
+    return document.querySelector('home-assistant')?.hass;
+  }
+
+  connectedCallback() {
+    for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+      this.addEventListener(type, e => e.stopPropagation());
+    }
+    this._build();
+    this._renderAll(true);
+    this._timer = setInterval(() => this._poll(), POLL_MS);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+  }
+
+  _build() {
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+      <div class="wrap">
+        <div class="top"></div>
+        <div class="tabs"></div>
+        <div class="status-host"></div>
+        <div class="body"></div>
+        <div class="footer-host"></div>
+        <div class="modal-host"></div>
+      </div>`;
+    this._topEl = this.shadowRoot.querySelector('.top');
+    this._tabsEl = this.shadowRoot.querySelector('.tabs');
+    this._statusEl = this.shadowRoot.querySelector('.status-host');
+    this._bodyEl = this.shadowRoot.querySelector('.body');
+    this._footerEl = this.shadowRoot.querySelector('.footer-host');
+    this._modalEl = this.shadowRoot.querySelector('.modal-host');
+
+    this.shadowRoot.addEventListener('click', e => this._onClick(e));
+    this.shadowRoot.addEventListener('input', e => this._onInput(e));
+    this.shadowRoot.addEventListener('change', e => this._onChange(e));
+  }
+
+  _stateSig(hass) {
+    if (!hass?.states) return '';
+    return Object.entries(hass.states)
+      .filter(([id]) => id.includes('albert_heijn') || id === 'todo.boodschappen')
+      .map(([id, st]) => `${id}:${st.state}:${st.last_updated}`)
+      .sort()
+      .join('|');
+  }
+
+  _poll() {
+    const sig = this._stateSig(this._hass);
+    if (sig && sig !== this._lastSig) {
+      this._lastSig = sig;
+      this._renderAll(false);
+    }
+  }
+
+  _model() {
+    return extractAhModel(this._hass?.states);
+  }
+
+  _activeAccount(model) {
+    if (!model.accounts.length) return null;
+    return model.accounts.find(a => a.slug === this._accountSlug) ?? model.accounts[0];
+  }
+
+  _setStatus(text, isError = false) {
+    this._statusMsg = text ? { text, isError } : null;
+    this._renderStatus();
+  }
+
+  async _callResponseService(service, data = {}) {
+    if (!this._hass) throw new Error('Home Assistant niet verbonden');
+    const res = await this._hass.callWS({
+      type: 'call_service',
+      domain: 'albert_heijn',
+      service,
+      service_data: data,
+      return_response: true
+    });
+    return res?.response ?? res;
+  }
+
+  async _refreshAll() {
+    if (this._refreshing || !this._hass) return;
+    this._refreshing = true;
+    this._renderTop(this._model());
+    try {
+      await this._hass.callService('albert_heijn', 'refresh', {});
+      this._receipts = null;
+      this._allProducts = null;
+      this._setStatus('Gegevens worden ververst bij Albert Heijn…');
+      setTimeout(() => {
+        if (this._statusMsg?.text?.startsWith('Gegevens worden ververst')) this._setStatus(null);
+      }, 4000);
+    } catch (err) {
+      this._setStatus(`Vernieuwen mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+    } finally {
+      this._refreshing = false;
+      this._renderTop(this._model());
+    }
+  }
+
+  async _loadReceipts() {
+    if (this._receiptsLoading) return;
+    this._receiptsLoading = true;
+    this._renderTabBody();
+    try {
+      const data = { limit: 500 };
+      if (this._receiptSince) data.since = this._receiptSince;
+      if (this._receiptUntil) data.until = this._receiptUntil;
+      const resp = await this._callResponseService('get_receipts', data);
+      this._receipts = resp;
+      const firstId = resp?.receipts?.[0]?.id;
+      if (!this._selectedReceiptId && firstId) {
+        this._selectedReceiptId = firstId;
+        this._loadReceiptDetail(firstId);
+      }
+    } catch (err) {
+      this._setStatus(`Kassabonnen laden mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+    } finally {
+      this._receiptsLoading = false;
+      this._renderTabBody();
+    }
+  }
+
+  async _loadReceiptDetail(receiptId) {
+    if (!receiptId) return;
+    this._selectedReceiptId = receiptId;
+    this._receiptDetailLoading = true;
+    this._editingCategoryFor = null;
+    this._renderReceiptDetailArea();
+    try {
+      const resp = await this._callResponseService('get_receipt', { receipt_id: receiptId });
+      if (this._selectedReceiptId === receiptId) {
+        this._receiptDetail = resp;
+      }
+    } catch (err) {
+      this._setStatus(`Kassabon laden mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+    } finally {
+      this._receiptDetailLoading = false;
+      this._renderReceiptDetailArea();
+    }
+  }
+
+  async _loadAllProducts() {
+    if (this._allProductsLoading) return;
+    this._allProductsLoading = true;
+    this._renderTabBody();
+    try {
+      const resp = await this._callResponseService('get_previously_bought', { in_bonus: false });
+      this._allProducts = resp?.products ?? [];
+    } catch (err) {
+      this._setStatus(`Eerder gekochte producten laden mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+    } finally {
+      this._allProductsLoading = false;
+      this._renderTabBody();
+    }
+  }
+
+  async _openProduct(productId) {
+    if (!productId) return;
+    this._productLoading = true;
+    this._productModal = { loading: true, productId };
+    this._renderModal();
+    try {
+      const resp = await this._callResponseService('get_product', { product_id: Number(productId) });
+      this._productModal = { loading: false, productId, data: resp?.product ?? resp };
+    } catch (err) {
+      this._productModal = { loading: false, productId, error: err?.message ?? 'Kon product niet ophalen' };
+    }
+    this._productLoading = false;
+    this._renderModal();
+  }
+
+  async _saveCategory(product, category) {
+    if (!product || !this._hass) return;
+    try {
+      await this._hass.callService('albert_heijn', 'set_category', {
+        product,
+        category: category ?? ''
+      });
+      this._editingCategoryFor = null;
+      this._setStatus(`Categorie voor "${product}" bijgewerkt${category ? ` naar ${category}` : ' naar automatisch'}.`);
+      if (this._selectedReceiptId) await this._loadReceiptDetail(this._selectedReceiptId);
+    } catch (err) {
+      this._setStatus(`Categorie opslaan mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+    }
+  }
+
+  async _addToShoppingList(itemName) {
+    if (!itemName || !this._hass) return;
+    try {
+      await this._hass.callService('todo', 'add_item', {
+        entity_id: 'todo.boodschappen',
+        item: itemName
+      });
+      this._addedItems.add(itemName);
+      this._setStatus(`"${itemName}" toegevoegd aan Boodschappen.`);
+      this._renderResultsOnly();
+    } catch (err) {
+      this._setStatus(`Toevoegen aan lijst mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+    }
+  }
+
+  async _onClick(e) {
+    const btn = e.target.closest('button');
+    if (!btn) {
+      if (e.target.classList.contains('modal-back')) {
+        this._productModal = null;
+        this._renderModal();
+      }
+      return;
+    }
+    const act = btn.dataset.action;
+    if (!act) return;
+
+    if (act === 'tab') {
+      this._tab = btn.dataset.tab;
+      this._renderAll(true);
+      if (this._tab === 'kassabonnen' && !this._receipts) this._loadReceipts();
+      return;
+    }
+    if (act === 'switch-account') {
+      this._accountSlug = btn.dataset.slug;
+      this._renderAll(true);
+      return;
+    }
+    if (act === 'refresh') {
+      this._refreshAll();
+      return;
+    }
+    if (act === 'cat-period') {
+      this._catPeriod = btn.dataset.period;
+      this._renderTabBody();
+      return;
+    }
+    if (act === 'bonus-sub') {
+      this._bonusSub = btn.dataset.sub;
+      this._renderTabBody();
+      return;
+    }
+    if (act === 'more-offers') {
+      this._offerLimit += OFFERS_PAGE_SIZE;
+      this._renderResultsOnly();
+      return;
+    }
+    if (act === 'more-products') {
+      this._prodLimit += OFFERS_PAGE_SIZE;
+      this._renderResultsOnly();
+      return;
+    }
+    if (act === 'load-all-products') {
+      this._loadAllProducts();
+      return;
+    }
+    if (act === 'toggle-prod-bonus') {
+      this._prodBonusOnly = !this._prodBonusOnly;
+      this._prodLimit = OFFERS_PAGE_SIZE;
+      this._renderTabBody();
+      return;
+    }
+    if (act === 'toggle-habit-bonus') {
+      this._habitBonusOnly = !this._habitBonusOnly;
+      this._renderTabBody();
+      return;
+    }
+    if (act === 'toggle-habit-regular') {
+      this._habitRegularOnly = !this._habitRegularOnly;
+      this._renderTabBody();
+      return;
+    }
+    if (act === 'add-todo') {
+      this._addToShoppingList(btn.dataset.item);
+      return;
+    }
+    if (act === 'open-product') {
+      this._openProduct(btn.dataset.productId);
+      return;
+    }
+    if (act === 'close-modal') {
+      this._productModal = null;
+      this._renderModal();
+      return;
+    }
+    if (act === 'select-receipt') {
+      this._loadReceiptDetail(btn.dataset.id);
+      return;
+    }
+    if (act === 'reload-receipts') {
+      this._loadReceipts();
+      return;
+    }
+    if (act === 'clear-receipt-dates') {
+      this._receiptSince = '';
+      this._receiptUntil = '';
+      this._loadReceipts();
+      return;
+    }
+    if (act === 'edit-cat') {
+      const prod = btn.dataset.product;
+      this._editingCategoryFor = this._editingCategoryFor === prod ? null : prod;
+      this._customCategoryText = btn.dataset.current ?? '';
+      this._renderReceiptDetailArea();
+      return;
+    }
+    if (act === 'save-cat') {
+      const prod = btn.dataset.product;
+      const sel = this.shadowRoot.querySelector('.cat-select')?.value;
+      const custom = this.shadowRoot.querySelector('.cat-custom')?.value?.trim();
+      const chosen = sel === '__custom__' ? custom : sel;
+      this._saveCategory(prod, chosen ?? '');
+      return;
+    }
+    if (act === 'reset-cat') {
+      this._saveCategory(btn.dataset.product, '');
+      return;
+    }
+    if (act === 'dismiss-status') {
+      this._setStatus(null);
+    }
+  }
+
+  _onInput(e) {
+    const el = e.target;
+    if (el.dataset.filter === 'offer-query') {
+      this._offerQuery = el.value;
+      this._offerLimit = OFFERS_PAGE_SIZE;
+      this._renderResultsOnly();
+    } else if (el.dataset.filter === 'prod-query') {
+      this._prodQuery = el.value;
+      this._prodLimit = OFFERS_PAGE_SIZE;
+      this._renderResultsOnly();
+    } else if (el.dataset.filter === 'habit-query') {
+      this._habitQuery = el.value;
+      this._renderResultsOnly();
+    } else if (el.dataset.filter === 'receipt-search') {
+      this._receiptSearch = el.value;
+      this._renderReceiptListOnly();
+    } else if (el.classList.contains('cat-custom')) {
+      this._customCategoryText = el.value;
+    }
+  }
+
+  _onChange(e) {
+    const el = e.target;
+    if (el.dataset.filter === 'offer-cat') {
+      this._offerCat = el.value;
+      this._offerLimit = OFFERS_PAGE_SIZE;
+      this._renderResultsOnly();
+    } else if (el.dataset.filter === 'offer-seg') {
+      this._offerSeg = el.value;
+      this._offerLimit = OFFERS_PAGE_SIZE;
+      this._renderResultsOnly();
+    } else if (el.dataset.filter === 'prod-cat') {
+      this._prodCat = el.value;
+      this._prodLimit = OFFERS_PAGE_SIZE;
+      this._renderResultsOnly();
+    } else if (el.dataset.filter === 'habit-sort') {
+      this._habitSort = el.value;
+      this._renderResultsOnly();
+    } else if (el.dataset.filter === 'receipt-since') {
+      this._receiptSince = el.value;
+      this._loadReceipts();
+    } else if (el.dataset.filter === 'receipt-until') {
+      this._receiptUntil = el.value;
+      this._loadReceipts();
+    } else if (el.classList.contains('cat-select')) {
+      const customEl = this.shadowRoot.querySelector('.cat-custom');
+      if (customEl) customEl.style.display = el.value === '__custom__' ? '' : 'none';
+    }
+  }
+
+  _renderAll(force = false) {
+    this._lastSig = this._stateSig(this._hass);
+    const model = this._model();
+    this._renderTop(model);
+    this._renderTabs(model);
+    this._renderStatus();
+    if (force || !this._hasActiveInput()) {
+      this._renderTabBody(model);
+    } else {
+      this._renderResultsOnly(model);
+    }
+    this._renderFooter(model);
+    this._renderModal();
+  }
+
+  _hasActiveInput() {
+    const active = this.shadowRoot?.activeElement;
+    return active && (active.tagName === 'INPUT' || active.tagName === 'SELECT');
+  }
+
+  _renderTop(model) {
+    const acc = this._activeAccount(model);
+    const bw = model.household.bonusweek;
+    const bwStart = bw?.attributes?.start ? formatDate(bw.attributes.start) : null;
+    const bwEnd = bw?.attributes?.end ? formatDate(bw.attributes.end) : null;
+    const store = acc?.winkel;
+    const storeOpen = acc?.winkelOpen?.state === 'on';
+    const opens = store?.attributes?.opens_today;
+    const closes = store?.attributes?.closes_today;
+    const unread = Number(acc?.berichten?.state ?? 0) || 0;
+    const todoCount = Number(model.todo?.state ?? 0) || 0;
+
+    const accountPills = model.accounts.length > 1
+      ? model.accounts.map(a => {
+          const name = a.account?.state || a.slug;
+          const active = a.slug === acc?.slug;
+          return `<button type="button" class="chip-btn ${active ? 'on' : ''}" data-action="switch-account" data-slug="${esc(a.slug)}">${esc(name)}</button>`;
+        }).join('')
+      : '';
+
+    this._topEl.innerHTML = `
+      <div class="pills">
+        <span class="pill ah"><ha-icon icon="mdi:calendar-week"></ha-icon>Bonusweek ${esc(bw?.state ?? '–')}${bwStart && bwEnd ? ` · ${esc(bwStart)} – ${esc(bwEnd)}` : ''}</span>
+        ${store ? `<span class="pill ${storeOpen ? 'open' : 'closed'}"><ha-icon icon="mdi:store-clock"></ha-icon>${storeOpen ? `Winkel open${closes ? ` tot ${esc(closes)}` : ''}` : `Winkel dicht${opens ? ` · opent ${esc(opens)}` : ''}`}</span>` : ''}
+        ${acc?.premium?.state === 'on' ? '<span class="pill premium"><ha-icon icon="mdi:crown"></ha-icon>AH Premium</span>' : ''}
+        ${unread > 0 ? `<button type="button" class="pill warn" data-action="tab" data-tab="kaart"><ha-icon icon="mdi:email-alert-outline"></ha-icon>${unread} ongelezen ${unread === 1 ? 'bericht' : 'berichten'}</button>` : ''}
+        ${todoCount > 0 ? `<span class="pill"><ha-icon icon="mdi:cart-outline"></ha-icon>${todoCount} op boodschappenlijst</span>` : ''}
+        ${accountPills}
+      </div>
+      <button type="button" class="refresh-btn" data-action="refresh" ${this._refreshing ? 'disabled' : ''}>
+        <ha-icon icon="mdi:refresh"></ha-icon>${this._refreshing ? 'Bezig…' : 'Vernieuwen'}
+      </button>`;
+  }
+
+  _renderTabs(model) {
+    const h = model.household;
+    const acc = this._activeAccount(model);
+    const tabs = [
+      { id: 'overzicht', label: 'Overzicht', icon: 'mdi:view-dashboard-outline' },
+      { id: 'bonus', label: 'Bonus & Advies', icon: 'mdi:sale', count: h.bonusaanbiedingen?.state },
+      { id: 'kassabonnen', label: 'Kassabonnen', icon: 'mdi:receipt-text-outline', count: h.kassabonnen?.state },
+      { id: 'gewoonten', label: 'Koopgewoonten', icon: 'mdi:repeat', count: h.gewoonten?.state },
+      { id: 'kaart', label: 'Kaart, Zegels & Winkel', icon: 'mdi:card-account-details-outline', count: acc?.koopzegels?.state }
+    ];
+    this._tabsEl.innerHTML = tabs.map(t => `
+      <button type="button" class="tab-btn ${this._tab === t.id ? 'active' : ''}" data-action="tab" data-tab="${t.id}">
+        <ha-icon icon="${t.icon}"></ha-icon>
+        <span>${t.label}</span>
+        ${t.count != null && !['unknown', 'unavailable'].includes(String(t.count)) ? `<span class="tab-count">${esc(t.count)}</span>` : ''}
+      </button>`).join('');
+  }
+
+  _renderStatus() {
+    if (!this._statusMsg) {
+      this._statusEl.innerHTML = '';
+      return;
+    }
+    this._statusEl.innerHTML = `<div class="notice ${this._statusMsg.isError ? 'err' : ''}" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <span>${esc(this._statusMsg.text)}</span>
+      <button type="button" data-action="dismiss-status" aria-label="Sluiten" style="font-weight:700">✕</button>
+    </div>`;
+  }
+
+  _renderFooter(model) {
+    const u = model.update;
+    const ver = u?.attributes?.installed_version;
+    const latest = u?.attributes?.latest_version;
+    const hasUpdate = u?.state === 'on';
+    const acc = this._activeAccount(model);
+    const updated = model.household.uitgavenMaand?.last_updated || acc?.account?.last_updated;
+    this._footerEl.innerHTML = `<div class="footer-note">
+      <span>${updated ? `Laatst bijgewerkt: ${formatDateTime(updated)}` : ''}</span>
+      <span>${ver ? `Albert Heijn integratie ${esc(ver)}${hasUpdate && latest ? ` · update ${esc(latest)} beschikbaar` : ''}` : ''}</span>
+    </div>`;
+  }
+
+  _renderTabBody(model = this._model()) {
+    if (this._tab === 'overzicht') this._renderOverzicht(model);
+    else if (this._tab === 'bonus') this._renderBonusTab(model);
+    else if (this._tab === 'kassabonnen') this._renderKassabonnenTab(model);
+    else if (this._tab === 'gewoonten') this._renderGewoontenTab(model);
+    else if (this._tab === 'kaart') this._renderKaartTab(model);
+  }
+
+  _renderResultsOnly(model = this._model()) {
+    if (this._tab === 'bonus') this._renderBonusResults(model);
+    else if (this._tab === 'gewoonten') this._renderHabitResults(model);
+    else if (this._tab === 'kassabonnen') this._renderReceiptListOnly(model);
+  }
+
+  // ---- TAB 1: OVERZICHT ----
+
+  _renderOverzicht(model) {
+    const h = model.household;
+    const acc = this._activeAccount(model);
+    const uw = h.uitgavenWeek;
+    const um = h.uitgavenMaand;
+    const bm = h.bespaardMaand;
+    const bj = h.bespaardJaar;
+    const bt = h.bespaardTotaal;
+
+    const months = monthRows(um?.attributes?.months, bj?.attributes?.saved_per_month);
+    const maxMonth = Math.max(1, ...months.map(m => Math.max(m.spent, m.saved)));
+
+    const catAttrs = h.categorie?.attributes ?? {};
+    const cats = formatCategories(this._catPeriod === '90d' ? catAttrs.last_90_days : catAttrs.this_month);
+    const adviceItems = (h.advies?.attributes?.items ?? []).slice(0, 6);
+    const lastBon = h.laatsteBon;
+    const lastBonAttrs = lastBon?.attributes ?? {};
+    const stamps = acc?.koopzegels;
+    const stampsAttrs = stamps?.attributes ?? {};
+    const target = Number(stampsAttrs.booklet_target) || 490;
+    const bookletNow = Number(stampsAttrs.booklet_stamps ?? stamps?.state ?? 0) || 0;
+    const stampPct = Math.min(100, Math.round((bookletNow / target) * 100));
+
+    this._bodyEl.innerHTML = `<div class="wrap">
+      <div class="grid-4">
+        <div class="card" style="--c:${BLUE}">
+          <div class="card-head"><span class="card-title"><ha-icon icon="mdi:cart-outline"></ha-icon>Uitgegeven week</span></div>
+          <div class="big">${formatEuro(uw?.state)}</div>
+          <div class="kv">
+            <div><span>Vorige week</span><b>${formatEuro(uw?.attributes?.last_week)}</b></div>
+            <div><span>Gemiddeld / week</span><b>${formatEuro(uw?.attributes?.average_week)}</b></div>
+          </div>
+        </div>
+        <div class="card" style="--c:${ACCENT}">
+          <div class="card-head"><span class="card-title"><ha-icon icon="mdi:calendar-month"></ha-icon>Uitgegeven maand</span></div>
+          <div class="big">${formatEuro(um?.state)}</div>
+          <div class="kv">
+            <div><span>Vorige maand</span><b>${formatEuro(um?.attributes?.last_month)}</b></div>
+            <div><span>Bonnen · gem. bon</span><b>${esc(um?.attributes?.receipts ?? '–')} · ${formatEuro(um?.attributes?.average_receipt)}</b></div>
+          </div>
+        </div>
+        <div class="card" style="--c:${GREEN}">
+          <div class="card-head"><span class="card-title"><ha-icon icon="mdi:piggy-bank-outline"></ha-icon>Bespaard maand</span></div>
+          <div class="big">${formatEuro(bm?.state)}</div>
+          <div class="kv">
+            <div><span>Vorige maand</span><b>${formatEuro(bm?.attributes?.last_month)}</b></div>
+            <div><span>Persoonlijk (maand)</span><b>${formatEuro(bm?.attributes?.personal_this_month)}</b></div>
+          </div>
+        </div>
+        <div class="card" style="--c:${AMBER}">
+          <div class="card-head"><span class="card-title"><ha-icon icon="mdi:trophy-outline"></ha-icon>Bespaard jaar / totaal</span></div>
+          <div class="big">${formatEuro(bj?.state)}</div>
+          <div class="kv">
+            <div><span>Totaal (sinds ${formatDate(bt?.attributes?.since)})</span><b>${formatEuro(bt?.state)}</b></div>
+            <div><span>Persoonlijk totaal</span><b>${formatEuro(bt?.attributes?.personal)}</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="--c:${BLUE}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:chart-bar"></ha-icon>Uitgaven en besparing per maand</span>
+            <div class="legend">
+              <span><i style="background:${BLUE}"></i>Uitgegeven</span>
+              <span><i style="background:${GREEN}"></i>Bespaard</span>
+            </div>
+          </div>
+          ${months.length ? `<div class="chart">${months.map(m => `
+            <div class="bar-col" title="${esc(m.month)}: uitgegeven ${formatEuro(m.spent)}, bespaard ${formatEuro(m.saved)}">
+              <div class="bar-val">${m.spent ? `€${Math.round(m.spent)}` : ''}</div>
+              <div class="bar-pair">
+                <div class="bar spent" style="height:${Math.round((m.spent / maxMonth) * 100)}%"></div>
+                <div class="bar saved" style="height:${Math.round((m.saved / maxMonth) * 100)}%"></div>
+              </div>
+              <div class="bar-lbl">${esc(m.label)}</div>
+            </div>`).join('')}</div>` : '<div class="muted">Nog geen maandgegevens.</div>'}
+        </div>
+
+        <div class="card" style="--c:${PURPLE}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:shape-outline"></ha-icon>Uitgaven per categorie</span>
+            <div class="pills">
+              <button type="button" class="chip-btn ${this._catPeriod === 'this_month' ? 'on' : ''}" data-action="cat-period" data-period="this_month">Deze maand</button>
+              <button type="button" class="chip-btn ${this._catPeriod === '90d' ? 'on' : ''}" data-action="cat-period" data-period="90d">90 dagen</button>
+            </div>
+          </div>
+          <div class="muted">Grootste categorie deze maand: <b>${esc(h.categorie?.state ?? '–')}</b></div>
+          <div class="prog-list">
+            ${cats.slice(0, 8).map(c => `
+              <div class="prog-item">
+                <div class="prog-top"><span>${esc(c.name)}</span><b>${formatEuro(c.amount)} (${Math.round(c.share)}%)</b></div>
+                <div class="prog-track"><div class="prog-fill" style="width:${Math.max(3, Math.round(c.share))}%;--c:${PURPLE}"></div></div>
+              </div>`).join('') || '<div class="muted">Geen categorieën beschikbaar.</div>'}
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="--c:${AMBER}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:cart-heart"></ha-icon>Boodschappenadvies (${esc(h.advies?.state ?? 0)})</span>
+            <button type="button" class="mini-btn" data-action="tab" data-tab="bonus">Alles bekijken</button>
+          </div>
+          ${adviceItems.length ? `<div class="kv">${adviceItems.map(item => `
+            <div>
+              <span>${esc(item.product)}${item.bonus ? ` <span class="badge bonus">${esc(item.bonus)}</span>` : ''}</span>
+              <span style="display:flex;align-items:center;gap:6px">
+                <span class="muted">${esc(REASON_LABELS[item.reason] ?? item.reason)}</span>
+                <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(item.product)}">
+                  <ha-icon icon="${this._addedItems.has(item.product) ? 'mdi:check' : 'mdi:plus'}"></ha-icon>${this._addedItems.has(item.product) ? 'Toegevoegd' : 'Lijst'}
+                </button>
+              </span>
+            </div>`).join('')}</div>` : '<div class="muted">Geen geadviseerde producten op dit moment.</div>'}
+        </div>
+
+        <div class="card" style="--c:${GREEN}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:receipt-text"></ha-icon>Laatste kassabon & vaste winkel</span>
+            <button type="button" class="mini-btn" data-action="tab" data-tab="kassabonnen">Alle bonnen</button>
+          </div>
+          <div class="big">${formatEuro(lastBon?.state)}</div>
+          <div class="kv">
+            <div><span>Datum & winkel</span><b>${formatDateTime(lastBonAttrs.date)} · ${esc(lastBonAttrs.store ?? '–')}</b></div>
+            <div><span>Korting (waarvan persoonlijk)</span><b>${formatEuro(lastBonAttrs.discount)} (${formatEuro(lastBonAttrs.personal_discount)})</b></div>
+            <div><span>Producten op bon</span><b>${esc(lastBonAttrs.products ?? '–')}</b></div>
+            <div><span>Vaste winkel (90 dagen)</span><b>${esc(h.vasteWinkel?.state ?? '–')} (${esc(h.vasteWinkel?.attributes?.visits_90_days ?? 0)}×)</b></div>
+            ${stamps ? `<div><span>Koopzegels</span><b>${bookletNow} / ${target} (${stampPct}%) · uitkering ${formatEuro(stampsAttrs.payout)}</b></div>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // ---- TAB 2: BONUS & ADVIES ----
+
+  _renderBonusTab(model) {
+    const h = model.household;
+    const acc = this._activeAccount(model);
+    const adviesCount = h.advies?.state ?? 0;
+    const eerderCount = acc?.eerderInBonus?.state ?? 0;
+    const boxOffers = acc?.bonusBox?.attributes?.offers ?? [];
+    const boxActive = acc?.bonusBox?.state ?? 0;
+    const boxMax = acc?.bonusBox?.attributes?.max_activations ?? 10;
+    const allOffers = h.bonusaanbiedingen?.attributes?.offers ?? [];
+
+    const subs = [
+      { id: 'advies', label: `Boodschappenadvies (${adviesCount})` },
+      { id: 'eerder', label: `Eerder gekocht (${eerderCount} in bonus)` },
+      { id: 'box', label: `Bonus Box (${boxActive}/${boxMax})` },
+      { id: 'alles', label: `Alle bonusaanbiedingen (${allOffers.length})` }
+    ];
+
+    const cats = [...new Set(allOffers.map(o => o.category || 'Overig'))].sort((a, b) => a.localeCompare(b, 'nl'));
+    const segs = [...new Set(allOffers.map(o => o.segment || 'AH'))].sort();
+    const prodCats = [...new Set((this._allProducts ?? acc?.eerderInBonus?.attributes?.products ?? []).map(p => (p.category || 'Overig').split('/')[0].trim()))].sort((a, b) => a.localeCompare(b, 'nl'));
+
+    let toolbar = '';
+    if (this._bonusSub === 'alles') {
+      toolbar = `<div class="subbar">
+        <input class="input" type="search" placeholder="Zoek aanbieding, merk of label…" value="${esc(this._offerQuery)}" data-filter="offer-query"/>
+        <select class="select" data-filter="offer-cat">
+          <option value="all">Alle categorieën</option>
+          ${cats.map(c => `<option value="${esc(c)}" ${this._offerCat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+        </select>
+        <select class="select" data-filter="offer-seg">
+          <option value="all">Alle segmenten</option>
+          ${segs.map(s => `<option value="${esc(s)}" ${this._offerSeg === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+        </select>
+      </div>`;
+    } else if (this._bonusSub === 'eerder') {
+      toolbar = `<div class="subbar">
+        <input class="input" type="search" placeholder="Zoek eerder gekocht product…" value="${esc(this._prodQuery)}" data-filter="prod-query"/>
+        <select class="select" data-filter="prod-cat">
+          <option value="all">Alle categorieën</option>
+          ${prodCats.map(c => `<option value="${esc(c)}" ${this._prodCat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+        </select>
+        <button type="button" class="chip-btn ${this._prodBonusOnly ? 'on' : ''}" data-action="toggle-prod-bonus">Alleen in bonus</button>
+        ${!this._allProducts ? `<button type="button" class="refresh-btn" data-action="load-all-products" ${this._allProductsLoading ? 'disabled' : ''}>
+          ${this._allProductsLoading ? 'Laden…' : `Alle ${esc(acc?.eerderInBonus?.attributes?.bought_before ?? '')} producten laden`}
+        </button>` : `<span class="pill open">${this._allProducts.length} producten geladen</span>`}
+      </div>`;
+    }
+
+    this._bodyEl.innerHTML = `<div class="wrap">
+      <div class="pills">${subs.map(s => `<button type="button" class="chip-btn ${this._bonusSub === s.id ? 'on' : ''}" data-action="bonus-sub" data-sub="${s.id}">${esc(s.label)}</button>`).join('')}</div>
+      ${toolbar}
+      <div class="results"></div>
+    </div>`;
+
+    this._renderBonusResults(model);
+  }
+
+  _renderBonusResults(model = this._model()) {
+    const host = this._bodyEl.querySelector('.results');
+    if (!host) return;
+    const h = model.household;
+    const acc = this._activeAccount(model);
+
+    if (this._bonusSub === 'advies') {
+      const items = h.advies?.attributes?.items ?? [];
+      if (!items.length) { host.innerHTML = '<div class="empty">Geen boodschappenadvies beschikbaar.</div>'; return; }
+      host.innerHTML = `<div class="item-grid">${items.map(it => {
+        const img = safeUrl(it.image);
+        return `<div class="item-card ${it.bonus ? 'bonus' : ''}">
+          ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:cart-heart"></ha-icon></div>'}
+          <div class="item-body">
+            <div class="item-title">${esc(it.product)}</div>
+            <div class="item-sub">${esc(it.category)} · ${esc(REASON_LABELS[it.reason] ?? it.reason)}</div>
+            <div class="badges">
+              ${it.due ? `<span class="badge">Nodig rond ${formatDate(it.due)}</span>` : ''}
+              ${it.quantity > 1 ? `<span class="badge blue">${esc(it.quantity)}×</span>` : ''}
+              ${it.bonus ? `<span class="badge bonus">${esc(it.bonus)}</span>` : ''}
+            </div>
+            ${it.bonus_title ? `<div class="item-sub">${esc(it.bonus_title)}</div>` : ''}
+            <div class="item-actions">
+              <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(it.product)}">
+                <ha-icon icon="${this._addedItems.has(it.product) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(it.product) ? 'Op lijst' : '+ Boodschappenlijst'}
+              </button>
+              ${it.product_id ? `<button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(it.product_id)}"><ha-icon icon="mdi:information-outline"></ha-icon>Details</button>` : ''}
+            </div>
+          </div>
+        </div>`;
+      }).join('')}</div>`;
+      return;
+    }
+
+    if (this._bonusSub === 'eerder') {
+      const source = this._allProducts ?? acc?.eerderInBonus?.attributes?.products ?? [];
+      const list = filterProducts(source, { query: this._prodQuery, category: this._prodCat, onlyBonus: this._prodBonusOnly });
+      if (!list.length) { host.innerHTML = '<div class="empty">Geen producten gevonden voor dit filter.</div>'; return; }
+      const shown = list.slice(0, this._prodLimit);
+      host.innerHTML = `<div class="wrap">
+        <div class="muted">${list.length} ${list.length === 1 ? 'product' : 'producten'}${!this._allProducts ? ' (uit de bonuslijst van de sensor; klik op de knop hierboven voor alle eerder gekochte producten)' : ''}</div>
+        <div class="item-grid">${shown.map(p => this._renderProductCard(p)).join('')}</div>
+        ${list.length > shown.length ? `<button type="button" class="more-btn" data-action="more-products">Toon meer (${list.length - shown.length} over)</button>` : ''}
+      </div>`;
+      return;
+    }
+
+    if (this._bonusSub === 'box') {
+      const offers = acc?.bonusBox?.attributes?.offers ?? [];
+      if (!offers.length) { host.innerHTML = '<div class="empty">Geen persoonlijke Bonus Box-aanbiedingen gevonden.</div>'; return; }
+      host.innerHTML = `<div class="item-grid">${offers.map(o => this._renderOfferCard(o)).join('')}</div>`;
+      return;
+    }
+
+    const offers = h.bonusaanbiedingen?.attributes?.offers ?? [];
+    const list = filterOffers(offers, { query: this._offerQuery, category: this._offerCat, segment: this._offerSeg });
+    if (!list.length) { host.innerHTML = '<div class="empty">Geen bonusaanbiedingen gevonden voor deze zoekopdracht.</div>'; return; }
+    const shown = list.slice(0, this._offerLimit);
+    host.innerHTML = `<div class="wrap">
+      <div class="muted">${list.length} van ${offers.length} aanbiedingen</div>
+      <div class="item-grid">${shown.map(o => this._renderOfferCard(o)).join('')}</div>
+      ${list.length > shown.length ? `<button type="button" class="more-btn" data-action="more-offers">Toon meer (${list.length - shown.length} over)</button>` : ''}
+    </div>`;
+  }
+
+  _renderProductCard(p) {
+    const img = safeUrl(p.image);
+    const url = safeUrl(p.url);
+    return `<div class="item-card ${p.bonus ? 'bonus' : ''}">
+      ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:food-apple-outline"></ha-icon></div>'}
+      <div class="item-body">
+        <div class="item-title">${esc(p.title)}</div>
+        <div class="item-sub">${esc([p.brand, p.unit_size, p.category].filter(Boolean).join(' · '))}</div>
+        <div class="badges">
+          ${p.price_now != null ? `<span class="badge blue">${formatEuro(p.price_now)}</span>` : ''}
+          ${p.price_was != null && p.price_was !== p.price_now ? `<span class="badge" style="text-decoration:line-through;opacity:0.6">${formatEuro(p.price_was)}</span>` : ''}
+          ${p.bonus ? `<span class="badge bonus">${esc(p.bonus)}</span>` : ''}
+          ${p.bonus_until ? `<span class="badge">t/m ${formatDate(p.bonus_until)}</span>` : ''}
+        </div>
+        <div class="item-actions">
+          <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(p.title)}">
+            <ha-icon icon="${this._addedItems.has(p.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(p.title) ? 'Op lijst' : '+ Lijst'}
+          </button>
+          <button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(p.id)}"><ha-icon icon="mdi:information-outline"></ha-icon>Info</button>
+          ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>ah.nl</a>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  _renderOfferCard(o) {
+    const img = safeUrl(o.image);
+    const url = safeUrl(o.url);
+    return `<div class="item-card ${o.activated ? 'bonus' : ''}">
+      ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:sale"></ha-icon></div>'}
+      <div class="item-body">
+        <div class="item-title">${esc(o.title)}</div>
+        ${o.subtitle ? `<div class="item-sub">${esc(o.subtitle)}</div>` : ''}
+        <div class="item-sub">${esc(o.category || 'Overig')}</div>
+        <div class="badges">
+          ${o.label ? `<span class="badge bonus">${esc(o.label)}</span>` : ''}
+          ${o.price_now != null ? `<span class="badge blue">${formatEuro(o.price_now)}</span>` : ''}
+          ${o.price_was != null && o.price_was !== o.price_now ? `<span class="badge" style="text-decoration:line-through;opacity:0.6">${formatEuro(o.price_was)}</span>` : ''}
+          ${o.activated ? '<span class="badge green">Geactiveerd</span>' : ''}
+          ${o.store_only ? '<span class="badge">Alleen winkel</span>' : ''}
+          ${o.until ? `<span class="badge">t/m ${formatDate(o.until)}</span>` : ''}
+        </div>
+        ${url ? `<div class="item-actions"><a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Bekijk bij AH</a></div>` : ''}
+      </div>
+    </div>`;
+  }
+
+  // ---- TAB 3: KASSABONNEN ----
+
+  _renderKassabonnenTab(model) {
+    const bonInfo = model.household.kassabonnen?.attributes ?? {};
+    const totalCount = model.household.kassabonnen?.state ?? '–';
+    const pending = Number(bonInfo.still_to_read ?? 0) || 0;
+    const summary = this._receipts;
+
+    this._bodyEl.innerHTML = `<div class="wrap">
+      <div class="subbar">
+        <span class="pill ah"><ha-icon icon="mdi:receipt-text-outline"></ha-icon>${esc(totalCount)} bonnen (sinds ${formatDate(bonInfo.first, true)})</span>
+        ${pending > 0 ? `<span class="pill warn"><ha-icon icon="mdi:progress-download"></ha-icon>Nog ${pending} oudere bonnen bezig met inlezen</span>` : ''}
+        <input class="input" type="search" placeholder="Zoek op winkel of datum…" value="${esc(this._receiptSearch)}" data-filter="receipt-search"/>
+        <input class="input" style="flex:0 1 140px;min-width:130px" type="date" value="${esc(this._receiptSince)}" data-filter="receipt-since" title="Vanaf datum"/>
+        <input class="input" style="flex:0 1 140px;min-width:130px" type="date" value="${esc(this._receiptUntil)}" data-filter="receipt-until" title="Tot en met datum"/>
+        ${this._receiptSince || this._receiptUntil ? '<button type="button" class="chip-btn" data-action="clear-receipt-dates">Wis datums</button>' : ''}
+        <button type="button" class="refresh-btn" data-action="reload-receipts" ${this._receiptsLoading ? 'disabled' : ''}>${this._receiptsLoading ? 'Laden…' : 'Lijst vernieuwen'}</button>
+      </div>
+      ${summary ? `<div class="pills">
+        <span class="pill">Selectie: ${esc(summary.count)} bonnen</span>
+        <span class="pill">Totaal uitgegeven: ${formatEuro(summary.total)}</span>
+        <span class="pill open">Totaal bespaard: ${formatEuro(summary.saved)}</span>
+      </div>` : ''}
+      <div class="receipts-layout">
+        <div class="card" style="--c:${BLUE}">
+          <div class="card-title"><ha-icon icon="mdi:format-list-bulleted"></ha-icon>Archief</div>
+          <div class="receipt-list"></div>
+        </div>
+        <div class="card receipt-detail-host" style="--c:${GREEN}"></div>
+      </div>
+    </div>`;
+
+    this._renderReceiptListOnly(model);
+    this._renderReceiptDetailArea(model);
+  }
+
+  _renderReceiptListOnly(model = this._model()) {
+    const listEl = this._bodyEl.querySelector('.receipt-list');
+    if (!listEl) return;
+    if (this._receiptsLoading && !this._receipts) {
+      listEl.innerHTML = '<div class="empty">Kassabonnen worden geladen…</div>';
+      return;
+    }
+    const last = model.household.laatsteBon?.attributes;
+    const raw = this._receipts?.receipts ?? (last?.id ? [{
+      id: last.id,
+      date: last.date,
+      store: last.store,
+      total: last.total,
+      discount: last.discount,
+      personal_discount: last.personal_discount,
+      products: last.products
+    }] : []);
+    const q = this._receiptSearch.trim().toLowerCase();
+    const filtered = raw.filter(r => !q || String(r.store ?? '').toLowerCase().includes(q) || formatDateTime(r.date).toLowerCase().includes(q));
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="empty">Geen kassabonnen gevonden.</div>';
+      return;
+    }
+    const selectedId = this._selectedReceiptId ?? filtered[0]?.id;
+    listEl.innerHTML = filtered.map(r => `
+      <button type="button" class="receipt-row ${r.id === selectedId ? 'active' : ''}" data-action="select-receipt" data-id="${esc(r.id)}">
+        <b style="font-size:13.5px">${formatDateTime(r.date)}</b>
+        <b style="font-size:14px;color:${BLUE}">${formatEuro(r.total)}</b>
+        <span class="muted">${esc(r.store ?? 'Albert Heijn')} · ${esc(r.products ?? 0)} prod.</span>
+        <span class="muted" style="color:${GREEN};text-align:right">${Number(r.discount) > 0 ? `−${formatEuro(r.discount)}` : ''}</span>
+      </button>`).join('');
+  }
+
+  _renderReceiptDetailArea(model = this._model()) {
+    const host = this._bodyEl.querySelector('.receipt-detail-host');
+    if (!host) return;
+    if (this._receiptDetailLoading) {
+      host.innerHTML = '<div class="empty">Kassabon laden…</div>';
+      return;
+    }
+    const last = model.household.laatsteBon?.attributes;
+    const receipt = this._receiptDetail ?? (last?.lines ? last : null);
+    if (!receipt) {
+      host.innerHTML = '<div class="empty">Kies links een kassabon om alle regels te bekijken.</div>';
+      return;
+    }
+    const lines = receipt.lines ?? [];
+    host.innerHTML = `
+      <div class="card-head">
+        <span class="card-title"><ha-icon icon="mdi:receipt-text"></ha-icon>Kassabon · ${formatDateTime(receipt.date)}</span>
+        <b style="font-size:20px;color:${GREEN}">${formatEuro(receipt.total)}</b>
+      </div>
+      <div class="pills">
+        <span class="pill">${esc(receipt.store ?? 'Albert Heijn')}</span>
+        <span class="pill">${esc(receipt.products ?? lines.length)} producten</span>
+        <span class="pill open">Korting: ${formatEuro(receipt.discount)}</span>
+        ${Number(receipt.personal_discount) > 0 ? `<span class="pill premium">Persoonlijk: ${formatEuro(receipt.personal_discount)}</span>` : ''}
+      </div>
+      <div class="line-list">
+        ${lines.map(line => {
+          const img = safeUrl(line.image);
+          const isEditing = this._editingCategoryFor === line.product;
+          const inKnown = KNOWN_CATEGORIES.includes(line.category);
+          return `<div class="line-row">
+            ${img ? `<img class="line-thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="line-thumb-empty"><ha-icon icon="mdi:basket-outline" style="--mdc-icon-size:18px"></ha-icon></div>'}
+            <div style="min-width:0">
+              <div style="font-size:13.5px;font-weight:600">${line.quantity && line.quantity !== 1 ? `${esc(line.quantity)}× ` : ''}${esc(line.product)}</div>
+              <div class="badges">
+                <span class="badge">${esc(line.category ?? 'Overig')}</span>
+                ${line.bonus ? '<span class="badge bonus">Bonus</span>' : ''}
+                <button type="button" class="mini-btn" data-action="edit-cat" data-product="${esc(line.product)}" data-current="${esc(line.category ?? '')}">
+                  <ha-icon icon="mdi:tag-edit-outline"></ha-icon>Categorie
+                </button>
+                ${line.product_id ? `<button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(line.product_id)}"><ha-icon icon="mdi:information-outline"></ha-icon>Product</button>` : ''}
+              </div>
+              ${isEditing ? `<div class="cat-edit">
+                <select class="select cat-select">
+                  ${KNOWN_CATEGORIES.map(c => `<option value="${esc(c)}" ${line.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                  <option value="__custom__" ${!inKnown && line.category ? 'selected' : ''}>Eigen categorie…</option>
+                </select>
+                <input class="input cat-custom" style="${!inKnown && line.category ? '' : 'display:none'};min-width:130px" placeholder="Categorienaam" value="${esc(this._customCategoryText)}"/>
+                <button type="button" class="mini-btn" data-action="save-cat" data-product="${esc(line.product)}">Opslaan</button>
+                <button type="button" class="mini-btn" data-action="reset-cat" data-product="${esc(line.product)}">Automatisch</button>
+              </div>` : ''}
+            </div>
+            <b style="font-variant-numeric:tabular-nums">${formatEuro(line.amount)}</b>
+          </div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  // ---- TAB 4: KOOPGEWOONTEN ----
+
+  _renderGewoontenTab(model) {
+    this._bodyEl.innerHTML = `<div class="wrap">
+      <div class="subbar">
+        <input class="input" type="search" placeholder="Zoek product of categorie…" value="${esc(this._habitQuery)}" data-filter="habit-query"/>
+        <button type="button" class="chip-btn ${this._habitBonusOnly ? 'on' : ''}" data-action="toggle-habit-bonus">Nu in bonus</button>
+        <button type="button" class="chip-btn ${this._habitRegularOnly ? 'on' : ''}" data-action="toggle-habit-regular">Alleen vast patroon</button>
+        <select class="select" data-filter="habit-sort">
+          <option value="due" ${this._habitSort === 'due' ? 'selected' : ''}>Sorteer: snelst weer nodig</option>
+          <option value="count" ${this._habitSort === 'count' ? 'selected' : ''}>Sorteer: vaakst gekocht</option>
+          <option value="price" ${this._habitSort === 'price' ? 'selected' : ''}>Sorteer: prijs</option>
+          <option value="name" ${this._habitSort === 'name' ? 'selected' : ''}>Sorteer: naam</option>
+        </select>
+      </div>
+      <div class="results"></div>
+    </div>`;
+
+    this._renderHabitResults(model);
+  }
+
+  _renderHabitResults(model = this._model()) {
+    const host = this._bodyEl.querySelector('.results');
+    if (!host) return;
+    const raw = model.household.gewoonten?.attributes?.habits ?? [];
+    const list = filterHabits(raw, {
+      query: this._habitQuery,
+      onlyBonus: this._habitBonusOnly,
+      onlyRegular: this._habitRegularOnly,
+      sort: this._habitSort
+    });
+    if (!list.length) {
+      host.innerHTML = '<div class="empty">Geen koopgewoonten gevonden voor dit filter.</div>';
+      return;
+    }
+    host.innerHTML = `<div class="wrap">
+      <div class="muted">${list.length} van ${raw.length} herkende producten</div>
+      <div class="item-grid">${list.map(h => {
+        const img = safeUrl(h.image);
+        return `<div class="item-card ${h.in_bonus ? 'bonus' : ''}">
+          ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:repeat"></ha-icon></div>'}
+          <div class="item-body">
+            <div class="item-title">${esc(h.product)}</div>
+            <div class="item-sub">${esc(h.category)} · ${esc(h.times_bought)}× gekocht (elke ${formatNumber(h.every_days, 1)} d.)</div>
+            <div class="badges">
+              ${h.in_bonus ? '<span class="badge bonus">In de bonus!</span>' : ''}
+              ${h.regular ? '<span class="badge green">Vast patroon</span>' : ''}
+              ${h.bonus_buyer ? `<span class="badge blue">Bonusjager (${Math.round((h.bonus_share ?? 0) * 100)}%)</span>` : ''}
+              ${h.usual_price != null ? `<span class="badge">${formatEuro(h.usual_price)}</span>` : ''}
+              ${h.usual_quantity > 1 ? `<span class="badge">${esc(h.usual_quantity)}× per keer</span>` : ''}
+            </div>
+            <div class="item-sub">Laatst: ${formatDate(h.last_bought)} · Volgende: ${formatDate(h.next_due)}</div>
+            <div class="item-actions">
+              <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(h.product)}">
+                <ha-icon icon="${this._addedItems.has(h.product) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(h.product) ? 'Op lijst' : '+ Boodschappenlijst'}
+              </button>
+            </div>
+          </div>
+        </div>`;
+      }).join('')}</div>
+    </div>`;
+  }
+
+  // ---- TAB 5: KAART, ZEGELS, WINKEL & BERICHTEN ----
+
+  _renderKaartTab(model) {
+    const acc = this._activeAccount(model);
+    if (!acc) {
+      this._bodyEl.innerHTML = '<div class="empty">Geen Albert Heijn-account gevonden.</div>';
+      return;
+    }
+    const a = acc.account?.attributes ?? {};
+    const card = acc.bonuskaart?.state;
+    const cardAttrs = acc.bonuskaart?.attributes ?? {};
+    const barcodeSvg = renderEan13Svg(card);
+
+    const stamps = acc.koopzegels;
+    const st = stamps?.attributes ?? {};
+    const target = Number(st.booklet_target) || 490;
+    const current = Number(st.booklet_stamps ?? stamps?.state ?? 0) || 0;
+    const pct = Math.min(100, Math.round((current / target) * 100));
+    const tx = (st.transactions ?? []).slice(0, 12);
+
+    const store = acc.winkel;
+    const storeAttrs = store?.attributes ?? {};
+    const storeOpen = acc.winkelOpen?.state === 'on';
+    const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Amsterdam' });
+    const vaste = model.household.vasteWinkel;
+    const mapUrl = storeAttrs.latitude != null && storeAttrs.longitude != null
+      ? `https://www.openstreetmap.org/?mlat=${encodeURIComponent(storeAttrs.latitude)}&mlon=${encodeURIComponent(storeAttrs.longitude)}#map=16/${encodeURIComponent(storeAttrs.latitude)}/${encodeURIComponent(storeAttrs.longitude)}`
+      : null;
+
+    const msgs = acc.berichten?.attributes?.messages ?? [];
+    const memberships = (a.memberships ?? []).map(m => MEMBERSHIP_LABELS[m] ?? m);
+
+    this._bodyEl.innerHTML = `<div class="wrap">
+      <div class="grid-2">
+        <div class="card" style="--c:${BLUE}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:card-account-details"></ha-icon>Bonuskaart & account</span>
+            ${acc.premium?.state === 'on' ? '<span class="pill premium"><ha-icon icon="mdi:crown"></ha-icon>AH Premium</span>' : ''}
+          </div>
+          ${barcodeSvg ? `<div class="barcode-box">${barcodeSvg}</div>` : ''}
+          <div class="kv">
+            <div><span>Bonuskaart</span><b>${esc(card ?? '–')}</b></div>
+            <div><span>Air Miles</span><b>${esc(cardAttrs.airmiles_card ?? '–')}</b></div>
+            ${cardAttrs.gall_card ? `<div><span>Gall & Gall</span><b>${esc(cardAttrs.gall_card)}</b></div>` : ''}
+            <div><span>Naam</span><b>${esc(acc.account?.state ?? '–')}</b></div>
+            <div><span>E-mail</span><b>${esc(a.email ?? '–')}</b></div>
+            <div><span>Telefoon</span><b>${esc(a.phone ?? '–')}</b></div>
+            <div><span>Adres</span><b>${esc(a.address ?? '–')}</b></div>
+            <div><span>Geboortedatum</span><b>${formatDate(a.date_of_birth, true)}</b></div>
+            ${a.family_size != null ? `<div><span>Huishoudgrootte</span><b>${esc(a.family_size)}</b></div>` : ''}
+            ${a.business ? '<div><span>Zakelijk</span><b>Ja</b></div>' : ''}
+          </div>
+          ${memberships.length ? `<div class="badges">${memberships.map(m => `<span class="badge blue">${esc(m)}</span>`).join('')}</div>` : ''}
+        </div>
+
+        <div class="card" style="--c:${AMBER}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:postage-stamp"></ha-icon>Koopzegels</span>
+            <span class="pill">${esc(stamps?.state ?? 0)} zegels</span>
+          </div>
+          <div class="prog-item">
+            <div class="prog-top"><span>Huidig boekje</span><b>${current} / ${target} (${pct}%)</b></div>
+            <div class="prog-track"><div class="prog-fill" style="width:${pct}%;--c:${AMBER}"></div></div>
+          </div>
+          <div class="kv">
+            <div><span>Volle boekjes</span><b>${esc(st.full_booklets ?? 0)}</b></div>
+            <div><span>Ingelegd</span><b>${formatEuro(st.invested)}</b></div>
+            <div><span>Rente (6%)</span><b style="color:${GREEN}">${formatEuro(st.interest)}</b></div>
+            <div><span>Uitkeerwaarde</span><b>${formatEuro(st.payout)}</b></div>
+          </div>
+          ${tx.length ? `<div class="card-title" style="margin-top:6px"><ha-icon icon="mdi:history"></ha-icon>Laatste transacties</div>
+            <div class="kv">${tx.map(t => `<div>
+              <span>${formatDateTime(t.date)} · ${esc(STAMP_LABELS[t.type] ?? t.type)}</span>
+              <b style="color:${t.amount < 0 ? AMBER : GREEN}">${t.amount > 0 ? `+${t.amount}` : t.amount}</b>
+            </div>`).join('')}</div>` : ''}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="--c:${GREEN}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:store"></ha-icon>Favoriete winkel</span>
+            <span class="pill ${storeOpen ? 'open' : 'closed'}">${storeOpen ? 'Nu open' : 'Nu gesloten'}</span>
+          </div>
+          <div style="font-size:16px;font-weight:700">${esc(store?.state ?? '–')}</div>
+          <div class="kv">
+            <div><span>Vandaag</span><b>${esc(storeAttrs.opens_today ?? '–')} – ${esc(storeAttrs.closes_today ?? '–')}</b></div>
+            <div><span>Telefoon</span><b>${esc(storeAttrs.phone ?? '–')}</b></div>
+            <div><span>Winkelnummer & type</span><b>#${esc(storeAttrs.store_id ?? '–')} (${esc(storeAttrs.type ?? '–')})</b></div>
+            <div><span>Vaste winkel (90 dagen)</span><b>${esc(vaste?.state ?? '–')} (${esc(vaste?.attributes?.visits_90_days ?? 0)}× bezocht)</b></div>
+          </div>
+          ${mapUrl ? `<div><a class="mini-btn" href="${esc(mapUrl)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:map-marker-outline"></ha-icon>Bekijk op kaart</a></div>` : ''}
+          ${storeAttrs.opening_days?.length ? `<div class="card-title" style="margin-top:6px"><ha-icon icon="mdi:clock-outline"></ha-icon>Openingstijden komende dagen</div>
+            <div class="hours-table">${storeAttrs.opening_days.map(d => `<div class="hours-row ${d.date === todayIso ? 'today' : ''}">
+              <span>${formatDate(d.date)}</span>
+              <span>${d.opens && d.closes ? `${esc(d.opens)} – ${esc(d.closes)}` : 'Gesloten'}</span>
+            </div>`).join('')}</div>` : ''}
+          ${storeAttrs.services?.length ? `<div class="card-title" style="margin-top:6px"><ha-icon icon="mdi:store-check-outline"></ha-icon>Services in deze winkel</div>
+            <ul style="margin:0;padding-left:18px;font-size:12.5px;opacity:0.8;display:flex;flex-direction:column;gap:4px">
+              ${storeAttrs.services.map(srv => `<li>${esc(srv)}</li>`).join('')}
+            </ul>` : ''}
+        </div>
+
+        <div class="card" style="--c:${PURPLE}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:email-outline"></ha-icon>Berichten (${esc(acc.berichten?.state ?? 0)} ongelezen)</span>
+            ${Number(acc.berichten?.attributes?.urgent) > 0 ? `<span class="pill warn">${esc(acc.berichten.attributes.urgent)} urgent</span>` : ''}
+          </div>
+          ${msgs.length ? `<div class="kv" style="gap:10px">${msgs.map(m => `<div style="flex-direction:column;gap:3px;padding:10px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid ${m.read ? 'rgba(255,255,255,0.08)' : 'rgba(255,176,96,0.45)'}">
+            <div style="font-weight:600;font-size:13.5px">${esc(m.title)}</div>
+            <div class="badges">
+              ${m.category ? `<span class="badge blue">${esc(m.category)}</span>` : ''}
+              ${!m.read ? '<span class="badge bonus">Ongelezen</span>' : '<span class="badge">Gelezen</span>'}
+              ${m.urgent ? '<span class="badge red">Urgent</span>' : ''}
+              ${m.date ? `<span class="badge">${esc(m.date)}</span>` : ''}
+              ${m.until ? `<span class="badge">t/m ${formatDate(m.until)}</span>` : ''}
+            </div>
+          </div>`).join('')}</div>` : '<div class="muted">Geen berichten van Albert Heijn.</div>'}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // ---- PRODUCTDETAIL VENSTER ----
+
+  _renderModal() {
+    if (!this._productModal) {
+      this._modalEl.innerHTML = '';
+      return;
+    }
+    const { loading, error, data, productId } = this._productModal;
+    let content = '';
+    if (loading) {
+      content = '<div class="empty">Productgegevens worden opgehaald bij Albert Heijn…</div>';
+    } else if (error) {
+      content = `<div class="notice err">${esc(error)}</div>`;
+    } else {
+      const p = data?.productCard ?? data ?? {};
+      const title = p.title ?? data?.title ?? `Product #${productId}`;
+      const price = p.priceBeforeBonus ?? p.currentPrice ?? data?.price;
+      const bonusPrice = p.currentPrice;
+      const unit = p.salesUnitSize ?? data?.unitSize;
+      const brand = p.brand ?? data?.brand;
+      const img = safeUrl(p.images?.[0]?.url ?? p.image ?? data?.image);
+      const url = safeUrl(p.webPath ? `https://www.ah.nl${p.webPath}` : `https://www.ah.nl/producten/product/wi${productId}`);
+      const ingredients = data?.tradeItem?.foodAndBeverageIngredientStatement || p.ingredients;
+      const allergens = data?.tradeItem?.allergenInformation?.allergens?.map(a => a.typeCode || a.name).filter(Boolean) ?? [];
+      const nutrition = data?.tradeItem?.nutritionalInformation?.nutrientHeaders?.[0]?.nutrientDetails ?? [];
+      const summaryLines = [p.descriptionHighlights, p.summary].filter(Boolean);
+
+      content = `
+        <div style="display:flex;gap:14px;align-items:center">
+          ${img ? `<img class="thumb" style="width:72px;height:72px" src="${esc(img)}" alt=""/>` : ''}
+          <div>
+            <div style="font-size:18px;font-weight:700">${esc(title)}</div>
+            <div class="muted">${esc([brand, unit, p.mainCategory].filter(Boolean).join(' · '))}</div>
+            <div class="badges" style="margin-top:6px">
+              ${bonusPrice != null ? `<span class="badge blue">${formatEuro(bonusPrice)}</span>` : price != null ? `<span class="badge blue">${formatEuro(price)}</span>` : ''}
+              ${p.discountLabels?.[0]?.defaultDescription ? `<span class="badge bonus">${esc(p.discountLabels[0].defaultDescription)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+        ${summaryLines.map(s => `<div class="muted">${esc(s)}</div>`).join('')}
+        ${ingredients ? `<div><b style="font-size:13px">Ingrediënten</b><div class="muted">${esc(ingredients)}</div></div>` : ''}
+        ${allergens.length ? `<div><b style="font-size:13px">Allergenen</b><div class="badges" style="margin-top:4px">${allergens.map(a => `<span class="badge red">${esc(a)}</span>`).join('')}</div></div>` : ''}
+        ${nutrition.length ? `<div><b style="font-size:13px">Voedingswaarden</b><div class="kv" style="margin-top:4px">${nutrition.slice(0, 10).map(n => `
+          <div><span>${esc(n.nutrientTypeCode ?? n.name ?? '')}</span><b>${esc(n.quantityContained?.[0]?.value ?? '')} ${esc(n.quantityContained?.[0]?.measurementUnitCode ?? '')}</b></div>`).join('')}</div></div>` : ''}
+        <div class="item-actions">
+          <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(title)}"><ha-icon icon="mdi:cart-plus"></ha-icon>+ Boodschappenlijst</button>
+          ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Open op ah.nl</a>` : ''}
+        </div>`;
+    }
+
+    this._modalEl.innerHTML = `<div class="modal-back">
+      <div class="modal" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <span class="card-title"><ha-icon icon="mdi:package-variant-closed"></ha-icon>Productinformatie</span>
+          <button type="button" class="modal-close" data-action="close-modal" aria-label="Sluiten">✕</button>
+        </div>
+        ${content}
+      </div>
+    </div>`;
+  }
+}
+
+if (typeof customElements !== 'undefined' && !customElements.get('huis-albert-heijn')) {
+  customElements.define('huis-albert-heijn', HuisAlbertHeijn);
+}

@@ -1887,3 +1887,34 @@ netdaemon_mqtt_alert:
       return `${since} · Pixel-medicijnen, thuiswerken en andere sensoren staan stil · tik om te herstarten`;
     ]]]
 
+# Albert Heijn: compleet overzicht van de integratie Albert Heijn (www/albert-heijn.js, element huis-albert-heijn).
+# Alleen zichtbaar voor Vincent en Carleen op views/albert_heijn.yaml. ?v= ophogen na een wijziging van albert-heijn.js.
+albert_heijn_pagina:
+  template: glass
+  show_icon: false
+  show_name: false
+  show_label: false
+  variables:
+    accent: '#00ade6'
+  tap_action:
+    action: none
+  hold_action:
+    action: none
+  custom_fields:
+    inhoud: |
+      [[[
+        if (!window.huisAlbertHeijn) window.huisAlbertHeijn = import('/local/huis/albert-heijn.js?v=1').catch(() => { window.huisAlbertHeijn = null; });
+        return '<huis-albert-heijn></huis-albert-heijn>';
+      ]]]
+  styles:
+    card:
+      - padding: 14px
+      - cursor: default
+    grid:
+      - grid-template-areas: '"inhoud"'
+      - grid-template-columns: 1fr
+    custom_fields:
+      inhoud:
+        - width: 100%
+        - min-width: 0
+

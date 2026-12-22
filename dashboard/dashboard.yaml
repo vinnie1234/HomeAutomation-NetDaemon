@@ -37,5 +37,6 @@ views:
   - !include views/systeem.yaml
   - !include views/netwerk.yaml
   - !include views/activiteit.yaml
+  - !include views/albert_heijn.yaml
   - !include views/vincent.yaml
   - !include views/carleen.yaml
