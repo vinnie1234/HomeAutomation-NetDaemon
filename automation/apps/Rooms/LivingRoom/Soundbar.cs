@@ -87,10 +87,10 @@ public class Soundbar : BaseApp
                     .Select(_ => true),
                 // Another input of a TV that is on does not turn on a soundbar that someone turned off
                 HaContext.StateAllChanges()
-                    .Where(x => x.Entity.EntityId == Entities.MediaPlayer.GoogleTv.EntityId)
+                    .Where(x => x.Entity.EntityId == Entities.MediaPlayer.TvInWoonkamer2.EntityId)
                     .Where(x => ChangedInput(x.Old, x.New))
                     .Select(x => x.Old?.State != "on" && x.New?.State == "on"),
-                Entities.DeviceTracker.Sony.StateChanges()
+                Entities.DeviceTracker.Playstation5Lan.StateChanges()
                     .Where(x => x.Old?.State == "not_home" && x.New?.State == "home")
                     .Select(_ => true))
             .Subscribe(ChooseInput);
@@ -105,12 +105,12 @@ public class Soundbar : BaseApp
     {
         if (DisableLightAutomations) return;
 
-        var tvOn = Tv.IsTvOnState(Entities.MediaPlayer.LivingRoomTv.State) || Entities.MediaPlayer.GoogleTv.State == "on";
-        var tvSource = tvOn ? TextAttribute(Entities.MediaPlayer.GoogleTv.EntityState, "source") : null;
+        var tvOn = Tv.IsTvOnState(Entities.MediaPlayer.LivingRoomTv.State) || Entities.MediaPlayer.TvInWoonkamer2.State == "on";
+        var tvSource = tvOn ? TextAttribute(Entities.MediaPlayer.TvInWoonkamer2.EntityState, "source") : null;
         string? input = null;
         if (!string.IsNullOrEmpty(tvSource))
             input = tvSource.StartsWith("hdmi", StringComparison.OrdinalIgnoreCase) ? ExternalInput : TvInput;
-        else if (Entities.DeviceTracker.Sony.State == "home")
+        else if (Entities.DeviceTracker.Playstation5Lan.State == "home")
             input = ExternalInput;
 
         if (input is null) return;

@@ -5,10 +5,10 @@ using Microsoft.Extensions.Options;
 namespace Automation.apps.General.Work;
 
 /// <summary>
-/// The power of Vincent's desk (<c>light.bureau</c>, the plug of the desk) follows his work laptop (<see cref="WorkLaptop"/>):
+/// The power of Vincent's desk (<c>light.stekker_bureau</c>, the plug of the desk) follows his work laptop (<see cref="WorkLaptop"/>):
 /// <list type="bullet">
 /// <item>The laptop starts: the desk goes on when it is off.</item>
-/// <item>While he works at home and the laptop is on, the desk never stays off: when something turns it off it is turned on again.</item>
+/// <item>While he works and the laptop is on, a desk that is on never stays off: when something turns it off it is turned on again.</item>
 /// <item>The laptop goes off while he works at home: the desk goes off after <see cref="OffDelay"/>, unless the laptop is on again by then.</item>
 /// </list>
 /// "Works at home" is: it is a home work day, and he is home and awake. Awake, because <see cref="Presence.SleepManager"/> reads the desk going on as
@@ -39,7 +39,7 @@ public class WorkDesk : BaseApp
             });
 
         // Only a desk that was on and goes off: a plug that comes back from unavailable is not a switch-off
-        Entities.Light.Bureau.StateChanges()
+        Entities.Light.StekkerBureau.StateChanges()
             .Where(x => x.Old.IsOn() && x.New.IsOff())
             .Subscribe(_ => DeskWentOff());
     }
@@ -54,9 +54,9 @@ public class WorkDesk : BaseApp
         _pendingOff?.Dispose();
         _pendingOff = null;
 
-        if (!Vincent.IsHome || Vincent.IsSleeping || Entities.Light.Bureau.IsOn()) return;
+        if (!Vincent.IsHome || Vincent.IsSleeping || Entities.Light.StekkerBureau.IsOn()) return;
         Logger.LogInformation("The work laptop started: the desk goes on");
-        Entities.Light.Bureau.TurnOn();
+        Entities.Light.StekkerBureau.TurnOn();
     }
 
     private void LaptopStopped()
@@ -71,17 +71,21 @@ public class WorkDesk : BaseApp
     private void SwitchOff()
     {
         _pendingOff = null;
-        if (WorkLaptop.IsOnline(HaContext) || !Entities.Light.Bureau.IsOn()) return;
+        if (WorkLaptop.IsOnline(HaContext) || !Entities.Light.StekkerBureau.IsOn()) return;
 
         Logger.LogInformation("The work laptop has been off for {Delay}: the desk goes off", OffDelay);
-        Entities.Light.Bureau.TurnOff();
+        Entities.Light.StekkerBureau.TurnOff();
     }
+
+    /// <summary>Whether he works right now with the laptop online and is awake: a home work day at home, or working mode on.</summary>
+    private bool KeepsDeskOn() =>
+        !Vincent.IsSleeping && WorkLaptop.IsOnline(HaContext) && (WorksAtHome() || VincentSchedule.Working.IsOn());
 
     private void DeskWentOff()
     {
-        if (!WorkLaptop.IsOnline(HaContext) || !WorksAtHome()) return;
+        if (!KeepsDeskOn()) return;
 
-        Logger.LogInformation("The desk went off while Vincent works at home and the laptop is on: the desk goes on again");
-        Entities.Light.Bureau.TurnOn();
+        Logger.LogInformation("The desk went off while Vincent works and the laptop is on: the desk goes on again");
+        Entities.Light.StekkerBureau.TurnOn();
     }
 }

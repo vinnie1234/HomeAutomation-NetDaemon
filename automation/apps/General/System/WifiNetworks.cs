@@ -72,10 +72,10 @@ public class WifiNetworks : BaseApp
 
         Scheduler.SchedulePeriodic(RefreshInterval, TriggerRefresh);
 
-        _ = InitializeAndRefreshAsync();
+        InitializeAndRefreshAsync().FireAndForget(Logger);
     }
 
-    private void TriggerRefresh() => _ = RefreshAsync();
+    private void TriggerRefresh() => RefreshAsync().FireAndForget(Logger);
 
     /// <summary>Forces a single live refresh from ASUS Router Studio (used at startup, periodically and on button press).</summary>
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
@@ -177,12 +177,12 @@ public class WifiNetworks : BaseApp
         // ASUS Router Studio already polls WLANs every few seconds; /api/snapshot returns immediately without stalling on heavy SSH
         var snapshotUrl = $"{baseUrl}/api/snapshot";
         string? error = null;
-        var (snapshot, unauthorized) = await TryGetSnapshotAsync(client, snapshotUrl, session, cancellationToken, msg => error = msg);
+        var (snapshot, unauthorized) = await TryGetSnapshotAsync(client, snapshotUrl, session, msg => error = msg, cancellationToken);
         if (isIngress && unauthorized)
         {
             _ingressSession = await CreateIngressSessionAsync(cancellationToken);
             if (!string.IsNullOrEmpty(_ingressSession))
-                (snapshot, _) = await TryGetSnapshotAsync(client, snapshotUrl, _ingressSession, cancellationToken, msg => error = msg);
+                (snapshot, _) = await TryGetSnapshotAsync(client, snapshotUrl, _ingressSession, msg => error = msg, cancellationToken);
         }
 
         if (snapshot is null && error is not null)
@@ -198,8 +198,8 @@ public class WifiNetworks : BaseApp
         HttpClient client,
         string url,
         string? ingressSession,
-        CancellationToken cancellationToken,
-        Action<string> onError)
+        Action<string> onError,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -357,5 +357,12 @@ public class WifiNetworks : BaseApp
             bron = "ASUS Router Studio",
             fout = _lastError
         });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            _gate.Dispose();
+        base.Dispose(disposing);
     }
 }

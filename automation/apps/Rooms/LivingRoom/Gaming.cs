@@ -7,19 +7,8 @@ namespace Automation.apps.Rooms.LivingRoom;
 [NetDaemonApp(Id = nameof(Gaming))]
 public class Gaming : BaseApp
 {
-    /// <summary>
-    /// Gets a value indicating whether light automations are disabled.
-    /// </summary>
     private bool DisableLightAutomations => Entities.InputBoolean.Disablelightautomationlivingroom.IsOn();
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="Gaming"/> class.
-    /// </summary>
-    /// <param name="ha">The Home Assistant context.</param>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="notify">The notification service.</param>
-    /// <param name="scheduler">The scheduler for cron jobs.</param>
-    /// <param name="config">The application settings.</param>
     public Gaming(
         IHaContext ha,
         ILogger<Gaming> logger,
@@ -28,29 +17,24 @@ public class Gaming : BaseApp
         IOptions<AppConfig> config)
         : base(ha, logger, notify, scheduler, config)
     {
-        // A device tracker reports home/not_home (not on/off): the PS5 coming online means it was turned on
-        Entities.DeviceTracker.Sony.StateChanges()
-            .Where(x => x.Old?.State == "not_home" && x.New?.State == "home")
+        // Trigger on the PS5 media player turning on/playing rather than the router LAN tracker,
+        // which flaps between not_home and home while the console sits in rest mode or idle.
+        Entities.MediaPlayer.Playstation5.StateChanges()
+            .Where(x => x.Old?.State is "off" or "standby" && x.New?.State is "on" or "playing")
             .Subscribe(_ => GameSetUp());
     }
 
-    /// <summary>
-    /// Sets up the gaming environment by turning on and configuring various devices and lights.
-    /// </summary>
     private void GameSetUp()
     {
         Logger.LogDebug("Gaming lights");
 
         if (!DisableLightAutomations)
         {
-            // The PS5 wakes the TV over HDMI-CEC, which also switches it to the PS5. The LocalThings TV only knows the sources "Tv" and
-            // "Soundbar", so the old SelectSource("HDMI") of the SamsungTV integration has no equivalent: left out.
-            // Entities.MediaPlayer.LivingRoomTv.SelectSource("HDMI");
-            Entities.Light.PlafondWoonkamer.TurnOff();
-            Entities.Light.Plafondslaapkamer.TurnOff();
+            Entities.Light.PlafondWoonkamerRechts.TurnOff();
+            Entities.Light.PlafondSlaapkamer.TurnOff();
             Entities.Light.Nachtkastje.TurnOff();
-            Entities.Light.HueFilamentBulb1.TurnOff();
-            Entities.Light.HueFilamentBulb2.TurnOff();
+            Entities.Light.PlafondWoonkamerMidden.TurnOff();
+            Entities.Light.PlafondWoonkamerLinks.TurnOff();
         }
     }
 }

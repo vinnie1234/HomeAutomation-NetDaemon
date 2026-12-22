@@ -118,7 +118,7 @@ sections:
           columns: 8
       - type: custom:button-card
         template: stat
-        entity: sensor.p1_meter_3c39e72a64e8_active_tariff
+        entity: sensor.slimme_meter_active_tariff
         name: Tarief nu
         icon: mdi:swap-horizontal
         state_display: '[[[ return entity.state === "1" ? "Dal" : entity.state === "2" ? "Normaal" : entity.state; ]]]'

@@ -42,8 +42,8 @@ public class DateNightTests
 
         Change("input_boolean.datenight", "off", "on");
 
-        _ctx.VerifyCallService("light", "turn_on", "hue_filament_bulb_1", times: 1);
-        _ctx.VerifyCallService("light", "turn_on", "bank", times: 1);
+        _ctx.VerifyCallService("light", "turn_on", "plafond_woonkamer_midden", times: 1);
+        _ctx.VerifyCallService("light", "turn_on", "tv_kast", times: 1);
         _ctx.VerifyCallService("light", "turn_on", "hue_play_links", times: 1);
     }
 
@@ -66,7 +66,7 @@ public class DateNightTests
         Change(DateNight.MusicButton, "unknown", "2026-11-12T20:00:00+00:00");
 
         _ctx.Spotcast.Received(1).PlaySpotify(Arg.Is<MediaPlayerEntity>(m => m.EntityId == "media_player.woonkamer"), DateNight.PlaylistUrl, Arg.Any<string?>());
-        _ctx.Spotcast.Received(1).PlaySpotify(Arg.Is<MediaPlayerEntity>(m => m.EntityId == "media_player.nestmini9818"), DateNight.PlaylistUrl, Arg.Any<string?>());
+        _ctx.Spotcast.Received(1).PlaySpotify(Arg.Is<MediaPlayerEntity>(m => m.EntityId == "media_player.keuken_speaker_cast"), DateNight.PlaylistUrl, Arg.Any<string?>());
     }
 
     [Fact]

@@ -49,7 +49,7 @@ public sealed class ActivityRecorder : BaseApp
         // What happened before this app was listening (the apps start in no fixed order); an action in both places is written once
         foreach (var early in (backlog ?? ActivityLog.Backlog).Drain()) _queue.Writer.TryWrite(early);
 
-        _ = Task.Run(WriteAsync);
+        Task.Run(WriteAsync).FireAndForget(Logger);
     }
 
     private async Task WriteAsync()

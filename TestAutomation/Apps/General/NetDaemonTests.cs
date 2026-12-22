@@ -36,7 +36,7 @@ public class NetDaemonTests
         await ctx.WaitForCallNotifyAsync("notify", "discord_homeassistant");
 
         // Assert
-        ctx.VerifyCallService("light", "turn_on", "koelkast", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "lamp_koelkast", times: 1);
         storage.Received().Save<IReadOnlyList<double>?>("NetDaemonRestart", null);
         
         // TODO: temporarily disabled along with the speaker announcement itself, see NetDaemon.cs - re-enable together
@@ -91,7 +91,7 @@ public class NetDaemonTests
 
         // Assert
         storage.Received().Save("NetDaemonRestart", Arg.Any<object>());
-        ctx.VerifyCallService("light", "turn_on", "koelkast", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "lamp_koelkast", times: 1);
         ctx.VerifyCallServiceWithData("tts", "cloud_say", null, new HomeAssistantGenerated.TtsCloudSayParameters { EntityId = "media_player.hele_huis", Message = "Het huis wordt opnieuw opgestart" });
         ctx.VerifyCallNotify("hassio", "addon_restart", times: 1);
     }

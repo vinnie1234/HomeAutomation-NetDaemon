@@ -105,9 +105,9 @@ public class Alarm : BaseApp
     /// </summary>
     private void EnergyCheck()
     {
-        _ = CreateHighUsageSensorAsync();
+        CreateHighUsageSensorAsync().FireAndForget(Logger);
 
-        Entities.Sensor.P1Meter3c39e72a64e8ActivePower
+        Entities.Sensor.SlimmeMeterActivePower
             .StateChanges()
             .WhenStateIsFor(x => x?.State > HighUsageWatts, TimeSpan.FromMinutes(10), Scheduler)
             .Subscribe(x =>
@@ -126,7 +126,7 @@ public class Alarm : BaseApp
             );
 
         // Off again once the usage is below the limit for 2 minutes (a short dip is not the end of it)
-        Entities.Sensor.P1Meter3c39e72a64e8ActivePower
+        Entities.Sensor.SlimmeMeterActivePower
             .StateChanges()
             .WhenStateIsFor(x => x?.State <= HighUsageWatts, TimeSpan.FromMinutes(2), Scheduler)
             .Subscribe(_ => SetHighUsage(false, null));
@@ -229,8 +229,7 @@ public class Alarm : BaseApp
             ("textiel", "Textiel")
         };
 
-        // Use fire-and-forget async for entity initialization
-        _ = Task.Run(async () =>
+        Task.Run(async () =>
         {
             foreach (var (key, displayName) in garbageTypes)
             {
@@ -429,22 +428,18 @@ public class Alarm : BaseApp
     }
     
 
-    /// <summary>
-    /// Schedules a daily check for backups and sends a notification if no recent backups are found.
-    /// </summary>
     private void BackUpCheck()
     {
         Scheduler.ScheduleCronNl("00 22 * * *", () =>
         {
             var lastLocalBackString = Entities.Sensor.BackupLastAttemptedAutomaticBackup.State;
-            
 
             if (string.IsNullOrEmpty(lastLocalBackString))
                 Notify.NotifyDiscord("Er is geen  backup", [_config.Discord.Logs]);
             else if (!DateTimeOffset.TryParse(lastLocalBackString, CultureInfo.InvariantCulture, out var lastBackup))
                 // e.g. "unknown"/"unavailable": a broken backup sensor must not go unnoticed
                 Notify.NotifyDiscord($"De backup status is onbekend ({lastLocalBackString})", [_config.Discord.Logs]);
-            else if (lastBackup < DateTimeOffset.Now.AddDays(-2))
+            else if (lastBackup < Scheduler.NowNl().AddDays(-2))
                 Notify.NotifyDiscord(
                     $"Er is al 2 dagen geen backup, laatste backup is van {lastLocalBackString}",
                     [_config.Discord.Logs]);

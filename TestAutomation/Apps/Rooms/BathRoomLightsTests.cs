@@ -28,7 +28,7 @@ public class BathRoomLightsTests
         ctx.HaContext.GetState("input_number.bathroomlightnighttime").Returns(new EntityState { State = "2" });
         ctx.HaContext.GetState("input_number.bathroomlightdaytime").Returns(new EntityState { State = "5" });
         ctx.HaContext.GetState("binary_sensor.badkamer_motion").Returns(new EntityState { State = "off" });
-        ctx.HaContext.GetState("sensor.smart_series_4000_97ae_toothbrush_state").Returns(new EntityState { State = "idle" });
+        ctx.HaContext.GetState("sensor.tandenborstel_vincent_toothbrush_state").Returns(new EntityState { State = "idle" });
         
         // For IsOfficeDay
         ctx.HaContext.GetState("input_boolean.vrij_vincent").Returns(new EntityState { State = "off" });
@@ -233,7 +233,7 @@ public class BathRoomLightsTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("media_player", "volume_set", "googlehome0351");
+        ctx.VerifyCallService("media_player", "volume_set", "badkamer_speaker_cast");
         spotcast.Received(1).PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), "spotify:douche");
         ctx.VerifyCallService("light", "turn_on", "badkamer_spiegel");
         ctx.VerifyCallService("light", "turn_on", "plafond_badkamer");
@@ -268,7 +268,7 @@ public class BathRoomLightsTests
         // Arrange
         var ctx = AppTestContext.NewWithScheduler();
         SetupDefaultStates(ctx);
-        ctx.HaContext.GetState("media_player.googlehome0351").Returns(new EntityState { State = "playing" });
+        ctx.HaContext.GetState("media_player.badkamer_speaker_cast").Returns(new EntityState { State = "playing" });
 
         var spotcast = Substitute.For<ISpotcast>();
         var config = Options.Create(new AppConfig());
@@ -283,7 +283,7 @@ public class BathRoomLightsTests
         // Assert
         // The rollerblind is not moved for now
         ctx.VerifyCallService("cover", "close_cover", "rollerblind_0003", times: 0);
-        ctx.VerifyCallService("media_player", "media_pause", "googlehome0351");
+        ctx.VerifyCallService("media_player", "media_pause", "badkamer_speaker_cast");
         ctx.VerifyCallServiceWithData("tts", "cloud_say", null, new TtsCloudSayParameters { EntityId = "media_player.hele_huis", Message = "Klaar met douchen" });
         
         // After 3 minutes
@@ -298,7 +298,7 @@ public class BathRoomLightsTests
         var ctx = AppTestContext.NewWithScheduler();
         SetupDefaultStates(ctx);
         ctx.HaContext.GetState("input_boolean.douchen").Returns(new EntityState { State = "on" }); // Remains on
-        ctx.HaContext.GetState("media_player.googlehome0351").Returns(new EntityState { State = "playing" });
+        ctx.HaContext.GetState("media_player.badkamer_speaker_cast").Returns(new EntityState { State = "playing" });
 
         var spotcast = Substitute.For<ISpotcast>();
         var config = Options.Create(new AppConfig());
@@ -311,7 +311,7 @@ public class BathRoomLightsTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("media_player", "media_stop", "googlehome0351");
+        ctx.VerifyCallService("media_player", "media_stop", "badkamer_speaker_cast");
         ctx.VerifyCallService("input_boolean", "turn_off", "douchen");
         // We know it notifies but let's just assume we hit the logic.
     }
@@ -373,13 +373,13 @@ public class BathRoomLightsTests
         ctx.InitApp<BathRoomLights>(spotcast, config);
 
         // Act
-        ctx.ChangeStateFor("sensor.smart_series_4000_97ae_toothbrush_state").FromState("idle").ToState("running");
+        ctx.ChangeStateFor("sensor.tandenborstel_vincent_toothbrush_state").FromState("idle").ToState("running");
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("media_player", "volume_set", "googlehome0351");
+        ctx.VerifyCallService("media_player", "volume_set", "badkamer_speaker_cast");
         spotcast.Received(1).PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), "spotify:douche");
-        ctx.VerifyCallService("media_player", "media_play", "googlehome0351");
+        ctx.VerifyCallService("media_player", "media_play", "badkamer_speaker_cast");
     }
 
     [Fact]
@@ -388,7 +388,7 @@ public class BathRoomLightsTests
         // Arrange
         var ctx = AppTestContext.NewWithScheduler();
         SetupDefaultStates(ctx);
-        ctx.HaContext.GetState("media_player.googlehome0351").Returns(new EntityState { State = "playing" });
+        ctx.HaContext.GetState("media_player.badkamer_speaker_cast").Returns(new EntityState { State = "playing" });
 
         var spotcast = Substitute.For<ISpotcast>();
         var config = Options.Create(new AppConfig());
@@ -396,12 +396,12 @@ public class BathRoomLightsTests
         ctx.InitApp<BathRoomLights>(spotcast, config);
 
         // Act
-        ctx.ChangeStateFor("sensor.smart_series_4000_97ae_toothbrush_state").FromState("running").ToState("idle");
+        ctx.ChangeStateFor("sensor.tandenborstel_vincent_toothbrush_state").FromState("running").ToState("idle");
         ctx.AdvanceTimeBy(TimeSpan.FromSeconds(30).Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("media_player", "media_stop", "googlehome0351");
+        ctx.VerifyCallService("media_player", "media_stop", "badkamer_speaker_cast");
         ctx.VerifyCallService("light", "turn_on", "slaapkamer");
     }
 
@@ -411,11 +411,11 @@ public class BathRoomLightsTests
         // Arrange - a Cast speaker fails "media_stop" when nothing is playing
         var ctx = AppTestContext.NewWithScheduler();
         SetupDefaultStates(ctx);
-        ctx.HaContext.GetState("media_player.googlehome0351").Returns(new EntityState { State = "idle" });
+        ctx.HaContext.GetState("media_player.badkamer_speaker_cast").Returns(new EntityState { State = "idle" });
         ctx.InitApp<BathRoomLights>(Substitute.For<ISpotcast>(), Options.Create(new AppConfig()));
 
         // Act
-        ctx.ChangeStateFor("sensor.smart_series_4000_97ae_toothbrush_state").FromState("running").ToState("idle");
+        ctx.ChangeStateFor("sensor.tandenborstel_vincent_toothbrush_state").FromState("running").ToState("idle");
         ctx.AdvanceTimeBy(TimeSpan.FromSeconds(30).Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
 
@@ -433,16 +433,16 @@ public class BathRoomLightsTests
         var ctx = AppTestContext.NewWithScheduler();
         SetupDefaultStates(ctx);
         ctx.HaContext.GetState(sleepingEntity).Returns(new EntityState { State = "on" });
-        ctx.HaContext.GetState("media_player.googlehome0351").Returns(new EntityState { State = "playing" });
+        ctx.HaContext.GetState("media_player.badkamer_speaker_cast").Returns(new EntityState { State = "playing" });
         ctx.InitApp<BathRoomLights>(Substitute.For<ISpotcast>(), Options.Create(new AppConfig()));
 
         // Act
-        ctx.ChangeStateFor("sensor.smart_series_4000_97ae_toothbrush_state").FromState("running").ToState("idle");
+        ctx.ChangeStateFor("sensor.tandenborstel_vincent_toothbrush_state").FromState("running").ToState("idle");
         ctx.AdvanceTimeBy(TimeSpan.FromSeconds(30).Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert - speaker stops, bedroom light stays off
-        ctx.VerifyCallService("media_player", "media_stop", "googlehome0351");
+        ctx.VerifyCallService("media_player", "media_stop", "badkamer_speaker_cast");
         ctx.VerifyNotCallService("light.turn_on");
     }
 
@@ -476,7 +476,7 @@ public class BathRoomLightsTests
         ctx.InitApp<BathRoomLights>(spotcast, Options.Create(new AppConfig()));
 
         // Act
-        ctx.ChangeStateFor("sensor.smart_series_4000_97ae_toothbrush_state").FromState("idle").ToState("running");
+        ctx.ChangeStateFor("sensor.tandenborstel_vincent_toothbrush_state").FromState("idle").ToState("running");
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
@@ -494,7 +494,7 @@ public class BathRoomLightsTests
         ctx.InitApp<BathRoomLights>(Substitute.For<ISpotcast>(), Options.Create(new AppConfig()));
 
         // Act
-        ctx.ChangeStateFor("sensor.smart_series_4000_97ae_toothbrush_state").FromState("running").ToState("idle");
+        ctx.ChangeStateFor("sensor.tandenborstel_vincent_toothbrush_state").FromState("running").ToState("idle");
         ctx.AdvanceTimeBy(TimeSpan.FromSeconds(30).Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
 
@@ -533,6 +533,25 @@ public class BathRoomLightsTests
         // Assert
         ctx.VerifyCallService("light", "turn_off", "badkamer_spiegel");
         ctx.VerifyCallService("light", "turn_off", "plafond_badkamer");
+    }
+
+    [Fact]
+    public void Midnight_ResetsShowerAlertMute_WhenMutedForToday()
+    {
+        // Arrange - Monday 2026-11-09 23:55 CET (22:55 UTC)
+        var ctx = AppTestContext.NewWithScheduler();
+        SetupDefaultStates(ctx);
+        ctx.SetCurrentTime(new DateTime(2026, 11, 9, 22, 55, 0, DateTimeKind.Utc));
+        ctx.HaContext.GetState("input_boolean.douchen_melding_vandaag_uit").Returns(
+            new EntityState { EntityId = "input_boolean.douchen_melding_vandaag_uit", State = "on" });
+        ctx.InitApp<BathRoomLights>(Substitute.For<ISpotcast>(), Options.Create(new AppConfig()));
+
+        // Act - advance past 00:00 CET
+        ctx.AdvanceTimeBy(TimeSpan.FromMinutes(6).Ticks);
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        // Assert
+        ctx.VerifyCallService("input_boolean", "turn_off", "douchen_melding_vandaag_uit", times: 1);
     }
 }
 

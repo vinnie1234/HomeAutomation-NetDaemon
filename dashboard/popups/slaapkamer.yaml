@@ -14,7 +14,7 @@ cards:
   - type: custom:bubble-card
     card_type: button
     button_type: slider
-    entity: light.plafondslaapkamer
+    entity: light.plafond_slaapkamer
     name: Plafond
     icon: mdi:ceiling-light
     show_state: true
@@ -34,13 +34,13 @@ cards:
       - type: custom:bubble-card
         card_type: button
         button_type: switch
-        entity: light.bureau
+        entity: light.stekker_bureau
         name: Bureau
         icon: mdi:desk
       - type: custom:bubble-card
         card_type: button
         button_type: switch
-        entity: light.bureau_2
+        entity: light.bureau
         name: Bureaulamp
         icon: mdi:desk-lamp
 
@@ -50,7 +50,7 @@ cards:
     icon: mdi:roller-shade
   - type: custom:bubble-card
     card_type: cover
-    entity: cover.rollerblind_0003
+    entity: cover.rolgordijn_slaapkamer
     name: Rolgordijn
     icon_open: mdi:roller-shade
     icon_close: mdi:roller-shade-closed

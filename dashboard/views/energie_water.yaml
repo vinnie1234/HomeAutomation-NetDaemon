@@ -28,14 +28,14 @@ sections:
         icon: mdi:water-outline
       - type: custom:button-card
         template: stat
-        entity: sensor.watermeter_5c2faf0e9b0a_active_water_usage
+        entity: sensor.watermeter_active_water_usage
         name: Nu
         icon: mdi:water-pump
         grid_options:
           columns: 6
       - type: custom:button-card
         template: price
-        entity: sensor.watermeter_5c2faf0e9b0a_total_water_usage_cost
+        entity: sensor.watermeter_total_water_usage_cost
         name: Kosten totaal
         icon: mdi:cash
         grid_options:
@@ -53,7 +53,7 @@ sections:
           - value: 0
             color: "#38bdf8"
         entities:
-          - entity: sensor.watermeter_5c2faf0e9b0a_active_water_usage
+          - entity: sensor.watermeter_active_water_usage
             name: Water
 
   # Verbruik per periode

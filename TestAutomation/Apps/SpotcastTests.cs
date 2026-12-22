@@ -12,7 +12,7 @@ namespace TestAutomation.Apps;
 
 public class SpotcastTests
 {
-    private const string Speaker = "media_player.nestmini9818";
+    private const string Speaker = "media_player.keuken_speaker_cast";
     private const string Playlist = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
 
     private readonly AppTestContext _ctx = AppTestContext.New();

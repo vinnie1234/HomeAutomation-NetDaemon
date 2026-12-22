@@ -29,7 +29,7 @@ public class HelperManager : BaseApp
         : base(ha, logger, notify, scheduler, config)
     {
         _runner = runner;
-        _ = EnsureHelpersAsync(HelperDefinitions.All);
+        EnsureHelpersAsync(HelperDefinitions.All).FireAndForget(Logger);
     }
 
     /// <summary>

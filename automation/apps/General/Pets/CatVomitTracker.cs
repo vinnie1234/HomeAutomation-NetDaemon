@@ -34,7 +34,7 @@ public class CatVomitTracker : BaseApp
         _storage = storage;
         _entityManager = entityManager;
 
-        _ = CreateSensorAsync();
+        CreateSensorAsync().FireAndForget(Logger);
 
         Entities.Counter.PixelGekotst.StateChanges()
             .Subscribe(change =>

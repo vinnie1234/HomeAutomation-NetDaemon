@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a NetDaemon-based home automation system that manages various aspects of a smart home including lighting, alarms, notifications, device control, and advanced battery trend analysis. The project uses NetDaemon 4 framework to interface with Home Assistant and emphasizes synchronous operations throughout the codebase.
+This is a NetDaemon-based home automation system that manages lighting, alarms, notifications, device control, assistants, and monitoring. The project uses the NetDaemon 26.x framework on .NET 11 to interface with Home Assistant.
 
 ## Key Commands
 
@@ -76,12 +76,12 @@ All automation apps inherit from `BaseApp` which provides:
 - Tests are organized to mirror the app structure
 
 ### Key Technologies
-- .NET 9.0 with C# 12
-- NetDaemon 4 (version 25.18.1)
-- Discord.Net for notifications
+- .NET 11.0 with C# 15 (`<Nullable>enable</Nullable>`)
+- NetDaemon (`26.48.1`)
+- Discord.Net.Webhook for notifications
 - Polly v8 for resilience patterns (retry, circuit breaker)
 - Serilog for logging
-- xUnit, Moq, NSubstitute for testing
+- xUnit, FluentAssertions, NSubstitute for testing
 - System.Text.Json for serialization
 
 ## Development Notes
@@ -219,7 +219,7 @@ WelcomingHome → Home (sequence completed)
 **Location**: `automation/apps/General/Cat.cs`
 
 #### Resilience Patterns
-- **Feeding Operations**: Uses `ExecuteWithFallbackAsync` for reliable cat feeding
+- **Feeding Operations**: Error-handled cat feeding with retry/notifications
 - **Fallback Notifications**: Phone notifications with Discord backup
 - **Error Recovery**: Comprehensive error handling for all cat-related operations
 
@@ -239,7 +239,7 @@ WelcomingHome → Home (sequence completed)
 **Location**: `TestAutomation/`
 
 #### Comprehensive Test Coverage
-- **Unit Tests**: Full coverage for all automation apps (158 passing tests)
+- **Unit Tests**: Comprehensive coverage for automation apps (`TestAutomation/`) and host/DI startup tests (`TestIntegration/`)
 - **Mocking Support**: Sophisticated mocking of NetDaemon dependencies using `NSubstitute`
 - **Test Helpers**: `AppTestContext` and `TestDebugHelper` for easier testing
 - **Rx Time Manipulation**: Advanced usage of `TestScheduler` to instantly simulate passage of time (via `ctx.AdvanceTimeBy`) for reactive features like `.WhenStateIsFor()`, `.Throttle()`, etc.
@@ -281,7 +281,7 @@ _entityManager.Create("sensor.my_entity", new EntityCreationOptions
 // ✅ Update entity state with attributes
 _entityManager.SetState("sensor.my_entity", 75, new 
 {
-    last_updated = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+    last_updated = Scheduler.NowNl().ToString("yyyy-MM-dd HH:mm:ss"),
     source = "automated_calculation"
 });
 ```
@@ -292,19 +292,15 @@ _entityManager.SetState("sensor.my_entity", 75, new
 HaContext.CallService("input_datetime", "set_datetime", data: new
 {
     entity_id = "input_datetime.my_datetime",
-    date = DateTime.Now.ToString("yyyy-MM-dd"),
-    time = DateTime.Now.ToString("HH:mm:ss")
+    date = Scheduler.NowNl().ToString("yyyy-MM-dd"),
+    time = Scheduler.NowNl().ToString("HH:mm:ss")
 });
 ```
 
-### Error Handling
+### Error Handling & Background Tasks
 ```csharp
-// ✅ Use resilience patterns from BaseApp
-await ExecuteWithFallbackAsync(
-    primaryOperation,
-    fallbackOperation,
-    "OperationName"
-);
+// ✅ Never leave fire-and-forget tasks unobserved; log failures explicitly
+SomeOperationAsync().FireAndForget(Logger, nameof(SomeOperationAsync));
 ```
 
 ### Dependency Injection
@@ -316,8 +312,9 @@ public MyApp(
     INotify notify,
     IScheduler scheduler,
     IDataRepository storage,
-    IEntityManager entityManager)
-    : base(ha, logger, notify, scheduler)
+    IEntityManager entityManager,
+    IOptions<AppConfig> config)
+    : base(ha, logger, notify, scheduler, config)
 {
     _storage = storage;
     _entityManager = entityManager;

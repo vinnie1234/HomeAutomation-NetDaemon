@@ -134,8 +134,7 @@ public class AwayManager : BaseApp
                 });
                 break;
             case HomePresenceState.WelcomingHome:
-                // Start welcome home sequence asynchronously
-                _ = Task.Run(ExecuteWelcomeHomeSequenceAsync);
+                Task.Run(ExecuteWelcomeHomeSequenceAsync).FireAndForget(Logger);
                 break;
             case HomePresenceState.Home:
                 Logger.LogInformation("Home, normal automation active");
@@ -165,7 +164,7 @@ public class AwayManager : BaseApp
                     _returningTimeout.Disposable = Disposable.Empty;
                     Logger.LogInformation("Motion detected while returning - starting welcome home sequence");
                     _currentState = HomePresenceState.WelcomingHome;
-                    _ = Task.Run(ExecuteWelcomeHomeSequenceAsync);
+                    Task.Run(ExecuteWelcomeHomeSequenceAsync).FireAndForget(Logger);
                     break;
                 case HomePresenceState.Away:
                 case HomePresenceState.WelcomingHome:
@@ -250,5 +249,12 @@ public class AwayManager : BaseApp
         };
 
         Notify.NotifyPhoneVincent("Thuis", greeting, canAlwaysSendNotification: true);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            _returningTimeout.Dispose();
+        base.Dispose(disposing);
     }
 }

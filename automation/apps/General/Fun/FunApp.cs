@@ -12,15 +12,6 @@ namespace Automation.apps.General.Fun;
 public class FunApp : BaseApp
 {
     private readonly AppConfiguration _config;
-    /// <summary>
-    /// Initializes a new instance of the <see cref="FunApp"/> class.
-    /// </summary>
-    /// <param name="ha">The Home Assistant context.</param>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="notify">The notification service.</param>
-    /// <param name="scheduler">The scheduler for cron jobs.</param>
-    /// <param name="config">The application configuration.</param>
-    /// <param name="appConfig">The application settings.</param>
     public FunApp(IHaContext ha, ILogger<FunApp> logger, INotify notify, IScheduler scheduler,
                   IOptions<AppConfiguration> config, IOptions<AppConfig> appConfig)
         : base(ha, logger, notify, scheduler, appConfig)
@@ -31,36 +22,26 @@ public class FunApp : BaseApp
         NewYear();
     }
 
-    /// <summary>
-    /// Sets up the actions to be taken when the friends button is pressed.
-    /// </summary>
     private void Friends()
     {
         Entities.InputButton.StartFriends.StateChanges()
             .Subscribe(_ =>
             {
-                Notify.SendMusicToHome("http://192.168.50.189:8123/local/Friends.mp3");
-                Entities.Light.Hal.TurnOn();
-                // Entities.Switch.Bot29ff.TurnOn();
+                Notify.SendMusicToHome(ResolveLocalMediaUrl("Friends.mp3"));
+                Entities.Light.HalStekker.TurnOn();
             });
     }
 
-    /// <summary>
-    /// Sets up the actions to be taken when the parents arrive home.
-    /// </summary>
     private void Parents()
     {
-        Entities.DeviceTracker.A52sVanEddy.StateChanges()
+        Entities.DeviceTracker.TelefoonEddy.StateChanges()
             .Where(x => x.Entity.State == "home")
             .Subscribe(_ => SendMessageParents());
-        Entities.DeviceTracker.S20FeVanJannette.StateChanges()
+        Entities.DeviceTracker.TelefoonJannette.StateChanges()
             .Where(x => x.Entity.State == "home")
             .Subscribe(_ => SendMessageParents());
     }
 
-    /// <summary>
-    /// Sends a welcome message to the parents.
-    /// </summary>
     private void SendMessageParents()
     {
         var houseState = Globals.GetHouseState(Entities);
@@ -69,14 +50,11 @@ public class FunApp : BaseApp
         Notify.NotifyHouse("Parents", message, false, 300);
     }
 
-    /// <summary>
-    /// Schedules the actions to be taken on New Year's Eve and New Year's Day.
-    /// </summary>
     private void StartNewYearOnNewYear()
     {
         Scheduler.ScheduleCronNl("10 58 23 31 12 *", () =>
         {
-            Notify.SendMusicToHome("http://192.168.50.189:8123/local/HappyNewYear.mp3", 0.4);
+            Notify.SendMusicToHome(ResolveLocalMediaUrl("HappyNewYear.mp3"), 0.4);
         }, true);
 
         Scheduler.ScheduleCronNl("59 58 23 31 12 *", () =>
@@ -87,25 +65,19 @@ public class FunApp : BaseApp
         Scheduler.ScheduleCronNl("00 00 01 01 *", ChristmasFirework);
     }
 
-    /// <summary>
-    /// Sets up the actions to be taken when the New Year button is pressed or on New Year's Eve.
-    /// </summary>
     private void NewYear()
     {
         StartNewYearOnNewYear();
 
-        Entities.InputButton.Startnewyear.StateChanges().Subscribe( _ =>
+        Entities.InputButton.Startnewyear.StateChanges().Subscribe(_ =>
         {
-            Notify.SendMusicToHome("http://192.168.50.189:8123/local/HappyNewYear.mp3", 0.4);
+            Notify.SendMusicToHome(ResolveLocalMediaUrl("HappyNewYear.mp3"), 0.4);
             Thread.Sleep(_config.Timing.NewYearMusicDelay);
             Entities.MediaPlayer.HeleHuis.VolumeSet(0.9);
             ChristmasFirework();
         });
     }
 
-    /// <summary>
-    /// Simulates a Christmas firework display by changing the colors of the lights.
-    /// </summary>
     private void ChristmasFirework()
     {
         var rnd = new Random();

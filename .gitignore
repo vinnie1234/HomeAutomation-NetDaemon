@@ -19,3 +19,4 @@
 .idea
 # Output of dotnet publish -o ./RELEASE
 /RELEASE
+/bin

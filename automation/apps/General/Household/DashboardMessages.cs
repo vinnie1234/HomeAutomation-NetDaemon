@@ -19,7 +19,7 @@ namespace Automation.apps.General.Household;
 /// </list>
 /// </summary>
 [NetDaemonApp(Id = nameof(DashboardMessages))]
-public class DashboardMessages : BaseApp, IDisposable
+public class DashboardMessages : BaseApp
 {
     public const int MaxActiveSlots = 5;
     public const string HistorySensor = "sensor.dashboard_berichten_geschiedenis";
@@ -56,7 +56,7 @@ public class DashboardMessages : BaseApp, IDisposable
         _service = service;
         _service.Changed += PublishAll;
 
-        _ = InitializeEntitiesAndPublishAsync();
+        InitializeEntitiesAndPublishAsync().FireAndForget(Logger);
 
         Scheduler.SchedulePeriodic(ExpiryCheckInterval, () => _service.ExpireDueMessages(Scheduler.Now));
 
@@ -284,9 +284,10 @@ public class DashboardMessages : BaseApp, IDisposable
     private void SelectOption(string entityId, string option) =>
         HaContext.CallService("input_select", "select_option", ServiceTarget.FromEntity(entityId), new { option });
 
-    public void Dispose()
+    protected override void Dispose(bool disposing)
     {
-        _service.Changed -= PublishAll;
-        GC.SuppressFinalize(this);
+        if (disposing)
+            _service.Changed -= PublishAll;
+        base.Dispose(disposing);
     }
 }

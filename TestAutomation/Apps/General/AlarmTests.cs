@@ -43,7 +43,7 @@ public class AlarmTests
         _ctx.HaContext.GetState("sensor.gang_temperature").Returns(new EntityState { EntityId = "sensor.gang_temperature", State = "20" });
 
         // Energy setup
-        _ctx.HaContext.GetState("sensor.p1_meter_3c39e72a64e8_active_power").Returns(new EntityState { EntityId = "sensor.p1_meter_3c39e72a64e8_active_power", State = "1000" });
+        _ctx.HaContext.GetState("sensor.slimme_meter_active_power").Returns(new EntityState { EntityId = "sensor.slimme_meter_active_power", State = "1000" });
         
         // Garbage setup
         _ctx.HaContext.GetState("sensor.afval_morgen").Returns(new EntityState { EntityId = "sensor.afval_morgen", State = "Geen" });
@@ -164,7 +164,7 @@ public class AlarmTests
         CreateApp();
 
         // Act
-        _ctx.ChangeStateFor("sensor.p1_meter_3c39e72a64e8_active_power").FromState("1000").ToState("2500");
+        _ctx.ChangeStateFor("sensor.slimme_meter_active_power").FromState("1000").ToState("2500");
         _ctx.HaContextMock.ProcessPendingOperations();
         
         // Fast forward 10 minutes
@@ -188,13 +188,13 @@ public class AlarmTests
     {
         CreateApp();
 
-        _ctx.ChangeStateFor("sensor.p1_meter_3c39e72a64e8_active_power").FromState("1000").ToState("2500");
+        _ctx.ChangeStateFor("sensor.slimme_meter_active_power").FromState("1000").ToState("2500");
         _ctx.HaContextMock.ProcessPendingOperations();
         _ctx.AdvanceTimeBy(TimeSpan.FromMinutes(10).Ticks);
         _ctx.HaContextMock.ProcessPendingOperations();
         _entityManager.Received().SetState(Alarm.HighUsageSensor, "on", Arg.Any<object?>());
 
-        _ctx.ChangeStateFor("sensor.p1_meter_3c39e72a64e8_active_power").FromState("2500").ToState("800");
+        _ctx.ChangeStateFor("sensor.slimme_meter_active_power").FromState("2500").ToState("800");
         _ctx.HaContextMock.ProcessPendingOperations();
         _ctx.AdvanceTimeBy(TimeSpan.FromMinutes(2).Ticks);
         _ctx.HaContextMock.ProcessPendingOperations();
@@ -208,12 +208,12 @@ public class AlarmTests
         CreateApp();
 
         // Act
-        _ctx.ChangeStateFor("sensor.p1_meter_3c39e72a64e8_active_power").FromState("1000").ToState("2500");
+        _ctx.ChangeStateFor("sensor.slimme_meter_active_power").FromState("1000").ToState("2500");
         _ctx.HaContextMock.ProcessPendingOperations();
         
         // Fast forward 5 minutes, then back to low
         _ctx.AdvanceTimeBy(TimeSpan.FromMinutes(5).Ticks);
-        _ctx.ChangeStateFor("sensor.p1_meter_3c39e72a64e8_active_power").FromState("2500").ToState("1000");
+        _ctx.ChangeStateFor("sensor.slimme_meter_active_power").FromState("2500").ToState("1000");
         _ctx.HaContextMock.ProcessPendingOperations();
         
         _ctx.AdvanceTimeBy(TimeSpan.FromMinutes(6).Ticks);
@@ -516,7 +516,7 @@ public class AlarmTests
     {
         // Arrange
         CreateApp();
-        var oldBackup = DateTime.Now.AddDays(-3).ToString("O");
+        var oldBackup = _ctx.Scheduler.NowNl().AddDays(-3).ToString("O");
         _ctx.HaContext.GetState("sensor.backup_last_attempted_automatic_backup").Returns(new EntityState { EntityId = "sensor.backup_last_attempted_automatic_backup", State = oldBackup });
 
         // Act

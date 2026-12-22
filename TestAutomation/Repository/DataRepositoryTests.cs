@@ -38,4 +38,20 @@ public class DataRepositoryTests
         var fromDisk = new DataRepository(path, Substitute.For<ILogger>()).Get<List<int>>("value");
         Assert.Single(fromDisk!);
     }
+
+    [Fact]
+    public void Get_WhenJsonIsCorrupt_ReturnsNullAndPreservesBackupFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"repository-test-{Guid.NewGuid()}");
+        Directory.CreateDirectory(path);
+        var storeFile = Path.Combine(path, "corrupt_store.json");
+        File.WriteAllText(storeFile, "{ not valid json");
+        var repository = new DataRepository(path, Substitute.For<ILogger>());
+
+        var result = repository.Get<List<string>>("corrupt");
+
+        Assert.Null(result);
+        Assert.False(File.Exists(storeFile));
+        Assert.Single(Directory.GetFiles(path, "corrupt_store.json.corrupt.*"));
+    }
 }

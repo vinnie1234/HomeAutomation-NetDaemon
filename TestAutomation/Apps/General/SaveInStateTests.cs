@@ -31,15 +31,15 @@ public class SaveInStateTests
         // Arrange
         using var ctx = AppTestContext.NewWithScheduler();
         var storage = Substitute.For<IDataRepository>();
-        ctx.HaContext.GetState("light.bureau").Returns(new EntityState { EntityId = "light.bureau", State = "on" });
+        ctx.HaContext.GetState("light.stekker_bureau").Returns(new EntityState { EntityId = "light.stekker_bureau", State = "on" });
         await ctx.InitAppAsync<SaveInState>(storage);
 
         // Act - the change is processed within the advance, so advance a bit past the 10 seconds
-        ctx.ChangeStateFor("light.bureau").FromState("off").ToState("on");
+        ctx.ChangeStateFor("light.stekker_bureau").FromState("off").ToState("on");
         ctx.AdvanceTimeBy(TimeSpan.FromSeconds(11).Ticks);
 
         // Assert
-        storage.Received(1).Save("LightState", Arg.Is<List<LightStateModel>>(x => x.Any(l => l.EntityId == "light.bureau" && l.IsOn)));
+        storage.Received(1).Save("LightState", Arg.Is<List<LightStateModel>>(x => x.Any(l => l.EntityId == "light.stekker_bureau" && l.IsOn)));
     }
 
     [Fact]
@@ -48,16 +48,16 @@ public class SaveInStateTests
         // Arrange - the bureau light was saved as on, and is now unavailable (e.g. Home Assistant restarting)
         using var ctx = AppTestContext.NewWithScheduler();
         var storage = Substitute.For<IDataRepository>();
-        storage.Get<List<LightStateModel>>("LightState").Returns(_ => [new LightStateModel("light.bureau", null, 100, 3000, true, null)]);
-        ctx.HaContext.GetState("light.bureau").Returns(new EntityState { EntityId = "light.bureau", State = "unavailable" });
+        storage.Get<List<LightStateModel>>("LightState").Returns(_ => [new LightStateModel("light.stekker_bureau", null, 100, 3000, true, null)]);
+        ctx.HaContext.GetState("light.stekker_bureau").Returns(new EntityState { EntityId = "light.stekker_bureau", State = "unavailable" });
         await ctx.InitAppAsync<SaveInState>(storage);
 
         // Act
-        ctx.ChangeStateFor("light.bureau").FromState("on").ToState("unavailable");
+        ctx.ChangeStateFor("light.stekker_bureau").FromState("on").ToState("unavailable");
         ctx.AdvanceTimeBy(TimeSpan.FromSeconds(11).Ticks);
 
         // Assert - still saved as on, so Reset doesn't turn it off
-        storage.Received(1).Save("LightState", Arg.Is<List<LightStateModel>>(x => x.Single(l => l.EntityId == "light.bureau").IsOn));
+        storage.Received(1).Save("LightState", Arg.Is<List<LightStateModel>>(x => x.Single(l => l.EntityId == "light.stekker_bureau").IsOn));
     }
 
     private static readonly string[] Value = ["xy"];
@@ -78,9 +78,9 @@ public class SaveInStateTests
         };
         
         // Mock a light state to be saved
-        ctx.HaContext.GetState("light.bureau").Returns(new EntityState
+        ctx.HaContext.GetState("light.stekker_bureau").Returns(new EntityState
         {
-            EntityId = "light.bureau",
+            EntityId = "light.stekker_bureau",
             State = "on",
             AttributesJson = JsonSerializer.SerializeToElement(attributes)
         });

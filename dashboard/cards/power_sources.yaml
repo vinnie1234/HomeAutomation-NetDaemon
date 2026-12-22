@@ -1,7 +1,7 @@
 # Apparaten voor 'Grootste verbruikers nu' (Energie en Verbruik) en het totaal waarmee power_row het
 # percentage berekent als de P1-meter teruglevert. Alleen echte apparaten: geen fases (_l1), kopieën (_2)
 # of totalen (all_standby_power, P1), anders telt het dubbel.
-- entity_id: sensor.koelkast_power
+- entity_id: sensor.lamp_koelkast_power
   state: "> 0.5"
   options:
     type: custom:button-card
@@ -42,7 +42,17 @@
   options:
     type: custom:button-card
     template: power_row
-- entity_id: sensor.plafond_woonkamer_power
+- entity_id: sensor.plafond_woonkamer_links_power
+  state: "> 0.5"
+  options:
+    type: custom:button-card
+    template: power_row
+- entity_id: sensor.plafond_woonkamer_midden_power
+  state: "> 0.5"
+  options:
+    type: custom:button-card
+    template: power_row
+- entity_id: sensor.plafond_woonkamer_rechts_power
   state: "> 0.5"
   options:
     type: custom:button-card
@@ -62,22 +72,27 @@
   options:
     type: custom:button-card
     template: power_row
-- entity_id: sensor.keuken_power
+- entity_id: sensor.lampen_keuken_power
   state: "> 0.5"
   options:
     type: custom:button-card
     template: power_row
-- entity_id: sensor.berging_power
+- entity_id: sensor.plafond_berging_power
   state: "> 0.5"
   options:
     type: custom:button-card
     template: power_row
-- entity_id: sensor.hal_power
+- entity_id: sensor.hal_lamp_power
   state: "> 0.5"
   options:
     type: custom:button-card
     template: power_row
-- entity_id: sensor.buiten_deur_power
+- entity_id: sensor.hal_stekker_power
+  state: "> 0.5"
+  options:
+    type: custom:button-card
+    template: power_row
+- entity_id: sensor.lamp_buitendeur_power
   state: "> 0.5"
   options:
     type: custom:button-card
@@ -87,14 +102,14 @@
   options:
     type: custom:button-card
     template: power_row
-- entity_id: sensor.plug_bureau_device_power
+- entity_id: sensor.stekker_bureau_power
   state: "> 0.5"
   options:
     type: custom:button-card
     template: power_row
     variables:
       name: Bureau
-- entity_id: sensor.nestmini9818_power
+- entity_id: sensor.keuken_speaker_cast_power
   state: "> 0.5"
   options:
     type: custom:button-card
@@ -106,21 +121,21 @@
   options:
     type: custom:button-card
     template: power_row
-- entity_id: sensor.energysocket_5c2faf02a546_active_power
+- entity_id: sensor.energie_warmtepomp_active_power
   state: "> 0.5"
   options:
     type: custom:button-card
     template: power_row
     variables:
       name: Warmtepomp
-- entity_id: sensor.energysocket_5c2faf0c7564_active_power
+- entity_id: sensor.energie_ventilatie_active_power
   state: "> 0.5"
   options:
     type: custom:button-card
     template: power_row
     variables:
       name: Ventilatie
-- entity_id: sensor.energysocket_5c2faf0d8364_active_power
+- entity_id: sensor.energie_gamehoek_active_power
   state: "> 0.5"
   options:
     type: custom:button-card

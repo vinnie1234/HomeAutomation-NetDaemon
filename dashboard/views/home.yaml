@@ -624,6 +624,19 @@ sections:
       - type: conditional
         conditions:
           - condition: state
+            entity: input_boolean.douchen
+            state: "on"
+          - condition: state
+            entity: input_boolean.douchen_melding_vandaag_uit
+            state_not: "on"
+        card:
+          type: custom:button-card
+          template: shower_alert
+        grid_options:
+          columns: 12
+      - type: conditional
+        conditions:
+          - condition: state
             entity: sensor.badkamer_wasmachine_machinestatus
             state:
               - active
@@ -964,18 +977,18 @@ sections:
         icon: mdi:sofa-outline
         variables:
           lights:
-            - light.plafond_woonkamer
+            - light.plafond_woonkamer_rechts
             - light.hanglamp
-            - light.bank
-            - light.hue_filament_bulb_1
-            - light.hue_filament_bulb_2
+            - light.tv_kast
+            - light.plafond_woonkamer_midden
+            - light.plafond_woonkamer_links
             - light.tv_light
             - light.hue_play_links
             - light.hue_play_midden
             - light.hue_play_rechts
-            - light.buiten_deur
-            - light.koelkast
-          motion: binary_sensor.motionwoonkamer
+            - light.lamp_buitendeur
+            - light.lamp_koelkast
+          motion: binary_sensor.woonkamer_motion
         tap_action:
           action: navigate
           navigation_path: "#woonkamer"
@@ -999,10 +1012,10 @@ sections:
         icon: mdi:bed-outline
         variables:
           lights:
-            - light.plafondslaapkamer
+            - light.plafond_slaapkamer
             - light.nachtkastje
+            - light.stekker_bureau
             - light.bureau
-            - light.bureau_2
         tap_action:
           action: navigate
           navigation_path: "#slaapkamer"
@@ -1029,8 +1042,8 @@ sections:
         icon: mdi:door-open
         variables:
           lights:
-            - light.hal
-            - light.hal_2
+            - light.hal_stekker
+            - light.hal_lamp
             - light.gang_sigaret
             - light.gang
           temperature: sensor.gang_temperature
@@ -1046,8 +1059,8 @@ sections:
         icon: mdi:archive-outline
         variables:
           lights:
+            - light.plafond_berging
             - light.berging
-            - light.berging_2
           temperature: sensor.berging_temperature
           motion: binary_sensor.berging_motion
         tap_action:
@@ -1062,7 +1075,7 @@ sections:
       - type: conditional
         conditions:
           - condition: state
-            entity: sensor.smart_series_4000_97ae_toothbrush_state
+            entity: sensor.tandenborstel_vincent_toothbrush_state
             state: running
         card:
           type: custom:button-card
@@ -1136,15 +1149,15 @@ sections:
         custom_fields:
           v: |
             [[[
-              const p = parseFloat(states['sensor.p1_meter_3c39e72a64e8_active_power']?.state);
+              const p = parseFloat(states['sensor.slimme_meter_active_power']?.state);
               return isNaN(p) ? '–' : `${Math.round(Math.abs(p))} W`;
             ]]]
         label: |
           [[[
             const price = parseFloat(states['sensor.anwb_electricity_all_in_price_current']?.state);
-            const cost = parseFloat(states['sensor.gang_p1_meter_3c39e72a64e8_p1_meter_3c39e72a64e8_active_daily_energy_cost']?.state);
+            const cost = parseFloat(states['sensor.slimme_meter_active_daily_energy_cost']?.state);
             const euro = v => isNaN(v) ? '–' : `€ ${v.toFixed(2).replace('.', ',')}`;
-            const p = parseFloat(states['sensor.p1_meter_3c39e72a64e8_active_power']?.state);
+            const p = parseFloat(states['sensor.slimme_meter_active_power']?.state);
             return `${p < 0 ? 'Teruglevering · ' : ''}${euro(price)} /kWh · vandaag ${euro(cost)}`;
           ]]]
         styles:

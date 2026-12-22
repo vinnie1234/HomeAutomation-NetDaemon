@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Configuration;
+﻿using Automation.Configuration;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Serilog;
 
@@ -10,13 +11,18 @@ public static class CustomLoggingProvider
     {
         var configuration = new ConfigurationBuilder()
             .AddJsonFile("appsettings.json")
+            .AddJsonFile("config.json", optional: true, reloadOnChange: false)
             .Build();
+
+        var loggingConfig = configuration
+            .GetSection("NetDaemonLogging")
+            .Get<NetDaemonLoggingConfig>() ?? new NetDaemonLoggingConfig();
 
         var logger = new LoggerConfiguration()
             .ReadFrom.Configuration(configuration)
-            .WriteTo.Discord()
+            .WriteTo.Discord(loggingConfig)
             .CreateLogger();
-        
+
         return builder.UseSerilog(logger);
     }
 }

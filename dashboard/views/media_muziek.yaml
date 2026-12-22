@@ -94,28 +94,28 @@ sections:
           columns: 4
       - type: custom:bubble-card
         card_type: media-player
-        entity: media_player.nestmini9818
+        entity: media_player.keuken_speaker_cast
         name: Keuken
         icon: mdi:countertop-outline
         grid_options:
           columns: 8
       - type: custom:button-card
         template: play_here
-        entity: media_player.nestmini9818
+        entity: media_player.keuken_speaker_cast
         variables:
           playlist: https://open.spotify.com/playlist/15Z0BX6l9vvMddjiNb1DUf
         grid_options:
           columns: 4
       - type: custom:bubble-card
         card_type: media-player
-        entity: media_player.googlehome0351
+        entity: media_player.badkamer_speaker_cast
         name: Badkamer
         icon: mdi:shower-head
         grid_options:
           columns: 8
       - type: custom:button-card
         template: play_here
-        entity: media_player.googlehome0351
+        entity: media_player.badkamer_speaker_cast
         variables:
           playlist: https://open.spotify.com/playlist/0VoOMsxNecfLRkaTvxbrHA
         grid_options:

@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using Automation.Helpers;
+using Automation.Configuration;
 using Serilog.Core;
 using Serilog.Debugging;
 using Serilog.Events;
@@ -10,90 +10,70 @@ using Color = Discord.Color;
 namespace Automation.CustomLogger;
 
 /// <summary>
-/// A custom logger that sends log events to a Discord channel using webhooks.
-/// Caches webhook clients per URL to prevent port exhaustion.
+/// Sends Serilog events to Discord webhooks, caching one client per URL to avoid socket exhaustion.
 /// </summary>
-public class DiscordLogger : ILogEventSink, IDisposable
+public sealed class DiscordLogger(
+    NetDaemonLoggingConfig config,
+    IFormatProvider? formatProvider = null) : ILogEventSink, IDisposable
 {
-    private readonly IFormatProvider? _formatProvider;
-    private readonly LogEventLevel _restrictedToMinimumLevel;
-
-    private static readonly string WebhookUrlDebug = ConfigManager.GetValueFromConfigNested("NetDaemonLogging", "Debug") ?? throw new InvalidOperationException();
-    private static readonly string WebhookUrlInformation = ConfigManager.GetValueFromConfigNested("NetDaemonLogging", "Information") ?? throw new InvalidOperationException();
-    private static readonly string WebhookUrlWarning = ConfigManager.GetValueFromConfigNested("NetDaemonLogging", "Warning") ?? throw new InvalidOperationException();
-    private static readonly string WebhookUrlError = ConfigManager.GetValueFromConfigNested("NetDaemonLogging", "Error") ?? throw new InvalidOperationException();
-    private static readonly string WebhookUrlException = ConfigManager.GetValueFromConfigNested("NetDaemonLogging", "Exception") ?? throw new InvalidOperationException();
-
-    /// <summary>
-    /// Cached webhook clients keyed by webhook URL to prevent creating a new client per log event.
-    /// </summary>
-    private static readonly ConcurrentDictionary<string, DiscordWebhookClient> WebhookClients = new();
-
-    /// <summary>Messages waiting to be sent above this number are dropped.</summary>
     private const int MaxPendingMessages = 50;
 
-    private static readonly SemaphoreSlim SendLock = new(1, 1);
-    private static int _pendingMessages;
+    private readonly ConcurrentDictionary<string, DiscordWebhookClient> _webhookClients = new();
+    private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private int _pendingMessages;
+    private volatile bool _disposed;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="DiscordLogger"/> class.
-    /// </summary>
-    /// <param name="formatProvider">The format provider for formatting log messages.</param>
-    /// <param name="restrictedToMinimumLevel">The minimum log event level to log.</param>
-    public DiscordLogger(
-        IFormatProvider? formatProvider,
-        LogEventLevel restrictedToMinimumLevel = LogEventLevel.Information)
-    {
-        _formatProvider = formatProvider;
-        _restrictedToMinimumLevel = restrictedToMinimumLevel;
-    }
-
-    /// <summary>
-    /// Emits a log event to the Discord channel.
-    /// </summary>
-    /// <param name="logEvent">The log event to emit.</param>
     public void Emit(LogEvent logEvent)
     {
-        if (!ShouldLogMessage(_restrictedToMinimumLevel, logEvent.Level))
-            return;
+        if (_disposed) return;
 
-        // During a burst of errors Discord rate limits the webhook: don't queue up an unlimited number of messages
+        var url = GetWebhookUrl(logEvent.Exception != null ? null : logEvent.Level);
+        if (string.IsNullOrWhiteSpace(url)) return;
+
+        // During a burst of errors Discord rate limits the webhook: drop overflow rather than queuing unbounded work
         if (Interlocked.Increment(ref _pendingMessages) > MaxPendingMessages)
         {
             Interlocked.Decrement(ref _pendingMessages);
             return;
         }
 
-        _ = Task.Run(async () =>
+        _ = SendQueuedAsync(logEvent);
+    }
+
+    private async Task SendQueuedAsync(LogEvent logEvent)
+    {
+        try
         {
-            // One message at a time, so they arrive in order and don't all hit the rate limit at once
-            await SendLock.WaitAsync();
+            // Serialize sends per sink so events arrive in order and don't all hit the rate limit at once
+            await _sendLock.WaitAsync().ConfigureAwait(false);
             try
             {
-                await SendMessageAsync(logEvent);
+                if (_disposed) return;
+                await SendMessageAsync(logEvent).ConfigureAwait(false);
             }
             finally
             {
-                SendLock.Release();
-                Interlocked.Decrement(ref _pendingMessages);
+                if (!_disposed)
+                    _sendLock.Release();
             }
-        });
+        }
+        catch (ObjectDisposedException)
+        {
+            // Host is shutting down and disposed the sink while a queued log was starting
+        }
+        catch (Exception ex)
+        {
+            SelfLog.WriteLine("Unexpected error in DiscordLogger background send: {0}", ex.Message);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _pendingMessages);
+        }
     }
 
-    /// <summary>
-    /// Gets or creates a cached webhook client for the given URL.
-    /// </summary>
-    /// <param name="webhookUrl">The Discord webhook URL.</param>
-    /// <returns>A cached or newly created <see cref="DiscordWebhookClient"/>.</returns>
-    private static DiscordWebhookClient GetOrCreateClient(string webhookUrl)
-    {
-        return WebhookClients.GetOrAdd(webhookUrl, url => new DiscordWebhookClient(url));
-    }
+    private DiscordWebhookClient GetOrCreateClient(string webhookUrl) =>
+        _webhookClients.GetOrAdd(webhookUrl, url => new DiscordWebhookClient(url));
 
-    /// <summary>
-    /// Sends a log event message to the Discord channel.
-    /// </summary>
-    /// <param name="logEvent">The log event to send.</param>
     private async Task SendMessageAsync(LogEvent logEvent)
     {
         var embedBuilder = new EmbedBuilder();
@@ -106,35 +86,29 @@ public class DiscordLogger : ILogEventSink, IDisposable
                 embedBuilder.Color = Color.DarkRed;
                 embedBuilder.WithTitle(":o: Exception");
                 embedBuilder.AddField("Type:", $"```{logEvent.Exception.GetType().FullName}```");
+                embedBuilder.AddField("Message:", FormatMessage(logEvent.Exception.Message, 240));
+                embedBuilder.AddField("StackTrace:", FormatMessage(logEvent.Exception.StackTrace ?? string.Empty, EmbedFieldBuilder.MaxFieldValueLength));
 
-                var message = FormatMessage(logEvent.Exception.Message, 240);
-                embedBuilder.AddField("Message:", message);
-
-                var stackTrace = FormatMessage(logEvent.Exception.StackTrace ?? string.Empty, EmbedFieldBuilder.MaxFieldValueLength);
-                embedBuilder.AddField("StackTrace:", stackTrace);
-
-                await webHook.SendMessageAsync(null, false, [embedBuilder.Build()]);
+                await webHook.SendMessageAsync(null, false, [embedBuilder.Build()]).ConfigureAwait(false);
             }
             else
             {
                 var webHook = GetOrCreateClient(GetWebhookUrl(logEvent.Level));
-                var message = logEvent.RenderMessage(_formatProvider);
-                message = FormatMessage(message, 240);
+                var message = FormatMessage(logEvent.RenderMessage(formatProvider), 240);
 
-                SpecifyEmbedLevel(logEvent.Level, embedBuilder);
+                ApplyEmbedLevel(logEvent.Level, embedBuilder);
                 embedBuilder.Description = message;
 
-                await webHook.SendMessageAsync(
-                        null, false, [embedBuilder.Build()]);
+                await webHook.SendMessageAsync(null, false, [embedBuilder.Build()]).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
         {
             try
             {
-                var webHook = GetOrCreateClient(GetWebhookUrl());
-                await webHook.SendMessageAsync(
-                        $"ooo snap, {ex.Message}");
+                var fallbackUrl = GetWebhookUrl();
+                if (!string.IsNullOrWhiteSpace(fallbackUrl))
+                    await GetOrCreateClient(fallbackUrl).SendMessageAsync($"ooo snap, {ex.Message}").ConfigureAwait(false);
             }
             catch (Exception fallbackEx)
             {
@@ -144,51 +118,24 @@ public class DiscordLogger : ILogEventSink, IDisposable
         }
     }
 
-    /// <summary>
-    /// Specifies the embed level for the log event.
-    /// </summary>
-    /// <param name="level">The log event level.</param>
-    /// <param name="embed">The embed builder to configure.</param>
-    private static void SpecifyEmbedLevel(LogEventLevel level, EmbedBuilder embed)
+    private static void ApplyEmbedLevel(LogEventLevel level, EmbedBuilder embed)
     {
-        switch (level)
+        (embed.Title, embed.Color) = level switch
         {
-            case LogEventLevel.Verbose:
-                embed.Title = ":loud_sound: Verbose";
-                embed.Color = Color.LightGrey;
-                break;
-            case LogEventLevel.Debug:
-                embed.Title = ":mag: Debug";
-                embed.Color = Color.LightGrey;
-                break;
-            case LogEventLevel.Information:
-                embed.Title = ":information_source: Information";
-                embed.Color = new Color(0, 186, 255);
-                break;
-            case LogEventLevel.Warning:
-                embed.Title = ":warning: Warning";
-                embed.Color = new Color(255, 204, 0);
-                break;
-            case LogEventLevel.Error:
-                embed.Title = ":x: Error";
-                embed.Color = new Color(255, 0, 0);
-                break;
-            case LogEventLevel.Fatal:
-                embed.Title = ":skull_crossbones: Fatal";
-                embed.Color = Color.DarkRed;
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(level), level, null);
-        }
+            LogEventLevel.Verbose     => (":loud_sound: Verbose", Color.LightGrey),
+            LogEventLevel.Debug       => (":mag: Debug", Color.LightGrey),
+            LogEventLevel.Information => (":information_source: Information", new Color(0, 186, 255)),
+            LogEventLevel.Warning     => (":warning: Warning", new Color(255, 204, 0)),
+            LogEventLevel.Error       => (":x: Error", new Color(255, 0, 0)),
+            LogEventLevel.Fatal       => (":skull_crossbones: Fatal", Color.DarkRed),
+            _                         => throw new ArgumentOutOfRangeException(nameof(level), level, null)
+        };
     }
 
     /// <summary>
-    /// Formats a message as a code block of at most the specified length.
+    /// Formats a message as a code block of at most <paramref name="maxLength"/> characters
+    /// (Discord rejects embed field values longer than 1024 characters).
     /// </summary>
-    /// <param name="message">The message to format.</param>
-    /// <param name="maxLength">The maximum length of the formatted message, including the code block markers
-    /// and the truncation marker (Discord rejects embed field values longer than 1024 characters).</param>
-    /// <returns>The formatted message.</returns>
     private static string FormatMessage(string message, int maxLength)
     {
         const string codeBlock = "```";
@@ -204,44 +151,26 @@ public class DiscordLogger : ILogEventSink, IDisposable
         return $"{codeBlock}{message}{codeBlock}";
     }
 
-    /// <summary>
-    /// Determines whether a log message should be logged based on the minimum log event level.
-    /// </summary>
-    /// <param name="minimumLogEventLevel">The minimum log event level.</param>
-    /// <param name="messageLogEventLevel">The log event level of the message.</param>
-    /// <returns>True if the message should be logged; otherwise, false.</returns>
-    private static bool ShouldLogMessage(
-        LogEventLevel minimumLogEventLevel,
-        LogEventLevel messageLogEventLevel) =>
-        (int)messageLogEventLevel >= (int)minimumLogEventLevel;
-
-    /// <summary>
-    /// Gets the webhook URL for a specific log event level.
-    /// </summary>
-    /// <param name="level">The log event level.</param>
-    /// <returns>The webhook URL.</returns>
-    private static string GetWebhookUrl(LogEventLevel? level = null)
-    {
-        return level switch
+    private string GetWebhookUrl(LogEventLevel? level = null) =>
+        level switch
         {
-            LogEventLevel.Verbose => WebhookUrlDebug,
-            LogEventLevel.Debug => WebhookUrlDebug,
-            LogEventLevel.Information => WebhookUrlInformation,
-            LogEventLevel.Warning => WebhookUrlWarning,
-            LogEventLevel.Error => WebhookUrlError,
-            LogEventLevel.Fatal => WebhookUrlException,
-            null => WebhookUrlException,
-            _ => throw new ArgumentOutOfRangeException(nameof(level), level, null)
+            LogEventLevel.Verbose     => config.Debug,
+            LogEventLevel.Debug       => config.Debug,
+            LogEventLevel.Information => config.Information,
+            LogEventLevel.Warning     => config.Warning,
+            LogEventLevel.Error       => config.Error,
+            LogEventLevel.Fatal       => config.Exception,
+            null                      => config.Exception,
+            _                         => throw new ArgumentOutOfRangeException(nameof(level), level, null)
         };
-    }
 
-    /// <summary>
-    /// Disposes all cached webhook clients.
-    /// </summary>
     public void Dispose()
     {
-        foreach (var client in WebhookClients.Values) client.Dispose();
-        WebhookClients.Clear();
-        GC.SuppressFinalize(this);
+        if (_disposed) return;
+        _disposed = true;
+
+        foreach (var client in _webhookClients.Values) client.Dispose();
+        _webhookClients.Clear();
+        _sendLock.Dispose();
     }
 }

@@ -14,10 +14,10 @@ namespace Automation.apps.Rooms.LivingRoom;
 [NetDaemonApp(Id = nameof(ChristmasTree))]
 public class ChristmasTree : BaseApp
 {
-    public const string Tree = "light.festavia_string_lights_1";
+    public const string Tree = "light.kerstboom";
 
     /// <summary>The speaker the Christmas music plays on: the kitchen.</summary>
-    public const string Speaker = "media_player.nestmini9818";
+    public const string Speaker = "media_player.keuken_speaker_cast";
 
     /// <summary>Pressing this button starts the Christmas playlist.</summary>
     public const string MusicButton = "input_button.start_kerstmuziek";
@@ -49,15 +49,15 @@ public class ChristmasTree : BaseApp
         _spotcast = spotcast;
         _config = config.Value;
 
-        _ = PublishPeriodAsync();
-        Entities.Light.FestaviaStringLights1.StateChanges().Subscribe(_ => PublishPeriod());
+        PublishPeriodAsync().FireAndForget(Logger);
+        Entities.Light.Kerstboom.StateChanges().Subscribe(_ => PublishPeriod());
         Scheduler.RunDaily(SafetyMargin, PublishPeriod);
 
         Entities.InputBoolean.Sleepingvincent.WhenTurnsOff(_ => SetTree(on: true));
         Entities.InputBoolean.Sleepingvincent.WhenTurnsOn(_ => SetTree(on: false));
 
         // The tree stays on: anything else that switches it off (a scene, a group of lights, a "everything off") is undone, unless he sleeps
-        Entities.Light.FestaviaStringLights1.StateChanges()
+        Entities.Light.Kerstboom.StateChanges()
             .Where(x => x.Old?.State == "on" && x.New?.State == "off")
             .Subscribe(_ => Scheduler.Schedule(KeepOnDelay, KeepOn));
 
@@ -115,8 +115,8 @@ public class ChristmasTree : BaseApp
             return;
         }
 
-        if (on) Entities.Light.FestaviaStringLights1.TurnOn();
-        else Entities.Light.FestaviaStringLights1.TurnOff();
+        if (on) Entities.Light.Kerstboom.TurnOn();
+        else Entities.Light.Kerstboom.TurnOff();
         Logger.LogDebug("Christmas tree {State}", on ? "on" : "off");
     }
 
@@ -136,7 +136,7 @@ public class ChristmasTree : BaseApp
             Logger.LogWarning("No Christmas playlist (not set on the Muziek page, not in config.json as SpotifyKerstUrl), no Christmas music");
             return;
         }
-        _spotcast.PlayRoomMusic(Entities.MediaPlayer.Nestmini9818, url, account);
+        _spotcast.PlayRoomMusic(Entities.MediaPlayer.KeukenSpeakerCast, url, account);
         Logger.LogInformation("Christmas music started");
     }
 }

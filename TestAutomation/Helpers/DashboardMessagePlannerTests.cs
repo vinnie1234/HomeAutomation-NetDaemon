@@ -27,8 +27,8 @@ public class DashboardMessagePlannerTests
     [InlineData("", "Hele huis", "media_player.hele_huis")]
     [InlineData("hele_huis", "Hele huis", "media_player.hele_huis")]
     [InlineData("woonkamer", "Woonkamer", "media_player.woonkamer")]
-    [InlineData("Keuken", "Keuken", "media_player.nestmini9818")]
-    [InlineData("badkamer", "Badkamer", "media_player.googlehome0351")]
+    [InlineData("Keuken", "Keuken", "media_player.keuken_speaker_cast")]
+    [InlineData("badkamer", "Badkamer", "media_player.badkamer_speaker_cast")]
     [InlineData("gang", "Gang", "media_player.friends_speakers")]
     [InlineData("slaapkamer", "Slaapkamer", "media_player.hub_vincent")]
     public void ResolveRoom_DefaultsToWholeHouseAndMapsRooms(string? raw, string expectedName, string expectedEntity)

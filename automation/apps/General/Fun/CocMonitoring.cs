@@ -1,53 +1,60 @@
 using System.Globalization;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Reactive.Concurrency;
 using Automation.Configuration;
 using Automation.Models.COC;
 using Automation.Models.DiscordNotificationModels;
 using Automation.Models.Twitter;
 using Microsoft.Extensions.Options;
-using RestSharp;
 
 namespace Automation.apps.General.Fun;
+
 [NetDaemonApp(Id = nameof(CocMonitoring))]
 public class CocMonitoring : BaseApp
 {
-    public CocMonitoring(IHaContext haContext,  ILogger<CocMonitoring> logger, INotify notify, IScheduler scheduler, IDataRepository dataRepository, IOptions<AppConfig> config) : base(haContext, logger, notify, scheduler, config)
+    private readonly IHttpClientFactory _httpClientFactory;
+
+    public CocMonitoring(
+        IHaContext haContext,
+        ILogger<CocMonitoring> logger,
+        INotify notify,
+        IScheduler scheduler,
+        IDataRepository dataRepository,
+        IOptions<AppConfig> config,
+        IHttpClientFactory httpClientFactory)
+        : base(haContext, logger, notify, scheduler, config)
     {
-        var config1 = config.Value;
-        var discordChannel = config1.Discord.Coc;
-        var bearerToken = config1.Twitter.BearerToken;
-        
+        _httpClientFactory = httpClientFactory;
+        var discordChannel = AppConfig.Discord.Coc;
+        var bearerToken = AppConfig.Twitter.BearerToken;
+
         Scheduler.RunDaily(TimeSpan.Parse("07:00:00", new CultureInfo("nl-Nl")),
-            () => { GetTweets(bearerToken, discordChannel, dataRepository); });        
+            () => GetTweets(bearerToken, discordChannel, dataRepository));
         Scheduler.RunDaily(TimeSpan.Parse("19:00:00", new CultureInfo("nl-Nl")),
-            () => { GetTweets(bearerToken, discordChannel, dataRepository); });
+            () => GetTweets(bearerToken, discordChannel, dataRepository));
     }
 
     private void GetTweets(string bearerToken, string discordChannel, IDataRepository dataRepository)
     {
-        // Check if this function has already run today at allowed times (07:00 or 19:00)
         var lastRunTime = dataRepository.Get<string>("COC_LAST_RUN_TIME");
         var now = Scheduler.NowNl();
 
         if (!string.IsNullOrEmpty(lastRunTime) && DateTime.TryParse(lastRunTime, out var lastRun) && lastRun.Date == now.Date)
         {
             var currentHour = now.Hour;
-            var lastRunHour = lastRun.Hour;
-
-            switch (lastRunHour)
+            switch (lastRun.Hour)
             {
-                // If we already ran at 07:00 and current time is before 19:00, skip
                 case 7 when currentHour < 19:
                     Logger.LogDebug("GetTweets already executed today at 07:00, skipping until 19:00");
                     return;
-                // If we already ran at 19:00 today, skip
                 case 19:
                     Logger.LogDebug("GetTweets already executed today at 19:00, skipping until tomorrow");
                     return;
             }
         }
-        
-        // Only allow execution at 07:00 (6-8) or 19:00 (18-20) hour ranges
+
+        // Only allow execution around the scheduled 07:00 or 19:00 windows
         var currentTime = now.TimeOfDay;
         if (!(currentTime >= TimeSpan.FromHours(5) && currentTime < TimeSpan.FromHours(8)) &&
             !(currentTime >= TimeSpan.FromHours(17) && currentTime < TimeSpan.FromHours(20)))
@@ -57,36 +64,45 @@ public class CocMonitoring : BaseApp
         }
 
         const string twitterUserId = "1671940215013867529";
-
         var idListModel = dataRepository.Get<List<CocModel>>("COC_TWEET_ID_LIST") ?? [];
-        
-        var options = new RestClientOptions("https://api.twitter.com");
-        var client = new RestClient(options);
-        var request = new RestRequest($"/2/users/{twitterUserId}/tweets");
-        request.AddHeader("Authorization", $"Bearer {bearerToken}");
-        var response = client.Execute(request);
 
-        if (response.IsSuccessful)
+        try
         {
-            if (!string.IsNullOrEmpty(response.Content))
+            var client = _httpClientFactory.CreateClient();
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.twitter.com/2/users/{twitterUserId}/tweets");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+
+            using var response = client.Send(request);
+            if (response.IsSuccessStatusCode)
             {
-                var twitterModel = JsonSerializer.Deserialize<TweetResponse>(response.Content);
-                if (twitterModel?.Data != null)
-                    foreach (var tweet in twitterModel.Data)
-                        if (tweet.Id != null && idListModel.All(x => x.Id != tweet.Id))
-                        {
-                            SendToDiscord(discordChannel, tweet);
-                            idListModel.Add(new CocModel
+                var content = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                if (!string.IsNullOrEmpty(content))
+                {
+                    var twitterModel = JsonSerializer.Deserialize<TweetResponse>(content);
+                    if (twitterModel?.Data != null)
+                        foreach (var tweet in twitterModel.Data)
+                            if (tweet.Id != null && idListModel.All(x => x.Id != tweet.Id))
                             {
-                                Id = tweet.Id,
-                                InertDate = now.DateTime
-                            });
-                        }
+                                SendToDiscord(discordChannel, tweet);
+                                idListModel.Add(new CocModel
+                                {
+                                    Id = tweet.Id,
+                                    InertDate = now.DateTime
+                                });
+                            }
+                }
+                dataRepository.Save("COC_TWEET_ID_LIST", idListModel);
             }
-            dataRepository.Save("COC_TWEET_ID_LIST", idListModel);
+            else
+            {
+                Logger.LogWarning("Twitter API returned {StatusCode} while checking COC tweets", response.StatusCode);
+            }
         }
-        
-        // Save the current execution time
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to fetch COC tweets from Twitter API");
+        }
+
         dataRepository.Save("COC_LAST_RUN_TIME", now.ToString("yyyy-MM-dd HH:mm:ss"));
     }
 

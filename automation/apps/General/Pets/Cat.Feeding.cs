@@ -50,7 +50,7 @@ public partial class Cat
     private void SetUpFeeding()
     {
         _missed = _storage.Get<List<MissedFeed>>(MissedStorageKey) ?? [];
-        _ = CreateMissedSensorAsync();
+        CreateMissedSensorAsync().FireAndForget(Logger);
         new Entity(HaContext, CatchUpButton).StateChanges()
             .Where(x => DateTimeOffset.TryParse(x.New?.State, out _))
             .Subscribe(_ => FeedMissed());

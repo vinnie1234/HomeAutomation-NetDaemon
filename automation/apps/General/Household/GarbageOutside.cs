@@ -31,7 +31,7 @@ public class GarbageOutside : BaseApp
         : base(ha, logger, notify, scheduler, config)
     {
         _entityManager = entityManager;
-        _ = CreateSensorAsync();
+        CreateSensorAsync().FireAndForget(Logger);
         Entities.Sensor.AfvalMorgen.StateChanges().Subscribe(_ => Publish());
         Scheduler.SchedulePeriodic(TimeSpan.FromMinutes(1), Publish);
     }

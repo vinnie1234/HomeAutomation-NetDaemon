@@ -104,7 +104,7 @@ public class WhatsAppAssistant : BaseApp
         var allowedSenders = new[] { Vincent.Whatsapp, Carleen.Whatsapp };
         HaContext.Events.Filter<WhatsAppMessageEvent>("new_whatsapp_message")
             .Where(e => e.Data is { Key.FromMe: false } data && allowedSenders.Contains(data.Key.RemoteJid))
-            .Subscribe(e => _ = HandleMessageAsync(e.Data!));
+            .Subscribe(e => HandleMessageAsync(e.Data!).FireAndForget(Logger));
     }
 
     private async Task HandleMessageAsync(WhatsAppMessageEvent message)

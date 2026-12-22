@@ -40,18 +40,18 @@ public class MusicFollowMe : BaseApp
     public static readonly Room[] Rooms =
     [
         // Motion in the living room: the music plays in the kitchen (the speaker that is meant for it)
-        new("Woonkamer", "binary_sensor.motionwoonkamer", "media_player.nestmini9818", "Keuken", "media_player.keuken_keuken"),
-        new("Badkamer", "binary_sensor.badkamer_beweging", "media_player.googlehome0351", "Badkamer Speaker", "media_player.badkamer_badkamer_speaker"),
+        new("Woonkamer", "binary_sensor.woonkamer_motion", "media_player.keuken_speaker_cast", "Keuken", "media_player.keuken_keuken"),
+        new("Badkamer", "binary_sensor.badkamer_beweging", "media_player.badkamer_speaker_cast", "Badkamer Speaker", "media_player.badkamer_badkamer_speaker"),
         new("Gang", "binary_sensor.gang_beweging", "media_player.friends_speakers", "Friends Speakers", "media_player.gang_friends_speakers"),
     ];
 
     /// <summary>The kitchen speaker, used by the laptop and found as a source of the music.</summary>
-    public static readonly Room Kitchen = new("Keuken", "", "media_player.nestmini9818", KitchenDevice, "media_player.keuken_keuken");
+    public static readonly Room Kitchen = new("Keuken", "", "media_player.keuken_speaker_cast", KitchenDevice, "media_player.keuken_keuken");
 
     /// <summary>Every speaker the music can come from.</summary>
     private static readonly Room[] Sources =
     [
-        new("Woonkamer", "binary_sensor.motionwoonkamer", "media_player.woonkamer", "Woonkamer", "media_player.woonkamer_woonkamer"),
+        new("Woonkamer", "binary_sensor.woonkamer_motion", "media_player.woonkamer", "Woonkamer", "media_player.woonkamer_woonkamer"),
         Kitchen,
         .. Rooms.Where(r => r.MusicAssistant != Kitchen.MusicAssistant)
     ];

@@ -8,9 +8,9 @@
 // ?v= ophogen na een wijziging van dit bestand.
 
 export const IDS = {
-  import: 'sensor.p1_meter_3c39e72a64e8_total_power_import',
-  export: 'sensor.p1_meter_3c39e72a64e8_total_power_export',
-  solar: 'sensor.p1_meter_energie_export', // de opwek van de zonnepanelen (kWh), ondanks de naam
+  import: 'sensor.slimme_meter_total_power_import',
+  export: 'sensor.slimme_meter_total_power_export',
+  solar: 'sensor.zonnepanelen_meter_energie_export', // de opwek van de zonnepanelen (kWh), ondanks de naam
   price: 'sensor.anwb_electricity_all_in_price_current',
   market: 'sensor.anwb_electricity_market_price_current',
   wash: 'sensor.badkamer_wasmachine_energie'

@@ -20,13 +20,13 @@ cards:
   - type: custom:bubble-card
     card_type: button
     button_type: switch
-    entity: light.berging
+    entity: light.plafond_berging
     name: Berging
     icon: mdi:ceiling-light
   - type: custom:bubble-card
     card_type: button
     button_type: slider
-    entity: light.berging_2
+    entity: light.berging
     name: Berging 2
     icon: mdi:ceiling-light
     show_state: true

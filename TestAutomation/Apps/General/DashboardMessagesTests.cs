@@ -141,7 +141,7 @@ public class DashboardMessagesTests : IDisposable
 
         var kitchen = _service.Announce("Carleen", "Koffie staat klaar", "Keuken");
         kitchen.Success.Should().BeTrue();
-        kitchen.SpeakerEntityId.Should().Be("media_player.nestmini9818");
+        kitchen.SpeakerEntityId.Should().Be("media_player.keuken_speaker_cast");
 
         _ctx.WithEntityState("input_boolean.sleepingcarleen", "on");
         var blocked = _service.Announce("Vincent", "Wakker worden", "Hele huis");

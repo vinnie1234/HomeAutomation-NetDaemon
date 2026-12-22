@@ -1,4 +1,5 @@
 using System.Reactive.Concurrency;
+using Automation.apps.General.Work;
 using Automation.Configuration;
 using Automation.Enum;
 using Automation.Models.Persons;
@@ -190,8 +191,11 @@ public class PresenceManager : BaseApp
         TurnEverythingOff();
     }
 
-    /// <summary>Vincent works at home today: his desk stays on, also when everybody leaves for a while.</summary>
-    private string[] LightsThatStayOn() => VincentSchedule.IsHomeWorkDay(Scheduler.NowNl().DayOfWeek) ? ["light.bureau"] : [];
+    /// <summary>Vincent works at home today or works with his laptop on: his desk (including its Hue room) stays on when everybody leaves.</summary>
+    private string[] LightsThatStayOn() =>
+        VincentSchedule.IsHomeWorkDay(Scheduler.NowNl().DayOfWeek) || (VincentSchedule.Working.IsOn() && WorkLaptop.IsOnline(HaContext))
+            ? ["light.stekker_bureau", "light.bureau"]
+            : [];
 
     /// <summary>
     /// Turns off all lights (the desk of Vincent stays on on a day he works at home), the TV and soundbar, and stops music on the speakers.
@@ -202,8 +206,8 @@ public class PresenceManager : BaseApp
         Entities.MediaPlayer.LivingRoomTv.TurnOff();
         Entities.MediaPlayer.AvSoundbar.TurnOff();
         Entities.MediaPlayer.HeleHuis.StopIfPlaying();
-        Entities.MediaPlayer.Nestmini9818.StopIfPlaying();
-        Entities.MediaPlayer.Googlehome0351.StopIfPlaying();
+        Entities.MediaPlayer.KeukenSpeakerCast.StopIfPlaying();
+        Entities.MediaPlayer.BadkamerSpeakerCast.StopIfPlaying();
     }
 
     

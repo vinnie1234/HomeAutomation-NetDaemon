@@ -195,11 +195,12 @@ public static partial class TodoReplyParser
     {
         var tokens = new List<Token>();
         var word = new StringBuilder();
+        Span<char> utf16 = stackalloc char[2];
         foreach (var rune in Normalize(text).EnumerateRunes())
         {
             if (Rune.IsLetterOrDigit(rune))
             {
-                word.Append(rune.ToString());
+                word.Append(utf16[..rune.EncodeToUtf16(utf16)]);
                 continue;
             }
 
@@ -254,11 +255,12 @@ public static partial class TodoReplyParser
     private static string Normalize(string text)
     {
         var builder = new StringBuilder();
+        Span<char> utf16 = stackalloc char[2];
         foreach (var rune in text.ToLowerInvariant().Normalize(NormalizationForm.FormD).EnumerateRunes())
         {
             var category = Rune.GetUnicodeCategory(rune);
             if (category is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.ModifierSymbol))
-                builder.Append(rune.ToString());
+                builder.Append(utf16[..rune.EncodeToUtf16(utf16)]);
         }
 
         var plain = builder.ToString().Replace("&", " en ").Replace("+", " en ").Replace("t/m", " tm ");

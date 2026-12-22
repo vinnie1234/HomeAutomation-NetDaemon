@@ -63,13 +63,13 @@ public class AppointmentRoutes : BaseApp
         _store = _storage.Get<AppointmentRoutesStore>(StoreKey) ?? new AppointmentRoutesStore();
 
         SeedLeftHomeTimes();
-        _ = EnsureSensorsAsync();
+        EnsureSensorsAsync().FireAndForget(Logger);
 
         Scheduler.SchedulePeriodic(CalendarInterval, TriggerSync);
         Scheduler.SchedulePeriodic(AlertInterval, () =>
         {
             RefreshAlerts();
-            _ = EnsureRoutesIfMissingAsync();
+            EnsureRoutesIfMissingAsync().FireAndForget(Logger);
         });
 
         // React right away when route sensors, presence, or sync buttons update
@@ -93,7 +93,7 @@ public class AppointmentRoutes : BaseApp
         Scheduler.Schedule(StartupRetryDelay, TriggerSync);
     }
 
-    private void TriggerSync() => _ = SyncCalendarAndRoutesAsync();
+    private void TriggerSync() => SyncCalendarAndRoutesAsync().FireAndForget(Logger);
 
     public static string SensorOf(string ownerKey) => $"sensor.afspraak_vertrek_{ownerKey}";
 
@@ -644,4 +644,11 @@ public class AppointmentRoutes : BaseApp
 
     private static double? Number(JsonElement attributes, string name) =>
         attributes.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            _syncGate.Dispose();
+        base.Dispose(disposing);
+    }
 }

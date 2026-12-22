@@ -1,8 +1,7 @@
 namespace Automation.Configuration;
 
 /// <summary>
-/// NetDaemon logging webhook configuration.
-/// Note: Used by DiscordLogger via static ConfigManager, not via IOptions.
+/// NetDaemon logging webhook configuration, bound from config.json.
 /// </summary>
 public class NetDaemonLoggingConfig
 {

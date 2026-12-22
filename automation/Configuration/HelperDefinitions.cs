@@ -114,6 +114,7 @@ public static class HelperDefinitions
         Boolean("disablelightautomationlivingroom", "DisableLightAutomationLivingRoom", icon: "mdi:sync-off"),
         Boolean("disablereset", "DisableReset", icon: "mdi:sync-off"),
         Boolean("douchen", "Douchen", icon: "mdi:shower-head"),
+        Boolean("douchen_melding_vandaag_uit", "Douchen melding vandaag uit", icon: "mdi:bell-off-outline"),
         Boolean("emptypetsnowy", "EmptyPetSnowy"),
         Boolean("feedcat", "FeedCat"),
         Boolean("laundryhangingoutside", "LaundryHangingOutside", icon: "mdi:washing-machine"),

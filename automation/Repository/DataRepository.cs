@@ -8,40 +8,18 @@ namespace Automation.Repository;
 /// The repository is shared by all apps (singleton), so it caches the JSON instead of the object:
 /// every <see cref="Get{T}"/> returns its own copy, and apps can't change each other's data in place.
 /// </summary>
-public class DataRepository : IDataRepository
+public class DataRepository(string dataStoragePath, ILogger logger) : IDataRepository
 {
-    private readonly string _dataStoragePath;
-    private readonly ILogger _logger;
-    private readonly ConcurrentDictionary<string, string> _cache;
+    private readonly ConcurrentDictionary<string, string> _cache = new();
     private readonly Lock _fileLock = new();
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="DataRepository"/> class.
-    /// </summary>
-    /// <param name="dataStoragePath">The path where data will be stored.</param>
-    /// <param name="logger">The logger to use for logging errors.</param>
-    public DataRepository(string dataStoragePath, ILogger logger)
-    {
-        _dataStoragePath = dataStoragePath;
-        _logger = logger;
-        _cache = new ConcurrentDictionary<string, string>();
-    }
-
-    /// <summary>
-    /// Retrieves data of type <typeparamref name="T"/> from storage.
-    /// Uses an in-memory cache to avoid disk reads.
-    /// </summary>
-    /// <typeparam name="T">The type of data to retrieve.</typeparam>
-    /// <param name="id">The identifier of the data to retrieve.</param>
-    /// <returns>A copy of the retrieved data, or null if the data does not exist.</returns>
     public T? Get<T>(string id) where T : class
     {
+        var storageJsonFile = Path.Combine(dataStoragePath, $"{id}_store.json");
         try
         {
             if (!_cache.TryGetValue(id, out var json))
             {
-                var storageJsonFile = Path.Combine(_dataStoragePath, $"{id}_store.json");
-
                 lock (_fileLock)
                 {
                     if (!File.Exists(storageJsonFile))
@@ -55,37 +33,56 @@ public class DataRepository : IDataRepository
 
             return JsonSerializer.Deserialize<T>(json);
         }
+        catch (JsonException ex)
+        {
+            logger.LogError(ex, "Corrupt JSON in storage file {Id}; preserving backup before returning null", id);
+            TryBackupCorruptFile(storageJsonFile);
+            _cache.TryRemove(id, out _);
+        }
         catch (Exception ex)
         {
-            _logger.LogError("Error getting storage file {Id}, error message: {Error}", id, ex.Message);
+            logger.LogError(ex, "Error getting storage file {Id}", id);
         }
 
         return null;
     }
 
-    /// <summary>
-    /// Saves data of type <typeparamref name="T"/> to storage and updates the cache.
-    /// </summary>
-    /// <typeparam name="T">The type of data to save.</typeparam>
-    /// <param name="id">The identifier of the data to save.</param>
-    /// <param name="data">The data to save.</param>
     public void Save<T>(string id, T data)
     {
         try
         {
             var jsonContent = JsonSerializer.Serialize(data);
-            var storageJsonFile = Path.Combine(_dataStoragePath, $"{id}_store.json");
+            var storageJsonFile = Path.Combine(dataStoragePath, $"{id}_store.json");
+            var tempFile = $"{storageJsonFile}.tmp";
 
             lock (_fileLock)
             {
-                Directory.CreateDirectory(_dataStoragePath);
-                File.WriteAllText(storageJsonFile, jsonContent);
+                Directory.CreateDirectory(dataStoragePath);
+                File.WriteAllText(tempFile, jsonContent);
+                File.Move(tempFile, storageJsonFile, overwrite: true);
                 _cache[id] = jsonContent;
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError("Error saving storage file {Id}, error message: {Error}", id, ex.Message);
+            logger.LogError(ex, "Error saving storage file {Id}", id);
+        }
+    }
+
+    private void TryBackupCorruptFile(string storageJsonFile)
+    {
+        try
+        {
+            lock (_fileLock)
+            {
+                if (!File.Exists(storageJsonFile)) return;
+                var backup = $"{storageJsonFile}.corrupt.{DateTime.UtcNow:yyyyMMddHHmmss}";
+                File.Move(storageJsonFile, backup, overwrite: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to preserve backup of corrupt storage file {File}", storageJsonFile);
         }
     }
 }

@@ -1,0 +1,1637 @@
+# Thuiswerken: stroom en kosten van vandaag en deze maand (NetDaemon HomeWorkEnergyTracker). Tik opent #thuiswerken.
+homework_tile:
+  template: glass
+  entity: sensor.thuiswerken_energie
+  triggers_update:
+    - sensor.thuiswerken_energie
+  icon: mdi:laptop-account
+  name: Thuiswerken
+  show_label: true
+  tap_action:
+    action: navigate
+    navigation_path: "#thuiswerken"
+  label: |
+    [[[
+      const a = entity?.attributes ?? {};
+      const euro = v => `€ ${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
+      const kwh = v => `${(Number(v) || 0).toFixed(1).replace('.', ',')} kWh`;
+      const today = a.dagen?.find(d => d.datum === new Date().toLocaleDateString('sv-SE'));
+      const parts = [];
+      if (today) parts.push(`Vandaag ${euro(today.kosten)} · ${kwh(today.verbruik_kwh)}${a.actief ? ' · meet nu' : ''}`);
+      else parts.push(a.actief ? 'Meet nu' : 'Vandaag niet thuisgewerkt');
+      parts.push(`Deze maand ${euro(a.maand_kosten)} over ${a.maand_dagen ?? 0} ${a.maand_dagen === 1 ? 'dag' : 'dagen'}`);
+      return parts.join('<br>');
+    ]]]
+  custom_fields:
+    arrow: '<ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:22px;opacity:0.5"></ha-icon>'
+  styles:
+    grid:
+      - grid-template-areas: '"i n arrow" "i l arrow"'
+      - grid-template-columns: auto 1fr auto
+      - column-gap: 14px
+    card:
+      - min-height: 76px
+    img_cell:
+      - width: 44px
+      - height: 44px
+      - border-radius: 12px
+      - background: '[[[ return entity?.attributes?.actief ? "rgba(74, 222, 128, 0.25)" : "rgba(255, 255, 255, 0.08)"; ]]]'
+    icon:
+      - width: 24px
+      - color: '[[[ return entity?.attributes?.actief ? "#4ade80" : "var(--primary-text-color)"; ]]]'
+    label:
+      - white-space: normal
+      - text-align: left
+      - line-height: 1.4
+
+# Thuiswerken per dag: werktijd, netto kWh (afname, teruglevering, wasmachine apart) en kosten, met een balk per dag.
+# Bovenaan het totaal van deze maand.
+homework_days:
+  template: glass
+  entity: sensor.thuiswerken_energie
+  triggers_update:
+    - sensor.thuiswerken_energie
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: none
+  custom_fields:
+    list: |
+      [[[
+        const a = entity?.attributes ?? {};
+        const all = (a.dagen ?? []).filter(d => d.minuten > 0);
+        const euro = v => `€ ${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
+        const num = (v, d = 1) => (Number(v) || 0).toFixed(d).replace('.', ',');
+        const hours = m => `${Math.floor(m / 60)}u${String(Math.round(m % 60)).padStart(2, '0')}`;
+        const stat = (label, value) => `<div style="flex:1;min-width:0;padding:10px;border-radius:14px;background:rgba(255,255,255,0.06)">
+            <div style="font-size:11px;opacity:0.65">${label}</div><div style="font-size:18px;font-weight:700">${value}</div></div>`;
+
+        // De periode: week, deze maand, vorige maand, laatste 30 dagen of alles; blijft gekozen als de gegevens verversen
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const day = d => new Date(`${d.datum}T12:00:00`);
+        const monday = new Date(today); monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+        const ago30 = new Date(today); ago30.setDate(today.getDate() - 30);
+        const sameMonth = (d, m) => d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
+        const prevMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+        const periods = [
+          ['week', 'Deze week', d => day(d) >= monday],
+          ['maand', today.toLocaleDateString('nl-NL', { month: 'long' }), d => sameMonth(day(d), today)],
+          ['vorig', prevMonth.toLocaleDateString('nl-NL', { month: 'long' }), d => sameMonth(day(d), prevMonth)],
+          ['30', '30 dagen', d => day(d) >= ago30],
+          ['alles', 'Alles', () => true]
+        ];
+        const chosen = periods.some(p => p[0] === window.huisThuiswerkPeriode) ? window.huisThuiswerkPeriode : 'maand';
+        window.huisKiesPeriode = key => { window.huisThuiswerkPeriode = key; };
+        const on = 'rgba(255,176,96,0.25)', off = 'rgba(255,255,255,0.06)';
+        const tabs = periods.map(([key, label]) => `<span data-tab="${key}" style="cursor:pointer;pointer-events:auto;flex:none;padding:6px 12px;border-radius:12px;font-size:12px;font-weight:600;
+            background:${key === chosen ? on : off}"
+            onclick="event.stopPropagation();window.huisKiesPeriode('${key}');const r=this.closest('.hw');r.querySelectorAll('[data-tab]').forEach(t=>{t.style.background=t.dataset.tab==='${key}'?'${on}':'${off}'});r.querySelectorAll('[data-p]').forEach(e=>{e.style.display=e.dataset.p==='${key}'?'block':'none'})">${label}</span>`).join('');
+
+        const section = ([key, label, filter]) => {
+          const days = all.filter(filter);
+          const cost = days.reduce((t, d) => t + d.kosten, 0), kwh = days.reduce((t, d) => t + d.verbruik_kwh, 0);
+          let out = `<div data-p="${key}" style="display:${key === chosen ? 'block' : 'none'}">
+            <div style="display:flex;gap:8px;margin-bottom:12px">
+              ${stat(`Kosten ${label.toLowerCase()}`, euro(cost))}${stat('Stroom', `${num(kwh)} kWh`)}
+              ${stat('Dagen', days.length)}${stat('Per dag', euro(days.length ? cost / days.length : 0))}</div>`;
+          if (!days.length) return out + '<div style="opacity:0.6;padding:8px">Geen thuiswerkdagen in deze periode.</div></div>';
+          const max = Math.max(...days.map(d => Math.abs(d.kosten)), 0.01);
+          for (const d of days) {
+            const earned = d.kosten < 0;
+            const details = [`↓ ${num(d.afname_kwh)}`];
+            if (d.teruglevering_kwh > 0) details.push(`↑ ${num(d.teruglevering_kwh)}`);
+            if (d.wasmachine_kwh > 0) details.push(`wasmachine −${num(d.wasmachine_kwh)}`);
+            out += `<div style="display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 2px;border-top:1px solid rgba(255,255,255,0.06);text-align:left">
+                <span style="font-size:13px;font-weight:600">${day(d).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })}
+                  <span style="font-weight:400;opacity:0.6"> · ${hours(d.minuten)}</span></span>
+                <span style="font-size:14px;font-weight:700;color:${earned ? '#4ade80' : 'inherit'}">${euro(d.kosten)}</span>
+                <span style="font-size:11px;opacity:0.65">${num(d.verbruik_kwh)} kWh (${details.join(' · ')})</span>
+                <span></span>
+                <div style="grid-column:1 / 3;height:5px;border-radius:3px;background:rgba(255,255,255,0.08);overflow:hidden">
+                  <div style="width:${Math.abs(d.kosten) / max * 100}%;height:100%;border-radius:3px;
+                    background:${earned ? '#4ade80' : 'linear-gradient(90deg,#ffb060,#ff6b6b)'}"></div></div>
+              </div>`;
+          }
+          return out + '</div>';
+        };
+        return `<div class="hw"><div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px">${tabs}</div>
+          ${periods.map(section).join('')}
+          <div style="font-size:11px;opacity:0.5;padding-top:8px;text-align:left">
+            Op thuiswerkdagen terwijl 'werken' aan staat en je thuis bent. Afname tegen de all-in prijs, teruglevering tegen de
+            beursprijs, de wasmachine telt niet mee.</div></div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"list"'
+    custom_fields:
+      list:
+        - width: 100%
+
+# De GitHub-repositories op de pagina Vincent (sensor.git_open_items, zie ha/template.yaml): bovenaan de totalen, daarna per repository de open
+# issues en pull requests, de samengevoegde pull requests, sterren, forks en kijkers, de laatste release en de laatste commit. Alles is een
+# link naar GitHub (nieuw tabblad). Een repository is groen als er niets openstaat, oranje bij open issues en paars bij open pull requests.
+git_repos:
+  template: glass
+  entity: sensor.git_open_items
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: none
+  custom_fields:
+    body: |
+      [[[
+        const repos = entity?.attributes?.repos;
+        if (!Array.isArray(repos) || !repos.length) {
+          return '<div style="opacity:.65;padding:6px 2px;text-align:left;white-space:normal;line-height:1.35">Geen repositories gevonden (de integratie GitHub en de sensor Git open items)</div>';
+        }
+        const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const link = (url, html, style = '') => url
+          ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;${style}">${html}</a>`
+          : `<span style="${style}">${html}</span>`;
+        const chip = (icon, text, url, rgb) => link(url,
+          `<ha-icon icon="${icon}" style="--mdc-icon-size:15px;margin:0;${rgb ? `color:rgb(${rgb})` : ''}"></ha-icon>${text}`,
+          `display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap;
+           background:${rgb ? `rgba(${rgb},0.18)` : 'rgba(255,255,255,0.07)'};border:1px solid ${rgb ? `rgba(${rgb},0.45)` : 'rgba(255,255,255,0.08)'};
+           ${rgb ? '' : 'opacity:0.8'}`);
+        const ORANGE = '255, 176, 96', PURPLE = '139, 140, 255', GREEN = '74, 222, 128';
+        const sum = key => repos.reduce((n, r) => n + (r[key] || 0), 0);
+        const tile = (value, label, rgb) => `<div style="flex:1;min-width:0;text-align:center;padding:8px 4px;border-radius:12px;
+            background:${rgb ? `rgba(${rgb},0.16)` : 'rgba(255,255,255,0.05)'};border:1px solid ${rgb ? `rgba(${rgb},0.4)` : 'rgba(255,255,255,0.07)'}">
+            <div style="font-size:22px;font-weight:700;line-height:1.1;${rgb ? `color:rgb(${rgb})` : ''}">${value}</div>
+            <div style="font-size:11px;opacity:0.7">${label}</div></div>`;
+        const totals = `<div style="display:flex;gap:8px">
+            ${tile(sum('issues'), 'open issues', sum('issues') ? ORANGE : null)}${tile(sum('prs'), 'open PRs', sum('prs') ? PURPLE : null)}
+            ${tile(sum('samengevoegd'), 'samengevoegd')}${tile(sum('sterren'), 'sterren')}</div>`;
+        const block = r => {
+          const rgb = r.issues ? ORANGE : r.prs ? PURPLE : GREEN;
+          const open = [r.issues && `${r.issues} ${r.issues === 1 ? 'issue' : 'issues'}`, r.prs && `${r.prs} ${r.prs === 1 ? 'PR' : "PR's"}`].filter(Boolean).join(' · ');
+          const status = open ? `<span style="color:rgb(${rgb});font-weight:700">${open} open</span>` : `<span style="color:rgb(${rgb});font-weight:700">Alles bij</span>`;
+          const commit = r.commit ? link(r.commit_url, `<ha-icon icon="mdi:source-commit" style="--mdc-icon-size:15px;margin:0;flex:none"></ha-icon><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left">${esc(r.commit)}</span>`,
+            'display:flex;justify-content:flex-start;align-items:center;gap:4px;flex:1;min-width:0;opacity:0.7;font-size:12px') : '';
+          const release = r.release ? chip('mdi:tag-outline', esc(r.release), r.release_url) : '';
+          const footer = release || commit ? `<div style="display:flex;align-items:center;gap:10px;min-width:0">${release}${commit}</div>` : '';
+          return `<div style="padding:10px 12px;border-radius:14px;background:rgba(${rgb},0.08);border:1px solid rgba(${rgb},0.4);display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;align-items:center;gap:8px;justify-content:space-between">
+                ${link(r.url, `<span style="display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:700;overflow-wrap:anywhere"><ha-icon icon="mdi:github" style="--mdc-icon-size:20px;margin:0;color:rgb(${rgb})"></ha-icon>${esc(r.naam)}</span>`, 'min-width:0')}
+                <span style="font-size:12px;white-space:nowrap">${status}</span></div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                ${chip('mdi:alert-circle-outline', `${r.issues} issues`, `${r.url}/issues`, r.issues ? ORANGE : null)}
+                ${chip('mdi:source-pull', `${r.prs} PR's`, `${r.url}/pulls`, r.prs ? PURPLE : null)}
+                ${chip('mdi:source-merge', `${r.samengevoegd} merged`, `${r.url}/pulls?q=is%3Apr+is%3Amerged`)}
+                ${chip('mdi:star-outline', r.sterren, `${r.url}/stargazers`)}
+                ${chip('mdi:source-fork', r.forks, `${r.url}/forks`)}
+                ${chip('mdi:eye-outline', r.kijkers, `${r.url}/watchers`)}</div>
+              ${footer}</div>`;
+        };
+        return `<div style="display:flex;flex-direction:column;gap:10px;text-align:left">${totals}${repos.map(block).join('')}</div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 14px
+    grid:
+      - grid-template-areas: '"body"'
+    custom_fields:
+      body:
+        - justify-self: stretch
+        - min-width: 0
+
+# Peuken: hoeveel pakjes er nog zijn, groot getal met een rij pakjes. Tik = er is er één op (-1), lang drukken = precies invoeren.
+# Groen vanaf 10, oranje onder 10, rood onder 5.
+peuken:
+  template: glass
+  entity: input_number.peuken_pakjes
+  triggers_update:
+    - input_number.peuken_pakjes
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: perform-action
+    perform_action: input_number.decrement
+    target:
+      entity_id: input_number.peuken_pakjes
+    haptic: success
+  hold_action:
+    action: more-info
+  custom_fields:
+    body: |
+      [[[
+        const packs = Math.max(0, Math.round(parseFloat(entity?.state) || 0));
+        const rgb = packs < 5 ? '255, 107, 107' : packs < 10 ? '255, 176, 96' : '74, 222, 128';
+        const status = packs === 0 ? 'Op! Tijd om te kopen' : packs < 5 ? 'Bijna op, koop een slof' : packs < 10 ? 'Raakt op' : 'Voorraad prima';
+        // Een rij pakjes: maximaal 20 getekend, de rest als +n
+        const shown = Math.min(packs, 20);
+        const pack = `<svg viewBox="0 0 14 20" style="width:14px;height:20px">
+            <rect x="0.5" y="3" width="13" height="16.5" rx="1.5" fill="rgba(${rgb},0.85)"/>
+            <rect x="0.5" y="3" width="13" height="4" rx="1" fill="rgba(255,255,255,0.85)"/>
+            <rect x="3" y="0.5" width="2" height="3.5" rx="0.5" fill="#f5e6c8"/><rect x="6" y="0" width="2" height="4" rx="0.5" fill="#f5e6c8"/>
+            <rect x="9" y="1" width="2" height="3" rx="0.5" fill="#f5e6c8"/></svg>`;
+        const row = Array.from({ length: shown }, () => pack).join('')
+          + (packs > 20 ? `<span style="font-size:12px;opacity:0.7;align-self:center">+${packs - 20}</span>` : '');
+        return `<div style="display:flex;align-items:center;gap:16px;text-align:left">
+            <div style="flex:1;min-width:0">
+              <div style="font-size:13px;opacity:0.75">Pakjes peuken</div>
+              <div style="display:flex;align-items:baseline;gap:8px">
+                <span style="font-size:56px;font-weight:200;line-height:1;color:rgb(${rgb})">${packs}</span>
+                <span style="font-size:13px;font-weight:600">${status}</span>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:10px;min-height:20px">${row || '<span style="opacity:0.5;font-size:12px">Geen pakjes meer</span>'}</div>
+            </div>
+            <div style="width:72px;height:72px;border-radius:50%;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;
+              background:rgba(${rgb},0.22);box-shadow:inset 0 0 0 2px rgba(${rgb},0.6)">
+              <span style="font-size:24px;font-weight:700;line-height:1">−1</span>
+              <span style="font-size:10px;opacity:0.8">tik</span>
+            </div>
+          </div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 16px 18px
+      - cursor: pointer
+      - background: |
+          [[[
+            const packs = parseFloat(entity?.state) || 0;
+            const rgb = packs < 5 ? '255, 107, 107' : packs < 10 ? '255, 176, 96' : '74, 222, 128';
+            return `linear-gradient(135deg, rgba(${rgb}, 0.16), rgba(255, 255, 255, 0.04))`;
+          ]]]
+    custom_fields:
+      body:
+        - width: 100%
+
+# Werkdag in het rooster van iemand: tik wisselt Vrij -> Thuis -> Kantoor (input_select.werkdag_{persoon}_{dag}).
+# variables.day: de korte naam (ma, di, ...). Vandaag krijgt een rand.
+workday_button:
+  template: glass
+  show_icon: true
+  show_name: true
+  show_label: true
+  variables:
+    day: ma
+    weekday: 1
+    transport: null
+  # Een tik opent de dag: Vrij, Thuis of Kantoor kiezen, Auto of OV, en de tijden van die dag
+  tap_action:
+    action: javascript
+    haptic: light
+    javascript: |
+      [[[
+        const hassNow = () => document.querySelector('home-assistant').hass;
+        const [, person, dayName] = entity.entity_id.match(/^input_select\.werkdag_([a-z]+)_([a-z]+)$/);
+        const dayNames = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
+        const weekday = dayNames.indexOf(dayName);
+        const name = person === 'vincent' ? 'Vincent' : 'Carleen';
+        const p2 = n => String(n).padStart(2, '0');
+        // De eerstvolgende dag met deze weekdag (vandaag telt mee)
+        const date = new Date(); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() + ((weekday - date.getDay() + 7) % 7));
+        const dateText = `${date.getFullYear()}-${p2(date.getMonth() + 1)}-${p2(date.getDate())}`;
+        const nice = date.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+        const hm = text => { const m = String(text ?? '').match(/(\d{1,2}):(\d{2})/); return m ? `${p2(m[1])}:${m[2]}` : null; };
+        const seg = (options, current, onclick) => `<div style="display:flex;gap:8px;flex-wrap:wrap">${options.map(([value, label, icon, rgb]) => `<span style="flex:1;min-width:84px;text-align:center;cursor:pointer;padding:10px 8px;border-radius:14px;font-weight:600;
+            background:rgba(${rgb},${current === value ? 0.3 : 0.08});border:${current === value ? `2px solid rgb(${rgb})` : '1px solid rgba(255,255,255,0.12)'}" onclick="${onclick}('${value}')">
+            <ha-icon icon="${icon}" style="--mdc-icon-size:20px;display:block;margin:0 auto 2px"></ha-icon>${label}</span>`).join('')}</div>`;
+        // De reistijd van de route van deze persoon in die richting, met de manier van reizen van die dag (de ANWB-route of de eerste OV-reis van nu)
+        const travelMinutes = (st, dir, byTrain) => {
+          const mine = Object.values(st).filter(s => /^sensor\.(anwb_route_.*_route|9292_.*_lijnen)$/.test(s.entity_id)
+            && String(s.attributes.person ?? '').startsWith(`person.${person}`)
+            && (name => { const w = name.search(/werk|kantoor/i), h = name.search(/thuis|huis/i); return w >= 0 && h >= 0 && (w < h ? 'home' : 'work') === dir; })(String(s.attributes.friendly_name ?? s.entity_id)));
+          const route = mine.find(s => s.entity_id.startsWith('sensor.9292_') === byTrain) ?? mine[0];
+          if (!route) return null;
+          if (route.entity_id.startsWith('sensor.9292_')) return parseFloat(route.attributes.upcoming?.[0]?.duration_min) || null;
+          return parseFloat(st[route.entity_id.replace(/_route$/, '_reistijd')]?.state) || null;
+        };
+        const draw = () => {
+          const st = hassNow().states;
+          const state = st[entity.entity_id]?.state, transport = st[`input_select.vervoer_${person}_${dayName}`]?.state;
+          const fromCalendar = st[`input_boolean.werk_uit_agenda_${person}`]?.state === 'on';
+          const get = id => st[id]?.state;
+          const before = parseFloat(get(`input_number.reis_marge_voor_${person}`)) || 0, after = parseFloat(get(`input_number.reis_marge_na_${person}`)) || 0;
+          const forDate = id => { const s = String(get(id) ?? ''); return s.startsWith(dateText) ? hm(s.slice(11)) : null; };
+          const toMin = text => { const m = String(text ?? '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+          const fromMin = n => n == null ? null : `${p2(Math.floor(((n % 1440) + 1440) % 1440 / 60))}:${p2(Math.round(((n % 1440) + 1440) % 1440) % 60)}`;
+          const dur = n => n == null ? null : Math.round(n);
+          const byTrain = transport === 'OV';
+          let source = '', workHours = null, arriveAt = null, leaveAt = null, departAt = null, homeAt = null;
+          const toOffice = dur(travelMinutes(st, 'work', byTrain)), toHome = dur(travelMinutes(st, 'home', byTrain));
+          if (fromCalendar) {
+            const a = toMin(forDate(`input_datetime.kantoor_aankomst_${person}`)), l = toMin(forDate(`input_datetime.kantoor_vertrek_${person}`));
+            if (a != null && l != null) {
+              // Uit de agenda: de tijden van de afspraak zijn de aankomst plus de marge ervoor, en het vertrek min de marge erna
+              workHours = [a + before, l - after]; arriveAt = a; leaveAt = l;
+              source = 'Uit de agenda (C: werk)';
+            } else {
+              const s = toMin(hm(get(`input_datetime.werk_start_${person}`))), e = toMin(hm(get(`input_datetime.werk_eind_${person}`)));
+              if (s != null && e != null) { workHours = [s, e]; arriveAt = s - before; leaveAt = e + after; }
+              source = 'Deze dag is nog niet uit de agenda gelezen (dat gebeurt \'s nachts, of met de sync-knop): dit zijn je gewone werkuren';
+            }
+          } else {
+            const s = toMin(hm(get(`input_datetime.werk_start_${person}`))), e = toMin(hm(get(`input_datetime.werk_eind_${person}`)));
+            if (s != null && e != null) workHours = [s, e];
+            const mKind = get(`input_select.reis_ochtend_soort_${person}`), mTime = toMin(hm(get(`input_datetime.reis_ochtend_tijd_${person}`)));
+            const eKind = get(`input_select.reis_avond_soort_${person}`), eTime = toMin(hm(get(`input_datetime.reis_avond_tijd_${person}`)));
+            if (mTime != null) { if (mKind === 'Van huis vertrekken') departAt = mTime; else arriveAt = mTime; }
+            if (eTime != null) { if (eKind === 'Thuis zijn') homeAt = eTime; else leaveAt = eTime; }
+            source = 'Vaste tijden (door jou ingesteld)';
+          }
+          // De ontbrekende tijden uit de reistijd
+          if (departAt == null && arriveAt != null && toOffice != null) departAt = arriveAt - toOffice;
+          if (arriveAt == null && departAt != null && toOffice != null) arriveAt = departAt + toOffice;
+          if (homeAt == null && leaveAt != null && toHome != null) homeAt = leaveAt + toHome;
+          if (leaveAt == null && homeAt != null && toHome != null) leaveAt = homeAt - toHome;
+          const row = (label, value, note = '') => value ? `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,0.08)"><span style="opacity:.75">${label}</span><b>${value}${note ? ` <span style="font-weight:400;opacity:.6">${note}</span>` : ''}</b></div>` : '';
+          const office = state === 'Kantoor';
+          const way = byTrain ? 'OV' : 'auto';
+          el.querySelector('#huis-dag-inhoud').innerHTML = `
+            <div style="opacity:.7;margin-bottom:10px;text-transform:capitalize">${nice}</div>
+            <div style="font-weight:600;margin-bottom:6px">Hoe is deze dag?</div>
+            ${seg([['Vrij', 'Vrij', 'mdi:beach', '255,255,255'], ['Thuis', 'Thuis werken', 'mdi:home-account', '74,222,128'], ['Kantoor', 'Kantoor', 'mdi:office-building-outline', '96,165,250']], state, 'window.huisDagSet')}
+            ${office ? `<div style="font-weight:600;margin:16px 0 6px">Hoe ga je?</div>${seg([['Auto', 'Auto', 'mdi:car', '96,165,250'], ['OV', 'Openbaar vervoer', 'mdi:train', '250,204,21']], transport, 'window.huisDagVervoer')}` : ''}
+            <div style="font-weight:600;margin:16px 0 2px">Tijden</div>
+            ${state === 'Vrij' ? '<div style="opacity:.7;padding:6px 0">Een vrije dag: geen tijden en geen verkeersbericht.</div>' : `
+              ${workHours ? row('Werkuren', `${fromMin(workHours[0])} – ${fromMin(workHours[1])}`) : ''}
+              ${office ? row('Van huis vertrekken', fromMin(departAt), toOffice != null ? `(${toOffice} min ${way} reizen)` : '')
+                + row('Op kantoor', fromMin(arriveAt)) + row('Weg van kantoor', fromMin(leaveAt))
+                + row('Thuis', fromMin(homeAt), toHome != null ? `(${toHome} min ${way} reizen)` : '') : ''}
+              <div style="opacity:.6;font-size:12px;margin-top:6px">${office ? source : ''}${office && (toOffice == null || toHome == null) ? ' · De reistijd van een route in die richting ontbreekt, dus niet alle tijden zijn te berekenen.' : ''}</div>`}`;
+        };
+        window.huisDagSet = value => { hassNow().callService('input_select', 'select_option', { entity_id: entity.entity_id, option: value }); setTimeout(draw, 500); };
+        window.huisDagVervoer = value => { hassNow().callService('input_select', 'select_option', { entity_id: `input_select.vervoer_${person}_${dayName}`, option: value }); setTimeout(draw, 500); };
+        document.getElementById('huis-dag')?.remove();
+        const el = document.createElement('div');
+        el.id = 'huis-dag';
+        el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,8,16,0.8);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+        el.innerHTML = `<div style="width:min(520px,100%);max-height:86vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:18px 20px 24px;color:#f2f4f8;font-size:14px;line-height:1.45;text-align:left">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <div style="font-size:18px;font-weight:700;text-transform:capitalize">${name} · ${dayName}</div>
+            <span id="huis-dag-sluit" style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
+          <div id="huis-dag-inhoud"></div></div>`;
+        document.body.appendChild(el);
+        el.addEventListener('click', e => { if (e.target === el || e.target.id === 'huis-dag-sluit') el.remove(); });
+        draw();
+      ]]]
+  hold_action:
+    action: more-info
+  name: '[[[ return variables.day; ]]]'
+  # Op een kantoordag staat er een auto of trein onder (variables.transport: de keuze van die dag); tik daarop wisselt het vervoer, tik elders de dag
+  label: |
+    [[[
+      const state = entity?.state ?? '?';
+      const t = variables.transport ? states[variables.transport] : null;
+      if (state !== 'Kantoor' || !t) return state;
+      const ov = t.state === 'OV';
+      return `${state}<br><span style="display:inline-flex;align-items:center;gap:3px;margin-top:3px;padding:2px 8px;border-radius:10px;background:${ov ? 'rgba(250,204,21,0.25)' : 'rgba(96,165,250,0.25)'};color:${ov ? '#facc15' : '#93c5fd'}"
+        onpointerdown="event.stopPropagation()" ontouchstart="event.stopPropagation()" onclick="event.stopPropagation()"
+        onpointerup="event.stopPropagation();document.querySelector('home-assistant').hass.callService('input_select','select_next',{entity_id:'${variables.transport}',cycle:true})"><ha-icon icon="${ov ? 'mdi:train' : 'mdi:car'}" style="--mdc-icon-size:14px"></ha-icon>${ov ? 'OV' : 'Auto'}</span>`;
+    ]]]
+  icon: |
+    [[[ return { Vrij: 'mdi:beach', Thuis: 'mdi:home-account', Kantoor: 'mdi:office-building-outline' }[entity?.state] ?? 'mdi:help-circle-outline'; ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"n" "i" "l"'
+      - row-gap: 4px
+    card:
+      - padding: 8px 2px
+      - height: 96px
+      - background: |
+          [[[
+            const rgb = { Vrij: '255, 255, 255', Thuis: '74, 222, 128', Kantoor: '96, 165, 250' }[entity?.state] ?? '255, 255, 255';
+            return `rgba(${rgb}, ${entity?.state === 'Vrij' ? 0.05 : 0.16})`;
+          ]]]
+      - border: |
+          [[[
+            return new Date().getDay() === variables.weekday ? '2px solid var(--accent-color)' : '1px solid rgba(255, 255, 255, 0.08)';
+          ]]]
+    name:
+      - justify-self: center
+      - font-size: 13px
+      - text-transform: capitalize
+    icon:
+      - width: 24px
+      - color: |
+          [[[ return { Thuis: '#4ade80', Kantoor: '#60a5fa' }[entity?.state] ?? 'rgba(255, 255, 255, 0.5)'; ]]]
+    label:
+      - justify-self: center
+      - font-size: 10px
+      - opacity: 0.85
+      - max-width: 100%
+      - overflow: hidden
+      - text-overflow: ellipsis
+
+# Tegel op een persoonlijke pagina die het werkrooster in een pop-up opent (#werkrooster). variables.person: vincent of carleen.
+schedule_tile:
+  template: glass
+  triggers_update: all
+  variables:
+    person: vincent
+  icon: mdi:calendar-week-outline
+  name: Werkrooster
+  show_label: true
+  tap_action:
+    action: navigate
+    navigation_path: "#werkrooster"
+  label: |
+    [[[
+      const days = [['maandag', 'ma'], ['dinsdag', 'di'], ['woensdag', 'wo'], ['donderdag', 'do'], ['vrijdag', 'vr'], ['zaterdag', 'za'], ['zondag', 'zo']];
+      const of = kind => days.filter(([d]) => states[`input_select.werkdag_${variables.person}_${d}`]?.state === kind).map(([, s]) => s).join(', ');
+      const parts = [];
+      if (of('Kantoor')) parts.push(`Kantoor: ${of('Kantoor')}`);
+      if (of('Thuis')) parts.push(`Thuis: ${of('Thuis')}`);
+      const arrival = String(states[`input_datetime.kantoor_aankomst_${variables.person}`]?.state ?? '').match(/ (\d+:\d+)/);
+      if (arrival && of('Kantoor')) parts.push(`op kantoor om ${arrival[1]}`);
+      return parts.join(' · ') || 'Alle dagen vrij';
+    ]]]
+  custom_fields:
+    arrow: '<ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:22px;opacity:0.5"></ha-icon>'
+  styles:
+    grid:
+      - grid-template-areas: '"i n arrow" "i l arrow"'
+      - grid-template-columns: auto 1fr auto
+      - column-gap: 14px
+    card:
+      - min-height: 76px
+    img_cell:
+      - width: 44px
+      - height: 44px
+      - border-radius: 12px
+      - background: rgba(96, 165, 250, 0.2)
+    icon:
+      - width: 24px
+      - color: '#60a5fa'
+    name:
+      - justify-self: start
+      - font-size: 16px
+      - font-weight: 600
+    label:
+      - justify-self: start
+      - font-size: 12px
+      - opacity: 0.8
+    custom_fields:
+      arrow:
+        - justify-self: end
+
+# Pixel moet zijn prednison (oranje, vanaf de herinneringstijd) of is hem vergeten (rood, pulserend, de dag erna).
+# De melding is meteen de knop: tik, bevestig, en er gaat een kwart pil van de voorraad af (NetDaemon PixelMedication).
+pixel_med_alert:
+  template: alert
+  entity: sensor.pixel_medicijnen
+  icon: mdi:pill
+  variables:
+    color: |
+      [[[ return entity?.state === 'vergeten' ? '255, 77, 77' : '255, 176, 96'; ]]]
+    pulse: |
+      [[[ return entity?.state === 'vergeten'; ]]]
+  tap_action:
+    action: perform-action
+    perform_action: input_button.press
+    target:
+      entity_id: input_button.pixel_prednison_gegeven
+    confirmation:
+      text: Heeft Pixel zijn kwart prednison gehad?
+  name: |
+    [[[ return entity?.state === 'vergeten' ? 'Prednison vergeten!' : 'Pixel moet zijn prednison'; ]]]
+  label: |
+    [[[
+      const last = entity?.attributes?.laatste_prednison ? new Date(entity.attributes.laatste_prednison) : null;
+      const when = last ? last.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short' }) + ' ' +
+        last.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : 'nog nooit';
+      return entity?.state === 'vergeten'
+        ? `Laatst gegeven: ${when} · tik als hij hem nu krijgt`
+        : '¼ pil · tik als hij hem gehad heeft';
+    ]]]
+  styles:
+    card:
+      - min-height: '[[[ return entity?.state === "vergeten" ? "104px" : "84px"; ]]]'
+    name:
+      - font-size: '[[[ return entity?.state === "vergeten" ? "20px" : "16px"; ]]]'
+
+# Pixel is niet gevoerd: de voeder heeft een voeding niet bevestigd (NetDaemon, Cat; sensor.pixel_gemiste_voeding = het aantal gemiste porties).
+# Staat op Home en op de pagina van Pixel zolang er iets gemist is. Tik = na een bevestiging precies die porties alsnog voeren; lang indrukken
+# opent de pagina van Pixel.
+pixel_voeding_alert:
+  template: alert
+  entity: sensor.pixel_gemiste_voeding
+  triggers_update: all
+  icon: mdi:food-drumstick-off
+  variables:
+    color: 255, 77, 77
+    pulse: true
+    critical: true
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        const porties = parseInt(entity?.state) || 0;
+        if (!porties) return;
+        if (window.confirm(`Pixel nu ${porties} ${porties === 1 ? 'portie' : 'porties'} geven?`)) {
+          hass.callService('input_button', 'press', { entity_id: 'input_button.pixel_alsnog_voeren' });
+        } else if (window.confirm('Is Pixel al op een andere manier gevoerd? Dan haal ik de melding weg.')) {
+          hass.callService('input_button', 'press', { entity_id: 'input_button.pixel_gemist_wissen' });
+        }
+      ]]]
+  hold_action:
+    action: navigate
+    navigation_path: /dashboard-huis/pixel
+  name: Pixel is NIET gevoerd!
+  label: |
+    [[[
+      const porties = parseInt(entity?.state) || 0;
+      const momenten = (entity?.attributes?.momenten ?? []).map(m => m.tijd).join(', ');
+      return `${porties} ${porties === 1 ? 'portie' : 'porties'} gemist (${momenten}) · tik om te voeren of weg te halen`;
+    ]]]
+  styles:
+    card:
+      - min-height: 104px
+    name:
+      - font-size: 20px
+
+# Medicijnen van Pixel bijna op: prednison onder 2 pillen of antibraak nog maar 1 (of minder). Tik opent de pagina Medicijnen.
+pixel_med_low:
+  template: alert
+  icon: mdi:pill-off
+  variables:
+    color: 255, 176, 96
+    pulse: false
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/pixel_medicijnen
+  name: Medicijnen van Pixel bijna op
+  label: |
+    [[[
+      const fmt = v => { const w = Math.floor(v), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[Math.round((v - w) * 4) / 4]; return f ? `${w || ''}${f}` : `${w}`; };
+      const p = parseFloat(states['input_number.pixel_prednison_voorraad']?.state) || 0;
+      const a = parseFloat(states['input_number.pixel_antibraak_voorraad']?.state) || 0;
+      const parts = [];
+      if (p < 2) parts.push(`prednison nog ${fmt(p)} (${Math.floor(p / 0.25)} ${Math.floor(p / 0.25) === 1 ? 'dag' : 'dagen'})`);
+      if (a < 1.5) parts.push(`antibraak nog ${fmt(a)}`);
+      return `${parts.join(' · ')} · tijd om nieuwe te halen`;
+    ]]]
+
+# Voorraad van een medicijn, groot, met hoeveel dagen het nog genoeg is (prednison: een kwart per dag) en een knop "geven".
+# variables.medicine: prednison of antibraak, variables.dose: de dosis in pillen, variables.low: grens voor bijna op.
+med_stock:
+  template: glass
+  triggers_update: all
+  variables:
+    medicine: prednison
+    dose: 0.25
+    low: 2
+  show_icon: false
+  show_name: false
+  # Templates in target en bevestiging vult button-card niet in, dus via JavaScript met een bevestigingsvraag
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        const what = `${{ 0.25: 'een kwart', 0.5: 'een halve' }[variables.dose] ?? 'een'} ${variables.medicine}`;
+        if (window.confirm(`Heeft Pixel ${what} gekregen?`))
+          hass.callService('input_button', 'press', { entity_id: `input_button.pixel_${variables.medicine}_gegeven` });
+      ]]]
+  hold_action:
+    action: more-info
+  custom_fields:
+    body: |
+      [[[
+        const fmt = v => { const w = Math.floor(v), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[Math.round((v - w) * 4) / 4]; return f ? `${w || ''}${f}` : `${w}`; };
+        const stock = parseFloat(entity?.state) || 0;
+        const rgb = stock < variables.low ? '255, 107, 107' : stock < variables.low * 2 ? '255, 176, 96' : '74, 222, 128';
+        const name = variables.medicine === 'prednison' ? 'Prednison' : 'Antibraak';
+        const times = Math.floor(stock / variables.dose);
+        const days = variables.medicine === 'prednison' ? `genoeg voor ${times} dagen` : `genoeg voor ${times} keer`;
+        const last = states['sensor.pixel_medicijnen']?.attributes?.[`laatste_${variables.medicine}`];
+        const lastText = last ? `laatst ${new Date(last).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })} ${new Date(last).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}` : 'nog niet gegeven';
+        // Prijs: per pil uit het doosje, en wat het tot nu toe kostte (NetDaemon telt de voorraadregels op)
+        const eur = v => (v ?? 0).toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });
+        const boxPrice = parseFloat(states[`input_number.pixel_${variables.medicine}_doosprijs`]?.state);
+        const boxSize = parseFloat(states[`input_number.pixel_${variables.medicine}_doosgrootte`]?.state);
+        const perPill = boxSize > 0 ? boxPrice / boxSize : 0;
+        const spent = states['sensor.pixel_medicijnen']?.attributes?.[`${variables.medicine}_kosten`];
+        const priceText = perPill > 0
+          ? `${eur(perPill)} per pil · ${eur(perPill * variables.dose)} per ${variables.medicine === 'prednison' ? 'dag' : 'keer'}<br>doosje van ${boxSize} ${eur(boxPrice)} · tot nu toe ${eur(spent)}`
+          : 'Vul de prijs van een doosje in';
+        // De pil in de cirkel, verdeeld in stukjes van een gift: wat er nog van de aangebroken pil over is, licht op;
+        // het stukje dat je nu geeft knippert zacht, de stukjes die al op zijn staan gestippeld
+        const parts = Math.round(1 / variables.dose);
+        const rest = stock - Math.floor(stock);
+        const left = stock <= 0 ? 0 : rest < 0.001 ? parts : Math.round(rest / variables.dose);
+        const R = 33, at = a => `${(R * Math.cos(a)).toFixed(2)},${(R * Math.sin(a)).toFixed(2)}`;
+        let pill = '';
+        for (let i = 0; i < parts; i++) {
+          const a0 = -Math.PI / 2 + i * 2 * Math.PI / parts, a1 = a0 + 2 * Math.PI / parts;
+          const path = `M0,0 L${at(a0)} A${R},${R} 0 0 1 ${at(a1)} Z`;
+          pill += i < left
+            ? `<path d="${path}" fill="rgba(${rgb},0.8)">${i === left - 1 ? '<animate attributeName="opacity" values="1;0.45;1" dur="2.4s" repeatCount="indefinite"/>' : ''}</path>`
+            : `<path d="${path}" fill="rgba(255,255,255,0.03)" stroke="rgba(${rgb},0.45)" stroke-width="1.2" stroke-dasharray="3 3"/>`;
+        }
+        // Breukgleuven, en een glans zodat het een pil lijkt
+        for (let i = 0; i < parts; i++) {
+          const a = -Math.PI / 2 + i * 2 * Math.PI / parts;
+          pill += `<line x1="0" y1="0" x2="${(R * Math.cos(a)).toFixed(2)}" y2="${(R * Math.sin(a)).toFixed(2)}" stroke="#151a26" stroke-width="2.5"/>`;
+        }
+        pill += `<circle r="${R}" fill="none" stroke="rgba(${rgb},0.7)" stroke-width="2"/>
+          <ellipse cx="-11" cy="-15" rx="10" ry="5" fill="rgba(255,255,255,0.18)" transform="rotate(-30 -11 -15)"/>`;
+        return `<div style="display:flex;align-items:center;gap:16px;text-align:left">
+            <div style="flex:1;min-width:0">
+              <div style="font-size:13px;opacity:0.75">${name} · ${fmt(variables.dose)} pil per keer</div>
+              <div style="display:flex;align-items:baseline;gap:8px">
+                <span style="font-size:52px;font-weight:200;line-height:1.05;color:rgb(${rgb})">${fmt(stock)}</span>
+                <span style="font-size:13px;font-weight:600">${stock === 1 ? 'pil' : 'pillen'} · ${days}</span>
+              </div>
+              <div style="font-size:12px;opacity:0.65;margin-top:4px">${lastText}</div>
+              <div style="font-size:12px;opacity:0.65;margin-top:2px">${priceText}</div>
+            </div>
+            <div style="flex:none;display:flex;flex-direction:column;align-items:center;gap:4px">
+              <svg viewBox="-36 -36 72 72" width="74" height="74">${pill}</svg>
+              <span style="font-size:11px;font-weight:600;opacity:0.85">−${fmt(variables.dose)} geven</span>
+            </div>
+          </div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 16px 18px
+      - cursor: pointer
+    custom_fields:
+      body:
+        - width: 100%
+
+# Geschiedenis van de medicijnen, per dag: wat Pixel kreeg en wanneer, en elke aanpassing van de voorraad.
+med_history:
+  template: glass
+  entity: sensor.pixel_medicijnen
+  triggers_update:
+    - sensor.pixel_medicijnen
+  show_icon: false
+  show_name: false
+  # Tik = alles bekijken: kies een periode, en bij het scrollen komen er steeds 7 dagen bij
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        if (document.getElementById('huis-medlog')) return;
+        const all = window.huisMedHistory ?? [], renderDay = window.huisMedHistoryDay;
+        if (!renderDay) return;
+        const iso = d => d.toLocaleDateString('sv-SE');
+        const overlay = document.createElement('div');
+        overlay.id = 'huis-medlog';
+        overlay.innerHTML = `<style>
+            #huis-medlog { position: fixed; inset: 0; z-index: 100000; background: #0b0f19; color: #f2f4f8; display: flex; flex-direction: column;
+              font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
+            #huis-medlog .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+            #huis-medlog .title { font-size: 17px; font-weight: 600; flex: 1; min-width: 140px; }
+            #huis-medlog input { background: rgba(255,255,255,0.08); color: inherit; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px;
+              height: 34px; padding: 0 8px; color-scheme: dark; }
+            #huis-medlog button { background: rgba(255,255,255,0.08); color: inherit; border: 1px solid rgba(255,255,255,0.12);
+              border-radius: 10px; min-width: 38px; height: 34px; padding: 0 10px; font-size: 14px; }
+            #huis-medlog .list { flex: 1; overflow-y: auto; padding: 8px 16px 40px; max-width: 760px; width: 100%; box-sizing: border-box; margin: 0 auto; }
+            #huis-medlog .end { text-align: center; opacity: 0.5; font-size: 12px; padding: 16px; }
+          </style>
+          <div class="bar"><span class="title">💊 Geschiedenis medicijnen</span>
+            <label>van <input type="date" class="from"></label><label>tot <input type="date" class="to"></label>
+            <button data-a="all">Alles</button><button data-a="close">✕</button></div>
+          <div class="list"><div class="items"></div><div class="end"></div></div>`;
+        const from = overlay.querySelector('.from'), to = overlay.querySelector('.to');
+        const items = overlay.querySelector('.items'), end = overlay.querySelector('.end'), list = overlay.querySelector('.list');
+        const firstDay = all.length ? new Date(all[all.length - 1].tijd) : new Date();
+        to.value = iso(new Date()); from.value = iso(firstDay);
+        // Dagen nieuwste eerst, binnen de gekozen periode; per keer zeven dagen erbij
+        let days = [], shown = 0;
+        const reset = () => {
+          const lo = new Date(`${from.value}T00:00:00`), hi = new Date(`${to.value}T23:59:59`);
+          const byDay = new Map();
+          for (const e of all) { const t = new Date(e.tijd); if (t < lo || t > hi) continue; const k = iso(t); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); }
+          days = [...byDay.entries()]; shown = 0; items.innerHTML = ''; more();
+        };
+        const more = () => {
+          const next = days.slice(shown, shown + 7);
+          items.insertAdjacentHTML('beforeend', next.map(([, events]) => renderDay(events)).join(''));
+          shown += next.length;
+          end.textContent = !days.length ? 'Niets in deze periode.' : shown < days.length ? 'Meer laden…' : 'Dat was alles.';
+        };
+        new IntersectionObserver(entries => { if (entries[0].isIntersecting && shown < days.length) more(); }, { root: list }).observe(end);
+        from.addEventListener('change', reset); to.addEventListener('change', reset);
+        overlay.querySelector('.bar').addEventListener('click', e => {
+          const a = e.target.closest('button')?.dataset.a;
+          if (a === 'close') overlay.remove();
+          if (a === 'all') { from.value = iso(firstDay); to.value = iso(new Date()); reset(); }
+        });
+        document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc); overlay.remove(); } });
+        document.body.appendChild(overlay);
+        reset();
+      ]]]
+  custom_fields:
+    list: |
+      [[[
+        const fmt = v => { const a = Math.abs(v), w = Math.floor(a), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[Math.round((a - w) * 4) / 4]; return f ? `${w || ''}${f}` : `${w}`; };
+        const events = entity?.attributes?.geschiedenis ?? [];
+        window.huisMedHistory = events;
+        if (!events.length) return '<div style="opacity:0.6;padding:6px">Nog niets gegeven of aangepast.</div>';
+        // Eén dag (de regels van die dag, nieuwste eerst) als HTML
+        const renderDay = dayEvents => {
+        const t0 = new Date(dayEvents[0].tijd);
+        const dayName = t0.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: t0.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+        let out = `<div style="font-size:12px;font-weight:700;opacity:0.7;margin:12px 0 4px">${dayName.charAt(0).toUpperCase() + dayName.slice(1)}</div>`;
+        for (const e of dayEvents) {
+          const t = new Date(e.tijd);
+          const isPred = e.medicijn === 'prednison';
+          const name = isPred ? 'prednison' : 'antibraak';
+          const given = e.soort === 'gegeven', correction = e.soort === 'correctie';
+          // Een ongedaan gemaakte gift blijft staan, doorgestreept; de correctie is een eigen regel
+          const color = correction || e.gecorrigeerd ? '#9ca3af' : given ? (isPred ? '#ffb060' : '#60a5fa') : '#4ade80';
+          const icon = correction ? 'mdi:undo' : given ? (isPred ? 'mdi:pill' : 'mdi:pill-multiple') : 'mdi:package-variant-plus';
+          const text = correction
+            ? `Gift ongedaan gemaakt · ${fmt(e.hoeveelheid)} ${name} terug`
+            : given
+              ? `<span style="${e.gecorrigeerd ? 'text-decoration:line-through;opacity:0.6' : ''}">${fmt(e.hoeveelheid)} ${name} gegeven</span>${e.gecorrigeerd ? ' <span style="font-weight:400;opacity:0.6">(ongedaan gemaakt)</span>' : ''}`
+              : `Voorraad ${name} ${e.hoeveelheid > 0 ? '+' : '−'}${fmt(e.hoeveelheid)}`;
+          out += `<div style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:6px 2px;border-top:1px solid rgba(255,255,255,0.05)">
+              <div style="width:30px;height:30px;border-radius:50%;background:${color}33;display:flex;align-items:center;justify-content:center">
+                <ha-icon icon="${icon}" style="--mdc-icon-size:17px;color:${color}"></ha-icon></div>
+              <div style="text-align:left"><div style="font-size:13px;font-weight:600">${text}</div>
+                <div style="font-size:11px;opacity:0.6">nog ${fmt(e.voorraad)} ${e.voorraad === 1 ? 'pil' : 'pillen'}${e.kosten ? ` · ${e.kosten.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}` : ''}</div></div>
+              <div style="font-size:13px;font-weight:600;opacity:0.85">${t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</div>
+            </div>`;
+        }
+        return out;
+        };
+        window.huisMedHistoryDay = renderDay;
+
+        // De kaart: de laatste 7 dagen, gegroepeerd per dag
+        const weekAgo = Date.now() - 7 * 86400000;
+        const groups = [];
+        for (const e of events) {
+          if (new Date(e.tijd) < weekAgo) break;
+          const k = new Date(e.tijd).toLocaleDateString('sv-SE');
+          if (groups.length && groups[groups.length - 1].k === k) groups[groups.length - 1].list.push(e); else groups.push({ k, list: [e] });
+        }
+        const older = events.length - groups.reduce((n, g) => n + g.list.length, 0);
+        return (groups.length ? groups.map(g => renderDay(g.list)).join('') : '<div style="opacity:0.6;padding:6px">Afgelopen week niets gegeven of aangepast.</div>')
+          + `<div style="margin-top:12px;padding:10px;border-radius:12px;background:rgba(255,255,255,0.06);text-align:center;font-size:13px">
+              Tik om alles te bekijken of een periode te kiezen${older ? ` · nog ${older} oudere ${older === 1 ? 'regel' : 'regels'}` : ''}</div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"list"'
+    card:
+      - cursor: pointer
+    custom_fields:
+      list:
+        - width: 100%
+
+# Gedeelde schermvullende tijdlijn (liggend, met inzoomen en schuiven) voor de braakgrafiek en de medicijnen.
+# Gebruik: template [glass, timeline_overlay] en in de tap_action: variables.open_timeline({ title, defaultDays, lanes }).
+timeline_overlay:
+  variables:
+    open_timeline: |
+      [[[
+          // Schermvullende tijdlijn, liggend: inzoomen door een stuk te selecteren, knijpen of scrollen; schuiven met twee
+          // vingers of de pijlen. Draaien kan de telefoon niet altijd: dan draait de grafiek zelf 90 graden.
+          // opts: { title, defaultDays, lanes: [{ name, color, points: [{ t, label? }], steps?: [{ t, v }], unit? }] }
+          const open = opts => {
+            if (document.getElementById('huis-timeline')) return;
+            const H = 3600000, D = 24 * H, days = opts.defaultDays ?? 14;
+            const lanes = opts.lanes.map(l => ({ ...l, points: (l.points ?? []).slice().sort((a, b) => a.t - b.t),
+              steps: (l.steps ?? []).slice().sort((a, b) => a.t - b.t) }));
+            const endOfToday = (() => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); })();
+            const allTimes = lanes.flatMap(l => [...l.points.map(p => p.t), ...l.steps.map(p => p.t)]);
+            const first = allTimes.length ? Math.min(...allTimes) : endOfToday - days * D;
+            const minStart = Math.min(first - D, endOfToday - days * D);
+            let view = { start: endOfToday - days * D, end: endOfToday };
+            const frac = v => { const w = Math.floor(v), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[Math.round((v - w) * 4) / 4]; return f ? `${w || ''}${f}` : `${w}`; };
+
+            const overlay = document.createElement('div');
+            overlay.id = 'huis-timeline';
+            overlay.innerHTML = `<style>
+                #huis-timeline { position: fixed; inset: 0; z-index: 100000; background: #0b0f19; color: #f2f4f8;
+                  font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); user-select: none; -webkit-user-select: none; }
+                #huis-timeline .stage { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; padding: 12px 18px 10px;
+                  box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; }
+                @media (orientation: portrait) {
+                  #huis-timeline .stage { width: 100vh; height: 100vw; transform-origin: top left; transform: translateX(100vw) rotate(90deg); }
+                }
+                #huis-timeline .bar { display: flex; align-items: center; gap: 12px; }
+                #huis-timeline .title { font-size: 17px; font-weight: 600; white-space: nowrap; }
+                #huis-timeline .range { font-size: 13px; opacity: 0.7; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                #huis-timeline button { background: rgba(255,255,255,0.08); color: inherit; border: 1px solid rgba(255,255,255,0.12);
+                  border-radius: 10px; min-width: 38px; height: 34px; font-size: 15px; padding: 0 10px; cursor: pointer; }
+                #huis-timeline .chart { position: relative; flex: 1; border-radius: 12px; overflow: hidden; background: rgba(0,0,0,0.2);
+                  touch-action: none; cursor: crosshair; }
+                #huis-timeline .brush { position: absolute; top: 0; bottom: 0; background: rgba(255,176,96,0.18);
+                  border-left: 1px solid #ffb060; border-right: 1px solid #ffb060; display: none; pointer-events: none; }
+                #huis-timeline .help { font-size: 11px; opacity: 0.5; text-align: center; }
+              </style>
+              <div class="stage">
+                <div class="bar"><span class="title">${opts.title}</span><span class="range"></span>
+                  <button data-a="left">◀</button><button data-a="out">−</button><button data-a="in">+</button><button data-a="right">▶</button>
+                  <button data-a="reset">${days === 7 ? '1 week' : `${days / 7} weken`}</button><button data-a="close">✕</button></div>
+                <div class="chart"><div class="plot"></div><div class="brush"></div></div>
+                <div class="help">Sleep over een stuk om in te zoomen · knijpen of scrollen zoomt · twee vingers of ◀ ▶ schuiven</div>
+              </div>`;
+            const chart = overlay.querySelector('.chart'), plot = overlay.querySelector('.plot'), brush = overlay.querySelector('.brush');
+            const rangeText = overlay.querySelector('.range');
+
+            const clamp = v => {
+              const span = Math.max(30 * 60000, Math.min(v.end - v.start, endOfToday - minStart));
+              const start = Math.max(minStart, Math.min(v.start, endOfToday - span));
+              return { start, end: start + span };
+            };
+            const fmtDay = (t, long) => new Date(t).toLocaleDateString('nl-NL', long ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'short', day: 'numeric' });
+            const fmtTime = t => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+
+            const draw = () => {
+              const W = chart.clientWidth, Hh = chart.clientHeight, span = view.end - view.start;
+              const x = t => (t - view.start) / span * W;
+              const laneH = (Hh - 48) / lanes.length;
+              let out = '';
+              // Dagen: weekend, scheidingslijn om middernacht en het label onderaan (zo veel als past)
+              const day0 = new Date(view.start); day0.setHours(0, 0, 0, 0);
+              for (let d = day0.getTime(); d < view.end; d += D) {
+                const dd = new Date(d); dd.setHours(0, 0, 0, 0); const s = dd.getTime(), e = s + D;
+                const left = Math.max(0, x(s)), right = Math.min(W, x(e)), w = right - left;
+                if (w <= 0) continue;
+                const weekend = dd.getDay() === 0 || dd.getDay() === 6, isToday = e === endOfToday;
+                out += `<div style="position:absolute;left:${left}px;width:${w}px;top:0;bottom:0;${weekend ? 'background:rgba(255,255,255,0.03);' : ''}
+                    border-left:1px solid rgba(255,255,255,${x(s) >= 0 ? 0.12 : 0})"></div>`;
+                const text = w > 110 ? fmtDay(s, true) : w >= 50 ? fmtDay(s, false) : w >= 20 ? String(dd.getDate()) : '';
+                if (text) out += `<div style="position:absolute;left:${left}px;width:${w}px;bottom:4px;text-align:center;font-size:12px;white-space:nowrap;
+                    overflow:hidden;${isToday ? 'color:#ffb060;font-weight:700' : `opacity:${dd.getDay() === 1 ? 0.9 : 0.65}`}">${text}</div>`;
+              }
+              // Uurlijnen: zo fijn als er ruimte is
+              const step = [15, 30, 60, 180, 360, 720].map(m => m * 60000).find(st => st / span * W >= 46);
+              if (step) for (let t = Math.ceil(view.start / step) * step; t < view.end; t += step) {
+                const dt = new Date(t); if (dt.getHours() === 0 && dt.getMinutes() === 0) continue;
+                out += `<div style="position:absolute;left:${x(t)}px;top:22px;bottom:24px;border-left:1px dotted rgba(255,255,255,0.14)"></div>
+                  <div style="position:absolute;left:${x(t)}px;top:6px;transform:translateX(-50%);font-size:10px;opacity:0.5">${fmtTime(t)}</div>`;
+              }
+              // Per baan: de voorraad als lijn (met de waarde bij elke verandering) en een stip per moment
+              const counts = [];
+              lanes.forEach((lane, i) => {
+                const top = 22 + i * laneH, h = laneH;
+                if (lanes.length > 1) out += `<div style="position:absolute;left:8px;top:${top + 2}px;font-size:12px;font-weight:600;color:${lane.color}">${lane.name}</div>`;
+                if (i > 0) out += `<div style="position:absolute;left:0;right:0;top:${top}px;border-top:1px solid rgba(255,255,255,0.08)"></div>`;
+                if (lane.steps.length) {
+                  const max = Math.max(...lane.steps.map(p => p.v), 1);
+                  const y = v => top + h - 8 - v / max * (h * 0.55);
+                  let d = '', lastLabel = -1e9;
+                  const before = [...lane.steps].reverse().find(p => p.t <= view.start);
+                  const pts = [...(before ? [{ t: view.start, v: before.v }] : []), ...lane.steps.filter(p => p.t > view.start && p.t <= view.end)];
+                  pts.forEach((p, j) => {
+                    d += j === 0 ? `M${x(p.t)},${y(p.v)}` : ` H${x(p.t)} V${y(p.v)}`;
+                    if (x(p.t) - lastLabel > 34 && p.t > view.start) {
+                      out += `<div style="position:absolute;left:${x(p.t) + 3}px;top:${y(p.v) - 15}px;font-size:10px;color:${lane.color};opacity:0.85">${frac(p.v)}</div>`;
+                      lastLabel = x(p.t);
+                    }
+                  });
+                  if (pts.length) {
+                    const endX = Math.min(W, x(Math.min(Date.now(), view.end)));
+                    d += ` H${endX}`;
+                    out += `<svg style="position:absolute;left:0;top:0;width:${W}px;height:${Hh}px;overflow:visible;pointer-events:none">
+                        <path d="${d}" fill="none" stroke="${lane.color}" stroke-width="2" stroke-opacity="0.75"/></svg>`;
+                  }
+                }
+                const rows = [-1e9, -1e9];
+                const shown = lane.points.filter(p => p.t >= view.start && p.t <= view.end);
+                counts.push(`${lanes.length > 1 ? `${lane.name.toLowerCase()} ` : ''}${shown.length}×`);
+                const cy = lane.steps.length ? top + 40 : top + h / 2;
+                for (const p of shown) {
+                  const px = x(p.t);
+                  let row = rows.findIndex(last => px - last > 44); if (row < 0) row = 0;
+                  rows[row] = px;
+                  out += `<div style="position:absolute;left:${px}px;top:${cy}px;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;
+                      background:${lane.color};box-shadow:0 0 10px ${lane.color}"></div>
+                    <div style="position:absolute;left:${px}px;top:${cy + (row ? 10 : -22)}px;transform:translateX(-50%);font-size:11px;font-weight:600;
+                      color:${lane.color};white-space:nowrap">${fmtTime(p.t)}${p.label ? ` · ${p.label}` : ''}</div>`;
+                }
+              });
+              plot.innerHTML = out;
+              rangeText.textContent = `${fmtDay(view.start, true)} – ${fmtDay(view.end - 1, true)} · ${counts.join(' · ')}`;
+            };
+
+            // Waar op de tijdas (0..1); bij de gedraaide weergave loopt de tijdas van boven naar beneden
+            const rotated = () => matchMedia('(orientation: portrait)').matches;
+            const pos = e => { const r = chart.getBoundingClientRect(); return Math.max(0, Math.min(1, rotated() ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width)); };
+            const zoomAt = (f, factor) => { const span = view.end - view.start, t = view.start + f * span, ns = span * factor; view = clamp({ start: t - f * ns, end: t - f * ns + ns }); draw(); };
+
+            const pointers = new Map();
+            let brushFrom = null, pinch = null;
+            chart.addEventListener('pointerdown', e => {
+              chart.setPointerCapture?.(e.pointerId);
+              pointers.set(e.pointerId, pos(e));
+              if (pointers.size === 1) { brushFrom = pos(e); pinch = null; }
+              if (pointers.size === 2) { brushFrom = null; brush.style.display = 'none'; const [a, b] = [...pointers.values()]; pinch = { a, b, view: { ...view } }; }
+            });
+            chart.addEventListener('pointermove', e => {
+              if (!pointers.has(e.pointerId)) return;
+              pointers.set(e.pointerId, pos(e));
+              if (pinch && pointers.size >= 2) {
+                const [a, b] = [...pointers.values()], span0 = pinch.view.end - pinch.view.start;
+                const t = pinch.view.start + (pinch.a + pinch.b) / 2 * span0, mid1 = (a + b) / 2;
+                const ns = span0 * Math.max(0.02, Math.abs(pinch.b - pinch.a)) / Math.max(0.02, Math.abs(b - a));
+                view = clamp({ start: t - mid1 * ns, end: t - mid1 * ns + ns }); draw();
+              } else if (brushFrom !== null) {
+                const f = pos(e), lo = Math.min(brushFrom, f), hi = Math.max(brushFrom, f);
+                Object.assign(brush.style, { display: 'block', left: `${lo * 100}%`, width: `${(hi - lo) * 100}%` });
+              }
+            });
+            const up = e => {
+              if (!pointers.has(e.pointerId)) return;
+              const f = pos(e);
+              pointers.delete(e.pointerId);
+              if (brushFrom !== null && pointers.size === 0 && Math.abs(f - brushFrom) > 0.02) {
+                const span = view.end - view.start, lo = Math.min(brushFrom, f), hi = Math.max(brushFrom, f);
+                view = clamp({ start: view.start + lo * span, end: view.start + hi * span }); draw();
+              }
+              if (pointers.size === 0) { brushFrom = null; pinch = null; brush.style.display = 'none'; }
+            };
+            chart.addEventListener('pointerup', up);
+            chart.addEventListener('pointercancel', up);
+            chart.addEventListener('wheel', e => {
+              e.preventDefault();
+              if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const span = view.end - view.start; view = clamp({ start: view.start + e.deltaX / 600 * span, end: view.end + e.deltaX / 600 * span }); draw(); }
+              else zoomAt(pos(e), e.deltaY > 0 ? 1.25 : 0.8);
+            }, { passive: false });
+
+            const close = () => {
+              try { screen.orientation?.unlock?.(); } catch (err) {}
+              if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+              window.removeEventListener('resize', draw);
+              overlay.remove();
+            };
+            overlay.querySelector('.bar').addEventListener('click', e => {
+              const a = e.target.closest('button')?.dataset.a; if (!a) return;
+              const span = view.end - view.start;
+              if (a === 'close') return close();
+              if (a === 'left') view = clamp({ start: view.start - span / 2, end: view.end - span / 2 });
+              if (a === 'right') view = clamp({ start: view.start + span / 2, end: view.end + span / 2 });
+              if (a === 'in') return zoomAt(0.5, 0.5);
+              if (a === 'out') return zoomAt(0.5, 2);
+              if (a === 'reset') view = { start: endOfToday - days * D, end: endOfToday };
+              draw();
+            });
+            document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc); close(); } });
+            document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && overlay.isConnected) close(); });
+            window.addEventListener('resize', draw);
+            document.body.appendChild(overlay);
+            draw();
+            requestAnimationFrame(draw);
+            overlay.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+          };
+          window.huisOpenTimeline = open;
+          return open;
+      ]]]
+
+# Medicijnen van Pixel in een grafiek van twee weken: per medicijn de voorraad als lijn en een stip per gift.
+# Tik = schermvullend, met inzoomen en terugkijken in alle geschiedenis.
+med_chart:
+  template:
+    - glass
+    - timeline_overlay
+  entity: sensor.pixel_medicijnen
+  triggers_update:
+    - sensor.pixel_medicijnen
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        (variables.open_timeline ?? window.huisOpenTimeline)({ title: '💊 Medicijnen van Pixel', defaultDays: 14, lanes: window.huisMedLanes ?? [] });
+      ]]]
+  custom_fields:
+    chart: |
+      [[[
+        // Banen per medicijn: giften als stippen (correcties tellen niet) en de voorraad na elke regel als lijn
+        // De geschiedenis komt nieuwste eerst; voor de lijn op volgorde van tijd
+        const events = (entity?.attributes?.geschiedenis ?? []).map(e => ({ ...e, t: new Date(e.tijd).getTime() }))
+          .filter(e => !isNaN(e.t)).sort((a, b) => a.t - b.t);
+        const lane = (medicine, name, color) => ({ name, color,
+          points: events.filter(e => e.medicijn === medicine && e.soort === 'gegeven' && !e.gecorrigeerd).map(e => ({ t: e.t })),
+          steps: events.filter(e => e.medicijn === medicine).map(e => ({ t: e.t, v: e.voorraad })) });
+        const lanes = [lane('prednison', 'Prednison', '#ffb060'), lane('antibraak', 'Antibraak', '#60a5fa')];
+        window.huisMedLanes = lanes;
+
+        // Twee weken, elke dag even breed
+        const D = 86400000, end = (() => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); })(), start = end - 14 * D;
+        const x = t => (t - start) / (end - start) * 100;
+        const frac = v => { const w = Math.floor(v), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[Math.round((v - w) * 4) / 4]; return f ? `${w || ''}${f}` : `${w}`; };
+        let days = '';
+        for (let d = start; d < end; d += D) {
+          const dd = new Date(d), today = d + D === end;
+          days += `<div style="position:absolute;left:${x(d)}%;width:${100 / 14}%;top:0;bottom:0;border-left:1px solid rgba(255,255,255,0.07);
+              ${dd.getDay() === 0 || dd.getDay() === 6 ? 'background:rgba(255,255,255,0.03);' : ''}"></div>
+            <div style="position:absolute;left:${x(d)}%;width:${100 / 14}%;bottom:2px;text-align:center;font-size:9px;
+              ${today ? 'color:var(--accent-color);font-weight:700' : 'opacity:0.55'}">${today ? 'nu' : dd.getDate()}</div>`;
+        }
+        let rows = '';
+        lanes.forEach((l, i) => {
+          const top = 4 + i * 48;
+          const max = Math.max(...l.steps.map(p => p.v), 1);
+          const before = [...l.steps].reverse().find(p => p.t <= start);
+          const pts = [...(before ? [{ t: start, v: before.v }] : []), ...l.steps.filter(p => p.t > start)];
+          let path = '';
+          pts.forEach((p, j) => { path += j === 0 ? `M${x(p.t)},${top + 40 - p.v / max * 24}` : ` H${x(p.t)} V${top + 40 - p.v / max * 24}`; });
+          if (pts.length) path += ` H${x(Math.min(Date.now(), end))}`;
+          const now = l.steps.length ? l.steps[l.steps.length - 1].v : null;
+          rows += `<div style="position:absolute;left:6px;top:${top}px;font-size:11px;font-weight:600;color:${l.color}">${l.name}${now !== null ? ` · ${frac(now)}` : ''}</div>
+            <svg viewBox="0 0 100 104" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:104px;overflow:visible">
+              <path d="${path}" fill="none" stroke="${l.color}" stroke-width="2" stroke-opacity="0.7" vector-effect="non-scaling-stroke"/></svg>
+            ${l.points.filter(p => p.t >= start).map(p => `<div style="position:absolute;left:${x(p.t)}%;top:${top + 18}px;width:9px;height:9px;margin-left:-4.5px;
+              border-radius:50%;background:${l.color};box-shadow:0 0 6px ${l.color}"></div>`).join('')}`;
+        });
+        return `<div style="display:flex;justify-content:space-between;margin-bottom:6px"><span style="font-size:13px;opacity:0.8">Laatste 2 weken</span>
+            <span style="font-size:11px;opacity:0.55">tik om in te zoomen</span></div>
+          <div style="position:relative;height:118px;border-radius:12px;overflow:hidden;background:rgba(0,0,0,0.15)">${days}${rows}</div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"chart"'
+    card:
+      - padding: 12px 14px
+      - cursor: pointer
+    custom_fields:
+      chart:
+        - width: 100%
+        - text-align: left
+
+# Datum intikken (of jaar en maand los kiezen) in plaats van HA's kalender, waar je per maand terug moet klikken.
+# entity: een input_datetime met alleen een datum. Tik opent een venster boven de pagina met een gewoon datumveld en
+# "Opslaan" (een invoerveld in de kaart zelf werkt niet goed: de kaart vangt de klikken af en tekent opnieuw).
+date_input:
+  template: glass
+  show_label: true
+  label: |
+    [[[
+      const m = String(entity?.state ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Nog niet ingevuld · tik om in te vullen';
+    ]]]
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        if (document.getElementById('huis-datum')) return;
+        const current = /^\d{4}-\d{2}-\d{2}/.test(entity?.state ?? '') ? entity.state.slice(0, 10) : '';
+        const overlay = document.createElement('div');
+        overlay.id = 'huis-datum';
+        overlay.innerHTML = `<style>
+            #huis-datum { position: fixed; inset: 0; z-index: 100000; background: rgba(5,8,16,0.6); backdrop-filter: blur(4px);
+              display: flex; align-items: center; justify-content: center; font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
+            #huis-datum .box { background: #151b2b; color: #f2f4f8; border: 1px solid rgba(255,255,255,0.1); border-radius: 20px; padding: 20px;
+              width: min(340px, 90vw); box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+            #huis-datum .title { font-size: 17px; font-weight: 600; margin-bottom: 14px; }
+            #huis-datum input { width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.08); color: inherit; font-size: 18px;
+              border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; height: 46px; padding: 0 12px; color-scheme: dark; }
+            #huis-datum .hint { font-size: 12px; opacity: 0.6; margin: 8px 2px 16px; }
+            #huis-datum .buttons { display: flex; gap: 10px; justify-content: flex-end; }
+            #huis-datum button { border: none; border-radius: 12px; height: 40px; padding: 0 18px; font-size: 14px; font-weight: 600; cursor: pointer; }
+            #huis-datum .cancel { background: rgba(255,255,255,0.08); color: inherit; }
+            #huis-datum .save { background: #4ade80; color: #0b1a10; }
+            #huis-datum .save:disabled { opacity: 0.4; cursor: default; }
+          </style>
+          <div class="box"><div class="title">${entity?.attributes?.friendly_name ?? 'Datum'}</div>
+            <input type="date" value="${current}" min="1900-01-01" max="2100-12-31">
+            <div class="hint">Tik de datum in (dag, maand, jaar) of kies hem in de kalender</div>
+            <div class="buttons"><button class="cancel">Annuleren</button><button class="save">Opslaan</button></div></div>`;
+        const input = overlay.querySelector('input'), save = overlay.querySelector('.save');
+        const valid = () => /^\d{4}-\d{2}-\d{2}$/.test(input.value) && +input.value.slice(0, 4) >= 1900;
+        const check = () => { save.disabled = !valid(); };
+        input.addEventListener('input', check); input.addEventListener('change', check); check();
+        const close = () => overlay.remove();
+        overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+        overlay.querySelector('.cancel').addEventListener('click', close);
+        save.addEventListener('click', () => {
+          if (!valid()) return;
+          hass.callService('input_datetime', 'set_datetime', { entity_id: entity.entity_id, date: input.value });
+          close();
+        });
+        input.addEventListener('keyup', e => { if (e.key === 'Enter') save.click(); if (e.key === 'Escape') close(); });
+        document.body.appendChild(overlay);
+        setTimeout(() => input.focus(), 50);
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"i n" "i l"'
+      - grid-template-columns: auto 1fr
+      - column-gap: 12px
+    card:
+      - min-height: 60px
+    icon:
+      - width: 22px
+      - color: var(--accent-color)
+    label:
+      - justify-self: start
+      - font-size: 13px
+      - opacity: 0.8
+
+# ---------- Jellyfin (JellyHA) ----------
+# Alleen Vincents eigen speler en de bibliotheek; de andere Jellyfin-gebruikers doen niet mee.
+# Gedeelde vensters boven de pagina: bladeren (met tabbladen, zoeken en steeds meer posters bij het scrollen) en de details
+# van een film of serie, met afspelen op de tv in de woonkamer (Chromecast), gezien en favoriet.
+# Gebruik: template [glass, jelly_overlay] en dan variables.jelly.open() of variables.jelly.detail(item).
+jelly_overlay:
+  variables:
+    jelly: |
+      [[[
+        const TV = 'media_player.tv_in_woonkamer';
+        // Alles klaarzetten voor de Google TV: de tv aan op HDMI 2, de syncbox aan op "Nintendo Switch" (daar zit de Google TV
+        // op), de soundbar aan op HDMI 1 en volume 10. Staat de tv uit, dan eerst 8 seconden wachten tot hij opgestart is.
+        const live = () => document.querySelector('home-assistant')?.hass ?? hass;
+        const prepareTv = async toast => {
+          const h = live(), wait = ms => new Promise(r => setTimeout(r, ms));
+          const tvOn = !['off', 'unavailable', 'unknown', undefined].includes(h.states['media_player.woonkamer_samsung_tv_qe65q95tctxxh']?.state);
+          const soundbarOn = !['off', 'unavailable', 'unknown', undefined].includes(h.states['media_player.woonkamer_samsung_soundbar_hw_q950a']?.state);
+          // De Google TV aanzetten wekt de tv via HDMI-CEC
+          if (!tvOn) { toast('De tv gaat aan…'); h.callService('remote', 'turn_on', { entity_id: 'remote.tv_in_woonkamer' }); }
+          if (!soundbarOn) h.callService('media_player', 'turn_on', { entity_id: 'media_player.woonkamer_samsung_soundbar_hw_q950a' });
+          if (h.states['switch.sync_box_power']?.state !== 'on') h.callService('switch', 'turn_on', { entity_id: 'switch.sync_box_power' });
+          h.callService('select', 'select_option', { entity_id: 'select.sync_box_hdmi_input', option: 'Nintendo Switch' });
+          if (!tvOn || !soundbarOn) await wait(8000);
+          toast('Tv, syncbox en soundbar klaarzetten…');
+          // De tv (LocalThings) kent alleen de bronnen Tv en Soundbar, geen HDMI: de Google TV wekt hem over HDMI-CEC en de tv kiest
+          // zelf die ingang. De soundbar staat op HDMI 1 (daar zit de Google TV op) en volume 10.
+          const results = await Promise.allSettled([
+            h.callService('media_player', 'select_source', { entity_id: 'media_player.woonkamer_samsung_soundbar_hw_q950a', source: 'hdmi1' }),
+            h.callService('media_player', 'volume_set', { entity_id: 'media_player.woonkamer_samsung_soundbar_hw_q950a', volume_level: 0.1 })
+          ]);
+          return results.filter(r => r.status === 'rejected').map(r => r.reason?.message ?? String(r.reason));
+        };
+        // Afspelen in de Jellyfin-app op de Google TV: de app openen en dan elke 2 seconden jellyha.session_play proberen tot de
+        // app er is. JellyHA vraagt de sessies dan zelf live aan Jellyfin (de sensoren verversen pas na een minuut) en kiest bij
+        // een serie zelf de volgende aflevering. Eerst herkend aan de client "Android TV"; zodra Vincents sessie daar in de
+        // sensor staat wordt de apparaatnaam onthouden, zodat het daarna precies dit apparaat is. Lukt het niet in 40 seconden: false.
+        const playInApp = async (id, toast) => {
+          const wait = ms => new Promise(r => setTimeout(r, ms));
+          const learn = () => {
+            const c = (live().states['sensor.jellyha_connected_clients']?.attributes?.clients ?? [])
+              .find(x => x.user === 'Vincent' && /android ?tv/i.test(`${x.client} ${x.device}`));
+            if (c?.device) localStorage.setItem('huisJellyTvDevice', c.device);
+          };
+          // Kijkt iemand anders ook via een Android TV-app, dan niet op "Android TV" gokken maar wachten op Vincents eigen apparaat
+          const others = () => (live().states['sensor.jellyha_connected_clients']?.attributes?.clients ?? [])
+            .some(x => x.user !== 'Vincent' && /android ?tv/i.test(`${x.client} ${x.device}`));
+          toast('Jellyfin openen op de tv…');
+          live().callService('remote', 'turn_on', { entity_id: 'remote.tv_in_woonkamer', activity: 'org.jellyfin.androidtv' }, undefined, false).catch(() => {});
+          for (let i = 0; i < 20; i++) {
+            await wait(2000);
+            learn();
+            const device = localStorage.getItem('huisJellyTvDevice');
+            if (!device && others()) continue;
+            try {
+              await live().callService('jellyha', 'session_play',
+                { item_id: id, play_command: 'PlayNow', ...(device ? { device_name: device } : { client: 'Android TV' }) }, undefined, false);
+              setTimeout(learn, 70000);
+              return true;
+            } catch (err) { if (i % 5 === 4) toast('Wachten tot Jellyfin op de tv klaar is…'); }
+          }
+          return false;
+        };
+        const call = (service, data) => hass.callService('jellyha', service, data, undefined, false, true).then(r => r?.response ?? {});
+        const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const css = `<style>
+            .hj-layer { position: fixed; inset: 0; z-index: 100000; background: #0b0f19; color: #f2f4f8; display: flex; flex-direction: column;
+              font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
+            .hj-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+            .hj-title { font-size: 18px; font-weight: 700; margin-right: auto; }
+            .hj-layer button { background: rgba(255,255,255,0.08); color: inherit; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px;
+              height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+            .hj-layer button.on { background: #a855f7; border-color: #a855f7; color: #fff; }
+            .hj-layer input { background: rgba(255,255,255,0.08); color: inherit; border: 1px solid rgba(255,255,255,0.15); border-radius: 12px;
+              height: 36px; padding: 0 12px; font-size: 14px; min-width: 180px; }
+            .hj-scroll { flex: 1; overflow-y: auto; padding: 16px; }
+            .hj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 16px; }
+            .hj-item { cursor: pointer; position: relative; }
+            .hj-item img, .hj-item .hj-noimg { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px; background: rgba(255,255,255,0.06);
+              box-shadow: 0 6px 18px rgba(0,0,0,0.35); transition: transform 0.15s; display: block; }
+            .hj-item:hover img { transform: scale(1.04); }
+            .hj-name { font-size: 13px; font-weight: 600; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .hj-sub { font-size: 11px; opacity: 0.6; }
+            .hj-badge { position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,0.65); border-radius: 10px; padding: 2px 7px; font-size: 11px; font-weight: 700; }
+            .hj-end { text-align: center; opacity: 0.5; font-size: 12px; padding: 18px; }
+            .hj-detail { position: fixed; inset: 0; z-index: 100001; background: rgba(5,8,16,0.75); backdrop-filter: blur(6px); display: flex;
+              align-items: center; justify-content: center; font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); color: #f2f4f8; }
+            .hj-card { width: min(760px, 94vw); max-height: 92vh; overflow-y: auto; background: #121828; border-radius: 22px; position: relative;
+              box-shadow: 0 30px 80px rgba(0,0,0,0.6); }
+            .hj-back { height: 220px; background-size: cover; background-position: center 25%; border-radius: 22px 22px 0 0; position: relative; }
+            .hj-back::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, #121828 100%); }
+            .hj-body { display: flex; gap: 18px; padding: 0 22px 22px; margin-top: -110px; position: relative; z-index: 1; }
+            .hj-body img { width: 130px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); flex: none; }
+            .hj-info { flex: 1; min-width: 0; padding-top: 70px; }
+            .hj-info h2 { margin: 0 0 4px; font-size: 22px; }
+            .hj-meta { font-size: 13px; opacity: 0.75; margin-bottom: 10px; }
+            .hj-desc { font-size: 14px; line-height: 1.45; opacity: 0.9; margin: 10px 0 16px; }
+            .hj-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+            .hj-detail button { background: rgba(255,255,255,0.1); color: inherit; border: none; border-radius: 12px; height: 40px; padding: 0 14px;
+              font-size: 14px; font-weight: 600; cursor: pointer; }
+            .hj-detail button.play { background: #a855f7; color: #fff; }
+            .hj-detail .close { position: absolute; top: 12px; right: 12px; z-index: 2; background: rgba(0,0,0,0.5); width: 36px; padding: 0; }
+            .hj-toast { margin-top: 12px; font-size: 13px; color: #a7f3d0; min-height: 18px; }
+            @media (max-width: 560px) { .hj-body { flex-direction: column; align-items: center; margin-top: -90px; } .hj-info { padding-top: 0; text-align: center; }
+              .hj-actions { justify-content: center; } }
+          </style>`;
+        const poster = item => item.poster_url || item.image_url;
+        const sub = item => [item.year, item.type === 'Series' ? `${item.total_episodes ?? '?'} afl.` : item.runtime_minutes ? `${item.runtime_minutes} min` : null]
+          .filter(v => v && v !== 'None').join(' · ');
+
+        // De details van een film of serie; afspelen kiest bij een serie de eerste aflevering die je nog niet zag
+        const detail = async item => {
+          if (!item?.id) return;
+          document.getElementById('huis-jelly-detail')?.remove();
+          const layer = document.createElement('div');
+          layer.id = 'huis-jelly-detail'; layer.className = 'hj-detail';
+          const rating = parseFloat(item.community_rating ?? item.rating);
+          const genres = Array.isArray(item.genres) ? item.genres.join(', ') : '';
+          const meta = [item.year, item.type === 'Series' ? `${item.unplayed_count ?? '?'} van ${item.total_episodes ?? '?'} afleveringen nog te zien` : item.runtime_minutes ? `${item.runtime_minutes} min` : null,
+            isNaN(rating) ? null : `★ ${rating.toFixed(1)}`, item.official_rating, item.resolution, genres].filter(v => v && v !== 'None').join(' · ');
+          layer.innerHTML = css + `<div class="hj-card"><button class="close" data-a="close">✕</button>
+              <div class="hj-back" style="background-image:url('${esc(item.backdrop_url || poster(item))}')"></div>
+              <div class="hj-body">${poster(item) ? `<img src="${esc(poster(item))}">` : ''}
+                <div class="hj-info"><h2>${esc(item.name)}</h2><div class="hj-meta">${esc(meta)}</div>
+                  <div class="hj-desc">${esc(item.description || item.overview || '')}</div>
+                  <div class="hj-actions">
+                    <button class="play" data-a="play">▶ ${item.type === 'Series' ? 'Volgende aflevering op de tv' : 'Op de tv'}</button>
+                    <button data-a="played">${item.is_played ? '↺ Niet gezien' : '✓ Gezien'}</button>
+                    <button data-a="fav">${item.is_favorite ? '★ Favoriet' : '☆ Favoriet'}</button>
+                    ${item.trailer_url ? `<button data-a="trailer">Trailer</button>` : ''}
+                    ${item.jellyfin_url ? `<button data-a="open">Openen in Jellyfin</button>` : ''}
+                  </div><div class="hj-toast"></div></div></div></div>`;
+          const toast = t => { layer.querySelector('.hj-toast').textContent = t; };
+          layer.addEventListener('click', async e => {
+            if (e.target === layer) { layer.remove(); return; }
+            const button = e.target.closest('button'), a = button?.dataset.a;
+            if (!a) return;
+            if (a === 'close') layer.remove();
+            if (a === 'open') window.open(item.jellyfin_url, '_blank');
+            if (a === 'trailer') window.open(item.trailer_url, '_blank');
+            if (a === 'play') {
+              const problems = await prepareTv(toast);
+              const note = problems.length ? ` (niet gelukt: ${problems.join('; ')})` : '';
+              if (await playInApp(item.id, toast)) { toast(`▶ ${item.name} speelt in de Jellyfin-app${note}`); return; }
+              let id = item.id, label = item.name;
+              if (item.type === 'Series') {
+                const episodes = (await call('search', { media_type: 'Episode', parent_id: item.id, is_played: false, limit: 50 })).items ?? [];
+                episodes.sort((x, y) => (x.season ?? 0) - (y.season ?? 0) || (x.episode ?? x.index_number ?? 0) - (y.episode ?? y.index_number ?? 0));
+                if (episodes[0]) { id = episodes[0].id; label = `S${String(episodes[0].season ?? 1).padStart(2, '0')}E${String(episodes[0].episode ?? episodes[0].index_number ?? 1).padStart(2, '0')} ${episodes[0].name}`; }
+              }
+              toast(`De Jellyfin-app reageert niet, ik cast ${label}…`);
+              live().callService('jellyha', 'play_on_chromecast', { entity_id: TV, item_id: id })
+                .then(() => toast(`▶ ${label} speelt op de tv (gecast)${note}`))
+                .catch(err => toast(`Lukt niet: ${err?.message ?? err}`));
+            }
+            if (a === 'played') {
+              item.is_played = !item.is_played;
+              await hass.callService('jellyha', 'mark_watched', { item_id: item.id, is_played: item.is_played });
+              button.textContent = item.is_played ? '↺ Niet gezien' : '✓ Gezien'; toast(item.is_played ? 'Gemarkeerd als gezien' : 'Gemarkeerd als niet gezien');
+            }
+            if (a === 'fav') {
+              item.is_favorite = !item.is_favorite;
+              await hass.callService('jellyha', 'update_favorite', { item_id: item.id, is_favorite: item.is_favorite });
+              button.textContent = item.is_favorite ? '★ Favoriet' : '☆ Favoriet'; toast(item.is_favorite ? 'Toegevoegd aan je favorieten' : 'Uit je favorieten gehaald');
+            }
+          });
+          document.addEventListener('keydown', function esc2(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc2); layer.remove(); } });
+          document.body.appendChild(layer);
+        };
+
+        // Bladeren: tabbladen, zoeken, en bij het scrollen steeds 40 posters erbij
+        const tabs = {
+          nieuw: ['Nieuw', {}, 'DateCreated', 'Descending'],
+          films: ['Films nog niet gezien', { media_type: 'Movie', is_played: false }, 'Random', 'Ascending'],
+          series: ['Series', { media_type: 'Series' }, 'DateCreated', 'Descending'],
+          best: ['Best beoordeeld', { media_type: 'Movie' }, 'CommunityRating', 'Descending'],
+          favorieten: ['Favorieten', { is_favorite: true }, 'SortName', 'Ascending']
+        };
+        const open = (start = 'nieuw') => {
+          if (document.getElementById('huis-jelly')) return;
+          const layer = document.createElement('div');
+          layer.id = 'huis-jelly'; layer.className = 'hj-layer';
+          layer.innerHTML = css + `<div class="hj-bar"><span class="hj-title">🎬 Jellyfin</span>
+              ${Object.entries(tabs).map(([k, [label]]) => `<button data-tab="${k}">${label}</button>`).join('')}
+              <input type="search" placeholder="Zoeken…"><button data-a="close">✕</button></div>
+            <div class="hj-scroll"><div class="hj-grid"></div><div class="hj-end"></div></div>`;
+          const grid = layer.querySelector('.hj-grid'), end = layer.querySelector('.hj-end'), input = layer.querySelector('input');
+          let tab = start, query = '', offset = 0, done = false, busy = false, items = [], run = 0;
+          const load = async () => {
+            if (busy || done) return;
+            busy = true; const mine = run;
+            end.textContent = 'Laden…';
+            const [, filter, sort_by, sort_order] = tabs[tab] ?? tabs.nieuw;
+            const data = { ...(query ? { query } : filter), sort_by: query ? 'SortName' : sort_by, sort_order: query ? 'Ascending' : sort_order, limit: 40, offset };
+            let page = [];
+            try { page = (await call('search', data)).items ?? []; } catch (err) { end.textContent = `Lukt niet: ${err?.message ?? err}`; busy = false; return; }
+            if (mine !== run) { busy = false; return; }
+            // Bij "Nieuw" geen losse afleveringen, die zitten al in hun serie
+            page = page.filter(i => ['Movie', 'Series'].includes(i.type));
+            const start = items.length; items.push(...page);
+            grid.insertAdjacentHTML('beforeend', page.map((it, i) => `<div class="hj-item" data-i="${start + i}">
+                ${poster(it) ? `<img loading="lazy" src="${esc(poster(it))}">` : '<div class="hj-noimg"></div>'}
+                ${it.is_favorite ? '<span class="hj-badge">★</span>' : it.type === 'Series' && it.unplayed_count > 0 ? `<span class="hj-badge">${it.unplayed_count}</span>` : it.is_played ? '<span class="hj-badge">✓</span>' : ''}
+                <div class="hj-name">${esc(it.name)}</div><div class="hj-sub">${esc(sub(it))}</div></div>`).join(''));
+            offset += 40; done = page.length === 0 || tab === 'favorieten' && page.length < 40;
+            end.textContent = items.length ? (done ? 'Dat was alles.' : '') : 'Niets gevonden.';
+            busy = false;
+          };
+          const reset = () => {
+            run++; offset = 0; done = false; busy = false; items = []; grid.innerHTML = '';
+            layer.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', !query && b.dataset.tab === tab));
+            load();
+          };
+          new IntersectionObserver(e => { if (e[0].isIntersecting) load(); }, { root: layer.querySelector('.hj-scroll'), rootMargin: '400px' }).observe(end);
+          layer.addEventListener('click', e => {
+            const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; query = ''; input.value = ''; reset(); return; }
+            if (e.target.closest('[data-a="close"]')) { layer.remove(); return; }
+            const it = e.target.closest('.hj-item'); if (it) detail(items[+it.dataset.i]);
+          });
+          let timer; input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { query = input.value.trim(); reset(); }, 400); });
+          document.addEventListener('keydown', function esc1(e) { if (e.key === 'Escape' && !document.getElementById('huis-jelly-detail')) { document.removeEventListener('keydown', esc1); layer.remove(); } });
+          document.body.appendChild(layer);
+          reset();
+        };
+        return { open, detail, call };
+      ]]]
+
+# Wat Vincent nu kijkt (zijn eigen Jellyfin-speler): achtergrond van de film, voortgang, en tik = pauze / verder
+jelly_now:
+  template: glass
+  entity: media_player.jellyha_user_vincent
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: javascript
+    javascript: "[[[ hass.callService('media_player', 'media_play_pause', { entity_id: entity.entity_id }); ]]]"
+  hold_action:
+    action: more-info
+  custom_fields:
+    body: |
+      [[[
+        const a = entity?.attributes ?? {};
+        const playing = entity?.state === 'playing';
+        const pct = Math.max(0, Math.min(100, parseFloat(a.progress_percent) || 0));
+        const left = a.duration_ticks && a.position_ticks ? Math.round((a.duration_ticks - a.position_ticks) / 600000000) : null;
+        return `<div style="position:relative;min-height:120px;border-radius:18px;overflow:hidden;text-align:left;
+            background:linear-gradient(90deg, rgba(10,12,20,0.92) 30%, rgba(10,12,20,0.35)), url('${a.backdrop_url || a.image_url || ''}') center / cover">
+            <div style="display:flex;gap:14px;padding:14px;align-items:center">
+              ${a.image_url ? `<img src="${a.image_url}" style="width:64px;aspect-ratio:2/3;object-fit:cover;border-radius:8px;box-shadow:0 6px 16px rgba(0,0,0,0.5)">` : ''}
+              <div style="flex:1;min-width:0">
+                <div style="font-size:12px;opacity:0.75">${playing ? '▶ Je kijkt nu' : '⏸ Gepauzeerd'}${a.device_name ? ` · ${a.device_name}` : ''}</div>
+                <div style="font-size:18px;font-weight:700;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.title ?? entity?.attributes?.media_title ?? ''}</div>
+                <div style="font-size:12px;opacity:0.7">${left !== null ? `nog ${left} min · ` : ''}tik voor ${playing ? 'pauze' : 'verder'}</div>
+              </div></div>
+            <div style="position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,0.15)">
+              <div style="width:${pct}%;height:100%;background:#a855f7"></div></div></div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 0
+      - overflow: hidden
+    custom_fields:
+      body:
+        - width: 100%
+
+# Nieuw toegevoegd (variables.sensor: sensor.jellyha_latest_movie of _episode). Tik opent de details.
+jelly_latest:
+  template: [glass, jelly_overlay]
+  show_icon: false
+  show_name: false
+  variables:
+    sensor: sensor.jellyha_latest_movie
+    label: Nieuwste film
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        const a = states[variables.sensor]?.attributes ?? {};
+        // Bij een aflevering de serie openen
+        const id = a.series_id || a.item_id;
+        variables.jelly.call('get_item', { item_id: id }).then(r => variables.jelly.detail(r.item ?? r));
+      ]]]
+  custom_fields:
+    body: |
+      [[[
+        const a = states[variables.sensor]?.attributes ?? {};
+        const title = a.series_name ? `${a.series_name} · S${String(a.season ?? 1).padStart(2, '0')}E${String(a.episode ?? 1).padStart(2, '0')}` : a.title ?? a.name ?? '';
+        const rating = parseFloat(a.community_rating ?? a.rating);
+        return `<div style="position:relative;height:150px;border-radius:18px;overflow:hidden;text-align:left;
+            background:linear-gradient(0deg, rgba(10,12,20,0.95) 5%, rgba(10,12,20,0.1) 70%), url('${a.backdrop_url || a.series_poster_url || a.poster_url || ''}') center 25% / cover">
+            <div style="position:absolute;left:14px;right:14px;bottom:12px">
+              <div style="font-size:11px;font-weight:700;letter-spacing:0.5px;color:#d8b4fe;text-transform:uppercase">${variables.label}</div>
+              <div style="font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${title}</div>
+              <div style="font-size:12px;opacity:0.75">${[a.year, a.runtime_minutes ? `${a.runtime_minutes} min` : null, isNaN(rating) ? null : `★ ${rating.toFixed(1)}`].filter(Boolean).join(' · ')}</div>
+            </div></div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 0
+      - overflow: hidden
+      - cursor: pointer
+    custom_fields:
+      body:
+        - width: 100%
+
+# De bibliotheek in cijfers, met een rij posters van wat nieuw is. Tik opent het bladeren.
+jelly_library:
+  template: [glass, jelly_overlay]
+  show_icon: false
+  show_name: false
+  triggers_update:
+    - sensor.jellyha_library
+    - sensor.jellyha_unwatched_movies
+    - sensor.jellyha_library_movies_watched_percentage
+  tap_action:
+    action: javascript
+    javascript: "[[[ variables.jelly.open('nieuw'); ]]]"
+  custom_fields:
+    body: |
+      [[[
+        const n = id => parseFloat(states[id]?.state) || 0;
+        const lib = states['sensor.jellyha_library']?.attributes ?? {};
+        const pct = n('sensor.jellyha_library_movies_watched_percentage');
+        // Posters van wat nieuw is: één keer ophalen en daarna onthouden (de kaart tekent zo nu en dan opnieuw)
+        const fill = () => {
+          const row = this.shadowRoot?.querySelector('.hj-row');
+          if (row && window.huisJellyNew) row.innerHTML = window.huisJellyNew.map(i => `<img src="${i.poster_url}" style="height:120px;aspect-ratio:2/3;object-fit:cover;
+            border-radius:10px;box-shadow:0 6px 16px rgba(0,0,0,0.4);flex:none">`).join('');
+        };
+        if (!window.huisJellyNew && !window.huisJellyLoading) {
+          window.huisJellyLoading = true;
+          variables.jelly.call('search', { sort_by: 'DateCreated', sort_order: 'Descending', limit: 20 })
+            .then(r => { window.huisJellyNew = (r.items ?? []).filter(i => ['Movie', 'Series'].includes(i.type) && i.poster_url).slice(0, 12); fill(); })
+            .finally(() => { window.huisJellyLoading = false; });
+        }
+        setTimeout(fill, 0);
+        return `<div style="text-align:left">
+            <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap">
+              <div><span style="font-size:30px;font-weight:700">${lib.movies ?? '–'}</span> <span style="opacity:0.7">films</span></div>
+              <div><span style="font-size:30px;font-weight:700">${lib.series ?? '–'}</span> <span style="opacity:0.7">series</span></div>
+              <div style="opacity:0.7;font-size:13px">${n('sensor.jellyha_unwatched_movies')} films nog niet gezien · ${pct.toFixed(0)}% gezien</div>
+            </div>
+            <div style="height:5px;border-radius:3px;background:rgba(255,255,255,0.1);margin:10px 0 14px">
+              <div style="width:${pct}%;height:100%;border-radius:3px;background:linear-gradient(90deg, #a855f7, #ec4899)"></div></div>
+            <div class="hj-row" style="display:flex;gap:10px;overflow:hidden;mask-image:linear-gradient(90deg, #000 80%, transparent)"></div>
+            <div style="margin-top:12px;padding:10px;border-radius:12px;background:rgba(255,255,255,0.06);text-align:center;font-size:13px">
+              Tik om te bladeren, te zoeken en op de tv af te spelen</div></div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - cursor: pointer
+    custom_fields:
+      body:
+        - width: 100%
+
+# Een reis die live gevolgd wordt (sensor.reis_live_{persoon} van de app TravelLiveUpdates): met de trein of met de auto naar huis.
+# Toont de titel, het uur van aankomst, een voortgangsbalk en de regels van de melding. De kleur volgt de toestand (blauw, oranje bij
+# vertraging of als het tijd is om te vertrekken, groen als de reis bijna voorbij is).
+live_trip:
+  template: glass
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  show_label: false
+  variables:
+    accent: '[[[ return entity.attributes.kleur ?? "#1565C0"; ]]]'
+  custom_fields:
+    inhoud: |
+      [[[
+        const a = entity.attributes, trein = entity.state === 'trein';
+        const kleur = a.kleur ?? '#1565C0';
+        const pct = Math.max(0, Math.min(100, a.voortgang ?? 0));
+        const over = a.aankomst ? Math.max(0, Math.round((new Date(a.aankomst) - new Date()) / 60000)) : null;
+        const chip = (tekst, bg) => `<span style="padding:3px 10px;border-radius:12px;background:${bg};font-size:12px;font-weight:600">${tekst}</span>`;
+        const chips = [];
+        if (trein && a.vertraging > 0) chips.push(chip(`+${a.vertraging} min`, 'rgba(239,108,0,0.35)'));
+        else if (trein) chips.push(chip('Op tijd', 'rgba(74,222,128,0.25)'));
+        if (trein && a.spoor) chips.push(chip(`Spoor ${a.spoor}`, 'rgba(255,255,255,0.12)'));
+        if (trein && a.kant) chips.push(chip(`Deuren ${a.kant === 'left' ? 'links' : 'rechts'}`, 'rgba(255,255,255,0.12)'));
+        if (trein && a.haltes_te_gaan != null) chips.push(chip(`${a.haltes_te_gaan} ${a.haltes_te_gaan === 1 ? 'halte' : 'haltes'} te gaan`, 'rgba(255,255,255,0.12)'));
+        if (trein && a.vertrek_thuis) chips.push(chip(`Vertrek thuis ${a.vertrek_thuis}`, 'rgba(56,189,248,0.3)'));
+        
+        const groot = trein ? a.aankomst_tijd : (a.km_te_gaan != null ? `${String(a.km_te_gaan).replace('.', ',')} km` : a.aankomst_tijd);
+        const klein = trein ? `${a.uitstappen_bekend === false ? 'Eindstation' : 'Uitstappen'} ${a.uitstappen ?? ''}` : `Thuis ongeveer om ${a.aankomst_tijd}`;
+        const regels = (a.regels ?? []).map(r => `<div style="padding:3px 0">${r}</div>`).join('');
+        return `
+          <div style="text-align:left">
+            <div style="font-size:15px;font-weight:600;opacity:0.9">${a.titel ?? ''}</div>
+            <div style="display:flex;align-items:baseline;gap:12px;margin:10px 0 2px">
+              <div style="font-size:46px;font-weight:700;line-height:1;color:${kleur}">${groot ?? ''}</div>
+              <div style="font-size:14px;opacity:0.75">${klein}${over != null ? ` · over ${over} min` : ''}</div>
+            </div>
+            <div style="height:10px;border-radius:5px;background:rgba(255,255,255,0.12);overflow:hidden;margin:12px 0">
+              <div style="width:${pct}%;height:100%;background:${kleur};border-radius:5px;transition:width 0.8s"></div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${chips.join('')}</div>
+            <div style="font-size:13px;opacity:0.85;white-space:normal">${regels}</div>
+          </div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"inhoud"'
+    card:
+      - padding: 20px
+    custom_fields:
+      inhoud:
+        - width: 100%
+        - display: block
+  tap_action:
+    action: none
+
+# Actief bericht op Home (geplaatst via WhatsApp of de pagina Vincent/Carleen).
+# Tik markeert het bericht als gelezen zodat het van Home verdwijnt (blijft wel in de geschiedenis op Huis).
+dashboard_message_alert:
+  template: alert
+  triggers_update: all
+  icon: '[[[ return entity?.attributes?.icoon ?? "mdi:message-text-outline"; ]]]'
+  variables:
+    color: '[[[ return entity?.attributes?.kleur ?? "56, 189, 248"; ]]]'
+    pulse: false
+  name: '[[[ return entity?.attributes?.tekst ?? ""; ]]]'
+  label: |
+    [[[
+      const a = entity?.attributes ?? {};
+      const parts = [];
+      if (a.afzender) parts.push(`Van ${a.afzender}`);
+      if (a.voor_wie && a.voor_wie !== 'Algemeen') parts.push(`Voor ${a.voor_wie}`);
+      else if (a.voor_wie) parts.push('Algemeen');
+      if (a.aangemaakt_tekst) parts.push(a.aangemaakt_tekst);
+      if (a.verloopt_tekst) parts.push(`tot ${a.verloopt_tekst}`);
+      return parts.join(' · ');
+    ]]]
+  custom_fields:
+    side: |
+      [[[
+        return '<span style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:14px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.24);font-size:12.5px;font-weight:700;color:#f2f4f8">✓ Gelezen</span>';
+      ]]]
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        const id = entity?.attributes?.bericht_id;
+        if (!id) return;
+        const reader = user.id === '9514100788474b41a07a5e773d81bac2' ? 'Carleen'
+          : user.id === '0d3e17e157c247858fd93001d40168c6' ? 'Vincent'
+          : (user.name || 'Dashboard');
+        hass.callService('input_text', 'set_value', { entity_id: 'input_text.bericht_gelezen_id', value: `${id}|${reader}` });
+      ]]]
+  hold_action:
+    action: navigate
+    navigation_path: /dashboard-huis/huishouden
+
+# Geschiedenis van alle geplaatste dashboardberichten voor op de pagina Huis (sensor.dashboard_berichten_geschiedenis).
+dashboard_message_history:
+  template: glass
+  entity: sensor.dashboard_berichten_geschiedenis
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  show_label: false
+  tap_action:
+    action: none
+  variables:
+    accent: '#38bdf8'
+  custom_fields:
+    body: |
+      [[[
+        const items = entity?.attributes?.berichten ?? [];
+        const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+        if (!items.length) {
+          return '<div style="text-align:left;font-size:13px;opacity:.65;padding:4px 0">Nog geen berichten verstuurd.</div>';
+        }
+        const badge = s => {
+          if (s === 'actief') return '<span style="padding:2px 8px;border-radius:10px;background:rgba(56,189,248,0.2);color:#38bdf8;font-weight:700;font-size:11px">Actief</span>';
+          if (s === 'gelezen') return '<span style="padding:2px 8px;border-radius:10px;background:rgba(74,222,128,0.18);color:#4ade80;font-weight:700;font-size:11px">Gelezen</span>';
+          return '<span style="padding:2px 8px;border-radius:10px;background:rgba(148,163,184,0.18);color:#94a3b8;font-weight:700;font-size:11px">Verlopen</span>';
+        };
+        const rows = items.slice(0, 15).map(m => {
+          const target = m.voor_wie && m.voor_wie !== 'Algemeen' ? `Voor ${esc(m.voor_wie)}` : 'Algemeen';
+          const statusDetail = m.status === 'gelezen' && m.gelezen_tekst
+            ? ` · gelezen ${esc(m.gelezen_tekst)}${m.gelezen_door ? ' door ' + esc(m.gelezen_door) : ''}`
+            : ` · tot ${esc(m.verloopt_tekst)}`;
+          return `<div style="padding:9px 0;border-top:1px solid rgba(255,255,255,0.08)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px">
+              <div style="font-size:11.5px;opacity:.75"><b>${esc(m.afzender)}</b> · ${target} · ${esc(m.aangemaakt_tekst)}${statusDetail}</div>
+              ${badge(m.status)}
+            </div>
+            <div style="font-size:14px;font-weight:600;line-height:1.35">${esc(m.tekst)}</div>
+          </div>`;
+        }).join('');
+        return `<div style="text-align:left;white-space:normal">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+            <span style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.65">Laatste ${Math.min(items.length, 15)} berichten</span>
+            <span style="font-size:12px;opacity:.75">${entity?.attributes?.actief ?? 0} actief</span>
+          </div>
+          ${rows}
+        </div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"body"'
+    card:
+      - padding: 14px 16px
+      - cursor: default
+    custom_fields:
+      body:
+        - justify-self: stretch
+        - width: 100%

@@ -53,7 +53,7 @@ public class ActivityLogTests
     public void AnEntityOfPersonOrRoom_IsTaggedWithThemForTheFilters()
     {
         Wrap("Sleep").CallService("input_boolean", "turn_on", ServiceTarget.FromEntity("input_boolean.sleepingcarleen"));
-        Wrap("Kitchen").CallService("media_player", "media_play", ServiceTarget.FromEntity("media_player.nestmini9818"));
+        Wrap("Kitchen").CallService("media_player", "media_play", ServiceTarget.FromEntity("media_player.keuken_speaker_cast"));
 
         Text(_events[0], "person").Should().Be("Carleen");
         Text(_events[0], "room").Should().BeEmpty();
@@ -181,8 +181,8 @@ public class ActivityLogTests
 
     [Theory]
     [InlineData("light.badkamer_spiegel", "Badkamer")]
-    [InlineData("light.hal_2", "Gang")]
-    [InlineData("light.plafondslaapkamer", "Slaapkamer")]
+    [InlineData("light.hal_lamp", "Gang")]
+    [InlineData("light.plafond_slaapkamer", "Slaapkamer")]
     [InlineData("media_player.woonkamer_samsung_tv_qe65q95tctxxh", "Woonkamer")]
     [InlineData("sensor.last_boot", "")]
     public void TheRoomFollowsFromTheWordsInTheEntity(string entity, string expected) =>

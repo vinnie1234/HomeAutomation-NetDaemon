@@ -4,28 +4,12 @@ using Microsoft.Extensions.Options;
 
 namespace Automation.apps.General.System;
 
-/// <summary>
-/// Represents an application that handles the reset logic for alarms and lights.
-/// </summary>
 [NetDaemonApp(Id = nameof(Reset))]
 public class Reset : BaseApp
 {
     private readonly IDataRepository _storage;
-
-    /// <summary>
-    /// Gets or sets the list of light entity states.
-    /// </summary>
     private List<LightStateModel>? LightEntitiesStates { get; set; }
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="Reset"/> class.
-    /// </summary>
-    /// <param name="ha">The Home Assistant context.</param>
-    /// <param name="logger">The logger instance.</param>
-    /// <param name="storage">The data repository for storing and retrieving data.</param>
-    /// <param name="notify">The notification service.</param>
-    /// <param name="scheduler">The scheduler for cron jobs.</param>
-    /// <param name="config">The application settings.</param>
     public Reset(
         IHaContext ha,
         ILogger<Reset> logger,
@@ -37,45 +21,13 @@ public class Reset : BaseApp
     {
         _storage = storage;
         LightEntitiesStates = [];
-        
+
         if (Entities.InputBoolean.Disablereset.IsOff())
-        {
-            ResetAlarm();
             ResetLights();
-        }
     }
 
-    /// <summary>
-    /// Resets the alarms by comparing the current active alarms with the stored alarms.
-    /// </summary>
-    private void ResetAlarm()
-    {
-        // //todo TTP steps!
-        // var oldAlarms = _storage.Get<List<AlarmStateModel?>>("LightState");
-        // if (oldAlarms == null) return;
-        //
-        // var activeAlarmsHub = new List<AlarmStateModel?>();
-        // var activeAlarmsHubJson = Entities.Sensor.HubVincentAlarms.Attributes?.Alarms;
-        // if (activeAlarmsHubJson != null)
-        //     activeAlarmsHub.AddRange(activeAlarmsHubJson.Cast<JsonElement>()
-        //         .Select(o => o.Deserialize<AlarmStateModel>()));
-        //
-        // foreach (var alarm in activeAlarmsHub
-        //              .Where(alarm => alarm?.Status == "set")
-        //              .Where(alarm => oldAlarms
-        //                  .TrueForAll(alarmStateModel => alarmStateModel?.AlarmId != alarm?.AlarmId)))
-        //     if (alarm is { EntityId: not null, AlarmId: not null })
-        //     {
-        //         Notify.NotifyHouse("deleteAlarm", $"Alarm van {alarm.LocalTime} wordt verwijderd", true);
-        //     }
-    }
-
-    /// <summary>
-    /// Resets the lights to their previous states.
-    /// </summary>
     private void ResetLights()
     {
-        //todo TTP steps!
         LightEntitiesStates = _storage.Get<List<LightStateModel>>("LightState");
 
         Logger.LogDebug("Get {Count} light states", LightEntitiesStates?.Count);
@@ -94,11 +46,6 @@ public class Reset : BaseApp
         }
     }
 
-    /// <summary>
-    /// Resets a specific light to its previous state.
-    /// </summary>
-    /// <param name="oldStateLight">The previous state of the light.</param>
-    /// <param name="light">The light entity to reset.</param>
     private static void ActualResetLight(LightStateModel? oldStateLight, LightEntity light)
     {
         if (oldStateLight != null)
@@ -113,11 +60,6 @@ public class Reset : BaseApp
             }
     }
 
-    /// <summary>
-    /// Turns on a light and sets its properties based on the previous state.
-    /// </summary>
-    /// <param name="oldStateLight">The previous state of the light.</param>
-    /// <param name="light">The light entity to turn on.</param>
     private static void TurnOnReset(LightStateModel oldStateLight, LightEntity light)
     {
         if ((light.Attributes?.SupportedColorModes ?? []).Any(x => x == "xy"))

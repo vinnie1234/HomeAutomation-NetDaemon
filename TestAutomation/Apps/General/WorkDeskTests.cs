@@ -13,7 +13,7 @@ namespace TestAutomation.Apps.General;
 
 public class WorkDeskTests
 {
-    private const string Desk = "light.bureau";
+    private const string Desk = "light.stekker_bureau";
 
     // Tuesday 10 November 2026; the Netherlands is on winter time (UTC+1)
     private static DateTime Utc(int hour, int minute) => new(2026, 11, 10, hour - 1, minute, 0, DateTimeKind.Utc);
@@ -143,6 +143,20 @@ public class WorkDeskTests
         DeskChanges("on", "off");
 
         DeskOn().Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("Kantoor", true)]
+    [InlineData("Vrij", true)]
+    [InlineData("Thuis", false)]
+    public void WhenTheDeskGoesOff_WhileWorkingModeIsOnAndLaptopIsOn_ItGoesOnAgainEvenOnOfficeDayOrBriefAway(string workday, bool home)
+    {
+        Start(workday, laptopOn: true, home: home, sleeping: false);
+        SetState("input_boolean.workingvincent", "on");
+
+        DeskChanges("on", "off");
+
+        DeskOn().Should().Be(1);
     }
 
     [Theory]

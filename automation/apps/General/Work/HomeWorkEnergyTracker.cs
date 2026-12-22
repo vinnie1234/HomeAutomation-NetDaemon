@@ -45,13 +45,13 @@ public class HomeWorkEnergyTracker : BaseApp
         _days = _storage.Get<List<HomeWorkDay>>(StorageKey) ?? [];
         _lastTick = Scheduler.Now;
 
-        _ = CreateSensorAsync();
+        CreateSensorAsync().FireAndForget(Logger);
 
         VincentSchedule.Working.StateChanges().Subscribe(_ => UpdateActive());
         Entities.InputBoolean.Awayvincent.StateChanges().Subscribe(_ => UpdateActive());
 
-        Entities.Sensor.P1Meter3c39e72a64e8TotalPowerImport.StateChanges().Subscribe(_ => CountStep());
-        Entities.Sensor.P1Meter3c39e72a64e8TotalPowerExport.StateChanges().Subscribe(_ => CountStep());
+        Entities.Sensor.SlimmeMeterTotalPowerImport.StateChanges().Subscribe(_ => CountStep());
+        Entities.Sensor.SlimmeMeterTotalPowerExport.StateChanges().Subscribe(_ => CountStep());
         Entities.Sensor.BadkamerWasmachineEnergie.StateChanges().Subscribe(_ => CountStep());
 
         // Count the working minutes and save and publish at most once a minute, the meters change every few seconds
@@ -126,7 +126,7 @@ public class HomeWorkEnergyTracker : BaseApp
 
         var allIn = Entities.Sensor.AnwbElectricityAllInPriceCurrent.State ?? 0;
         var market = Entities.Sensor.AnwbElectricityMarketPriceCurrent.State ?? 0;
-        var feedingBack = Entities.Sensor.P1Meter3c39e72a64e8ActivePower.State < 0;
+        var feedingBack = Entities.Sensor.SlimmeMeterActivePower.State < 0;
 
         var day = Today();
         day.ImportKwh += import;
@@ -140,8 +140,8 @@ public class HomeWorkEnergyTracker : BaseApp
 
     private (double Import, double Export, double Washer)? ReadMeters()
     {
-        var import = Entities.Sensor.P1Meter3c39e72a64e8TotalPowerImport.State;
-        var export = Entities.Sensor.P1Meter3c39e72a64e8TotalPowerExport.State;
+        var import = Entities.Sensor.SlimmeMeterTotalPowerImport.State;
+        var export = Entities.Sensor.SlimmeMeterTotalPowerExport.State;
         if (import is null || export is null) return null;
 
         // The washing machine may be offline; then it simply adds nothing

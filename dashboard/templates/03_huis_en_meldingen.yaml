@@ -1,0 +1,1889 @@
+# Regel in "Grootste verbruikers nu": naam, vermogen en een balkje met het aandeel in het huisverbruik (P1-meter);
+# bij teruglevering is dat totaal onbekend en valt het percentage weg.
+# Tik opent de details (en geschiedenis) van het apparaat.
+power_row:
+  template: glass
+  # Het percentage hangt van alle apparaten af, dus bij elke wijziging opnieuw tekenen
+  triggers_update: all
+  variables:
+    # Dezelfde apparaten als de lijst in Energie en Verbruik; hun som is het totaal tijdens teruglevering
+    sources: !include ../cards/power_sources.yaml
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: more-info
+  custom_fields:
+    row: |
+      [[[
+        const w = parseFloat(entity?.state) || 0;
+        // Aandeel in het huisverbruik volgens de P1-meter. Bij teruglevering (zonnepanelen) is die netto te laag of negatief
+        // en is het echte huisverbruik onbekend; dan is het aandeel in wat alle gemeten apparaten samen gebruiken.
+        const grid = parseFloat(states['sensor.slimme_meter_active_power']?.state) || 0;
+        const measured = (variables.sources ?? [])
+          .reduce((sum, source) => sum + Math.max(0, parseFloat(states[source.entity_id]?.state) || 0), 0);
+        const total = grid > w ? grid : Math.max(measured, w, 1);
+        const name = variables.name ?? (entity?.attributes.friendly_name ?? '').replace(/ (power|vermogen|power meter)$/i, '');
+        return `<div style="display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-items:center;text-align:left">
+                  <span style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</span>
+                  <span style="font-size:13px;font-weight:600">${w >= 100 ? Math.round(w) : w.toFixed(1).replace('.', ',')} W
+                    <span style="font-weight:400;opacity:.55;font-size:11px">${Math.round(w / total * 100)}%</span></span>
+                  <div style="grid-column:1 / 3;height:5px;border-radius:3px;background:rgba(255,255,255,0.08);overflow:hidden">
+                    <div style="width:${Math.min(100, w / total * 100)}%;height:100%;border-radius:3px;background:linear-gradient(90deg,#ffb060,#ff6b6b)"></div>
+                  </div>
+                </div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 10px 14px
+      - cursor: pointer
+    grid:
+      - grid-template-areas: '"row"'
+    custom_fields:
+      row:
+        - display: block
+        - width: 100%
+
+# Vervoerder (Pakket-integratie): inkomende pakketten, volgende bezorging, klaar om af te halen en wat er onderweg is.
+# variables.key (postnl, dhl, dpd, gls), variables.color (r, g, b), variables.pickup (sensor voor "onderweg naar afhaalpunt").
+# Tik toont de inkomende pakketten, lang drukken ververst de gegevens bij de vervoerder.
+carrier:
+  template: glass
+  triggers_update: all
+  show_label: true
+  variables:
+    key: postnl
+    color: 255, 98, 0
+    pickup: onderweg_naar_postnl_punt
+  icon: mdi:package-variant-closed
+  tap_action:
+    action: more-info
+  hold_action:
+    action: javascript
+    haptic: medium
+    javascript: "[[[ hass.callService('button', 'press', { entity_id: `button.buiten_${variables.key}_verversen` }); ]]]"
+  custom_fields:
+    count: |
+      [[[
+        const n = parseInt(states[`sensor.buiten_${variables.key}_inkomende_pakketten`]?.state) || 0;
+        return n ? `${n} ${n === 1 ? 'pakket' : 'pakketten'}` : 'Niets onderweg';
+      ]]]
+  label: |
+    [[[
+      const parts = [];
+      const next = new Date(states[`sensor.buiten_${variables.key}_volgende_bezorging`]?.state);
+      if (!isNaN(next)) {
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const day = new Date(next); day.setHours(0, 0, 0, 0);
+        const diff = Math.round((day - today) / 86400000);
+        const time = next.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+        const when = diff === 0 ? `vandaag ${time}` : diff === 1 ? `morgen ${time}`
+          : next.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+        parts.push(`Volgende: ${when}`);
+      }
+      const ready = parseInt(states[`sensor.buiten_${variables.key}_klaar_voor_afhalen`]?.state) || 0;
+      if (ready) parts.push(`${ready} klaar om af te halen`);
+      const pickup = parseInt(states[`sensor.buiten_${variables.key}_${variables.pickup}`]?.state) || 0;
+      if (pickup) parts.push(`${pickup} naar afhaalpunt`);
+      const out = parseInt(states[`sensor.buiten_${variables.key}_uitgaande_pakketten`]?.state) || 0;
+      if (out) parts.push(`${out} verstuurd`);
+      return parts.join(' · ') || 'Lang drukken om te verversen';
+    ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"i n" "i count" "l l"'
+      - grid-template-columns: auto 1fr
+      - grid-template-rows: auto auto 1fr
+      - column-gap: 12px
+    card:
+      - min-height: 104px
+      - background: |
+          [[[
+            const n = parseInt(states[`sensor.buiten_${variables.key}_inkomende_pakketten`]?.state) || 0;
+            return n ? `linear-gradient(135deg, rgba(${variables.color}, 0.30), rgba(255, 255, 255, 0.04))` : 'rgba(255, 255, 255, 0.05)';
+          ]]]
+    img_cell:
+      - width: 42px
+      - height: 42px
+      - border-radius: 12px
+      - background: '[[[ return `rgba(${variables.color}, 0.25)`; ]]]'
+    icon:
+      - width: 24px
+      - color: '[[[ return `rgb(${variables.color})`; ]]]'
+    name:
+      - font-size: 13px
+      - opacity: 0.8
+    label:
+      - white-space: normal
+      - text-align: left
+      - font-size: 12px
+      - padding-top: 6px
+    custom_fields:
+      count:
+        - justify-self: start
+        - font-size: 18px
+        - font-weight: 700
+
+# Elk pakket dat onderweg is, van alle vervoerders, tot het bezorgd is: variables.parcels, voor parcel_list en parcel_alert.
+# Niet uit de losse entiteit per pakket (sensor.buiten_postnl_pakket_<barcode>, die komt er bij elk pakket bij), maar uit
+# het attribuut parcels van de vaste sensoren per vervoerder: inkomend, onderweg naar een afhaalpunt en klaar om af te
+# halen (dubbele eruit op barcode). Per pakket: carrier (naam en kleur), title, line (status, wanneer, afhaalpunt),
+# detail (de tekst van de vervoerder), url, urgent (vandaag bezorgd of klaar om af te halen) en history (de stappen met
+# date en text, nieuwste eerst: uit history als de vervoerder die vult, anders uit raw.observations van PostNL).
+# Op geplande bezorging.
+parcels:
+  triggers_update: all
+  variables:
+    carriers:
+      - { key: postnl, name: PostNL, color: '255, 98, 0', sensors: [inkomende_pakketten, onderweg_naar_postnl_punt, klaar_voor_afhalen] }
+      - { key: dhl, name: DHL, color: '255, 204, 0', sensors: [inkomende_pakketten, onderweg_naar_servicepoint, klaar_voor_afhalen] }
+      - { key: dpd, name: DPD, color: '220, 0, 50', sensors: [inkomende_pakketten, onderweg_naar_parcelshop, klaar_voor_afhalen] }
+      - { key: gls, name: GLS, color: '60, 110, 200', sensors: [inkomende_pakketten, onderweg_naar_parcelshop, klaar_voor_afhalen] }
+    parcels: |
+      [[[
+        const status = {
+          registered: 'Aangemeld', pre_transit: 'Aangemeld', in_transit: 'Onderweg', out_for_delivery: 'Wordt vandaag bezorgd',
+          to_pickup_point: 'Naar afhaalpunt', ready_for_pickup: 'Klaar om af te halen', exception: 'Probleem', failed: 'Niet bezorgd'
+        };
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const daysFromToday = d => { const day = new Date(d); day.setHours(0, 0, 0, 0); return Math.round((day - today) / 86400000); };
+        // new Date(null) is 1 januari 1970: zonder tijdvak geen datum
+        const when = (from, to) => {
+          const a = from ? new Date(from) : NaN, b = to ? new Date(to) : NaN;
+          if (isNaN(a)) return '';
+          const diff = daysFromToday(a);
+          const time = d => d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+          const date = diff === 0 ? 'vandaag' : diff === 1 ? 'morgen'
+            : a.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+          return `${date} ${time(a)}${isNaN(b) ? '' : `–${time(b)}`}`;
+        };
+        const seen = new Set();
+        const rows = [];
+        for (const c of variables.carriers) {
+          for (const s of c.sensors) {
+            for (const p of states[`sensor.buiten_${c.key}_${s}`]?.attributes?.parcels ?? []) {
+              const id = p.barcode ?? p.url ?? JSON.stringify(p);
+              if (p.delivered || seen.has(id)) continue;
+              seen.add(id);
+              const planned = p.planned_from ? new Date(p.planned_from) : new Date(NaN);
+              const line = [status[p.status] ?? p.status, when(p.planned_from, p.planned_to), p.pickup_point?.name ?? p.pickup_point]
+                .filter(x => x && typeof x === 'string').join(' · ');
+              rows.push({
+                carrier: c,
+                title: p.sender && p.sender !== p.barcode ? p.sender : `${c.name} ${p.barcode ?? ''}`.trim(),
+                line,
+                detail: p.raw_status && p.raw_status !== line ? p.raw_status : '',
+                url: p.url,
+                history: (Array.isArray(p.history) ? p.history : p.raw?.observations ?? [])
+                  .map(h => ({
+                    date: new Date(h.date ?? h.datetime ?? h.timestamp ?? h.observationDate),
+                    text: String(h.description ?? h.text ?? h.raw_status ?? h.status ?? h.message ?? '').trim()
+                  }))
+                  .filter(h => h.text)
+                  .sort((x, y) => (y.date.getTime() || 0) - (x.date.getTime() || 0)),
+                urgent: ['out_for_delivery', 'ready_for_pickup'].includes(p.status) || s === 'klaar_voor_afhalen'
+                  || (!isNaN(planned) && daysFromToday(planned) === 0),
+                planned: planned.getTime() || Infinity
+              });
+            }
+          }
+        }
+        return rows.sort((x, y) => x.planned - y.planned);
+      ]]]
+
+# De pakketten uit "parcels" als lijst, op Huis. Tik op een pakket opent track & trace. Verborgen als er niets onderweg is.
+parcel_list:
+  template: [glass, parcels]
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: none
+  custom_fields:
+    list: |
+      [[[
+        return variables.parcels.map((r, i) => {
+          const open = r.url ? `onclick="window.open('${r.url}', '_blank')"` : '';
+          return `<div ${open} style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:${r.url ? 'pointer' : 'default'};${i ? 'border-top:1px solid rgba(255,255,255,0.06)' : ''}">
+                    <div style="flex:none;width:6px;align-self:stretch;border-radius:3px;background:rgb(${r.carrier.color})"></div>
+                    <div style="min-width:0;text-align:left">
+                      <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.title}</div>
+                      <div style="font-size:12px">${r.carrier.name} · ${r.line}</div>
+                      ${r.detail ? `<div style="font-size:12px;opacity:0.6;white-space:normal">${r.detail}</div>` : ''}
+                    </div>
+                  </div>`;
+        }).join('');
+      ]]]
+  styles:
+    card:
+      - display: '[[[ return variables.parcels.length ? "block" : "none"; ]]]'
+    grid:
+      - grid-template-areas: '"list"'
+    custom_fields:
+      list:
+        - justify-self: stretch
+
+# Melding bovenaan Home zolang er een pakket onderweg is: één pakket met zijn status, of het aantal met per pakket een
+# regel. Het icoon pulseert als er vandaag een komt of er een klaar ligt om af te halen. Tik opent de pop-up #pakketten.
+parcel_alert:
+  template: [alert, parcels]
+  icon: mdi:package-variant-closed
+  variables:
+    color: 255, 176, 96
+    pulse: '[[[ return variables.parcels.some(r => r.urgent); ]]]'
+  tap_action:
+    action: navigate
+    navigation_path: '#pakketten'
+  name: |
+    [[[
+      const rows = variables.parcels;
+      if (rows.length === 1) return `Pakket: ${rows[0].title}`;
+      const today = rows.filter(r => r.urgent).length;
+      return `${rows.length} pakketten onderweg${today ? ` · ${today} vandaag` : ''}`;
+    ]]]
+  label: |
+    [[[
+      const rows = variables.parcels;
+      if (rows.length === 1) return [`${rows[0].carrier.name} · ${rows[0].line}`, rows[0].detail].filter(Boolean).join('<br>');
+      return rows.map(r => `<b>${r.title}</b> · ${r.carrier.name} · ${r.line}`).join('<br>');
+    ]]]
+  styles:
+    card:
+      - display: '[[[ return variables.parcels.length ? "block" : "none"; ]]]'
+    grid:
+      - grid-template-rows: auto auto
+
+# Pop-up #pakketten (opent via de pakketmelding op Home): per pakket de status, wanneer het komt, track & trace en de
+# geschiedenis als tijdlijn, nieuwste stap bovenaan.
+parcel_details:
+  template: [glass, parcels]
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: none
+  custom_fields:
+    list: |
+      [[[
+        const fmt = d => isNaN(d) ? '' : d.toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        if (!variables.parcels.length) return '<div style="opacity:0.6">Geen pakketten onderweg</div>';
+        return variables.parcels.map((r, i) => {
+          const steps = r.history.map((h, j) => `
+            <div style="display:grid;grid-template-columns:14px 1fr;column-gap:10px">
+              <div style="display:flex;flex-direction:column;align-items:center">
+                <div style="width:10px;height:10px;margin-top:4px;border-radius:50%;flex:none;
+                  background:${j === 0 ? `rgb(${r.carrier.color})` : 'rgba(255,255,255,0.3)'}"></div>
+                ${j < r.history.length - 1 ? '<div style="flex:1;width:2px;background:rgba(255,255,255,0.12)"></div>' : ''}
+              </div>
+              <div style="padding-bottom:10px">
+                <div style="font-size:13px;${j === 0 ? 'font-weight:600' : 'opacity:0.85'}">${h.text}</div>
+                <div style="font-size:11px;opacity:0.55">${fmt(h.date)}</div>
+              </div>
+            </div>`).join('');
+          return `<div style="${i ? 'margin-top:16px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.08)' : ''}">
+              <div style="display:flex;align-items:center;gap:10px">
+                <div style="width:6px;align-self:stretch;border-radius:3px;background:rgb(${r.carrier.color})"></div>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.title}</div>
+                  <div style="font-size:13px;opacity:0.85">${r.carrier.name} · ${r.line}</div>
+                </div>
+                ${r.url ? `<div onclick="window.open('${r.url}', '_blank')" style="flex:none;cursor:pointer;padding:6px 12px;border-radius:14px;
+                    font-size:12px;font-weight:600;background:rgba(${r.carrier.color},0.25)">Track & trace</div>` : ''}
+              </div>
+              <div style="margin-top:12px">${steps || '<div style="font-size:13px;opacity:0.6">Nog geen geschiedenis van de vervoerder</div>'}</div>
+            </div>`;
+        }).join('');
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"list"'
+    custom_fields:
+      list:
+        - justify-self: stretch
+        - text-align: left
+
+# Pixel gekotst: tik telt er een bij, lang drukken maakt de laatste ongedaan (na bevestiging).
+# Het label toont hoe vaak het in twee weken gebeurde en wanneer het laatst (uit sensor.pixel_gekotst_momenten van NetDaemon).
+vomit_button:
+  template: glass
+  entity: counter.pixel_gekotst
+  triggers_update:
+    - counter.pixel_gekotst
+    - sensor.pixel_gekotst_momenten
+  name: Pixel gekotst
+  icon: mdi:emoticon-sick-outline
+  show_label: true
+  tap_action:
+    action: perform-action
+    perform_action: counter.increment
+    target:
+      entity_id: counter.pixel_gekotst
+    haptic: success
+  hold_action:
+    action: perform-action
+    perform_action: counter.decrement
+    target:
+      entity_id: counter.pixel_gekotst
+    confirmation:
+      text: De laatste keer gekotst weghalen?
+  label: |
+    [[[
+      const moments = (states['sensor.pixel_gekotst_momenten']?.attributes?.momenten ?? [])
+        .map(x => new Date(x)).filter(d => !isNaN(d));
+      if (!moments.length) return 'Nog nooit gekotst';
+      // Alles wordt bewaard; de kaart telt de laatste twee weken
+      const recent = moments.filter(d => d > Date.now() - 14 * 86400000).length;
+      const last = moments[moments.length - 1];
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const day = new Date(last); day.setHours(0, 0, 0, 0);
+      const diff = Math.round((today - day) / 86400000);
+      const time = last.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+      const when = diff === 0 ? `vandaag ${time}` : diff === 1 ? `gisteren ${time}`
+        : `${last.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
+      return recent ? `${recent}× in 2 weken · laatst ${when}` : `Niet gekotst in de afgelopen 2 weken · laatst ${when}`;
+    ]]]
+  custom_fields:
+    plus: '+1'
+  styles:
+    grid:
+      - grid-template-areas: '"i n plus" "i l plus"'
+      - grid-template-columns: auto 1fr auto
+      - grid-template-rows: 1fr 1fr
+      - column-gap: 12px
+    card:
+      - height: 72px
+      - padding: 10px 14px
+    img_cell:
+      - width: 42px
+      - height: 42px
+      - border-radius: 12px
+      - background: rgba(255, 140, 80, 0.20)
+    icon:
+      - width: 24px
+      - color: '#ff9f5a'
+    name:
+      - justify-self: start
+      - align-self: end
+      - font-size: 14px
+      - font-weight: 600
+    label:
+      - justify-self: start
+      - align-self: start
+      - font-size: 12px
+      - opacity: 0.75
+    custom_fields:
+      plus:
+        - padding: 6px 12px
+        - border-radius: 12px
+        - background: rgba(255, 140, 80, 0.25)
+        - color: '#ffb27a'
+        - font-weight: 700
+
+# Tijdlijn van twee weken: elke dag is een kolom, een stip per keer gekotst op het tijdstip van die dag.
+# Dagen met meldingen worden breder (meer meldingen = breder), zodat de tijden op die dag uit elkaar staan.
+vomit_chart:
+  template:
+    - glass
+    - timeline_overlay
+  triggers_update:
+    - sensor.pixel_gekotst_momenten
+  show_icon: false
+  show_name: false
+  # Tik = schermvullend en liggend, met inzoomen (stuk selecteren, knijpen, scrollen) en schuiven door alle geschiedenis
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        (variables.open_timeline ?? window.huisOpenTimeline)({ title: '🤮 Pixel gekotst', defaultDays: 14,
+          lanes: [{ name: 'Gekotst', color: '#ff9f5a', points: (window.huisVomitMoments ?? []).map(t => ({ t })) }] });
+      ]]]
+  custom_fields:
+    chart: |
+      [[[
+        // big = schermvullend: alles groter, en de grafiek vult de hoogte
+        const render = big => {
+        const z = big ? 1.7 : 1;
+        const moments = (states['sensor.pixel_gekotst_momenten']?.attributes?.momenten ?? [])
+          .map(x => new Date(x)).filter(d => !isNaN(d));
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const key = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+        const byDay = {};
+        for (const m of moments) (byDay[key(m)] ??= []).push(m);
+
+        let cols = '', dotIndex = 0;
+        for (let i = 13; i >= 0; i--) {
+          const d = new Date(today); d.setDate(d.getDate() - i);
+          const list = (byDay[key(d)] ?? []).sort((a, b) => a - b);
+          const n = list.length;
+          const weekend = d.getDay() === 0 || d.getDay() === 6;
+          const isToday = i === 0;
+
+          // Hulplijnen om 6, 12 en 18 uur op dagen met meldingen (met cijfers als de dag breed genoeg is)
+          let ticks = '';
+          if (n) for (const h of [6, 12, 18]) {
+            ticks += `<div style="position:absolute;left:${h / 24 * 100}%;top:${18 * z}px;bottom:${22 * z}px;border-left:1px dotted rgba(255,255,255,0.18)"></div>
+              ${n > 1 || big ? `<div style="position:absolute;left:${h / 24 * 100}%;bottom:${22 * z}px;transform:translateX(-50%);font-size:${8 * z}px;opacity:0.45">${h}</div>` : ''}`;
+          }
+
+          // Een stip per keer, de tijd er afwisselend boven en onder zodat ze niet over elkaar vallen
+          let dots = '';
+          list.forEach(m => {
+            const pos = (m.getHours() * 60 + m.getMinutes()) / 1440 * 100;
+            const time = m.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+            const above = dotIndex++ % 2 === 0;
+            // Aan de rand van de dag naar binnen uitlijnen, zodat de tijd niet over de buurdag valt
+            const shift = pos < 18 ? '-6px' : pos > 82 ? 'calc(-100% + 6px)' : '-50%';
+            dots += `<div title="${d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })} ${time}"
+                style="position:absolute;left:${pos}%;top:50%;width:${12 * z}px;height:${12 * z}px;margin:${-6 * z}px 0 0 ${-6 * z}px;border-radius:50%;
+                background:#ff9f5a;box-shadow:0 0 10px rgba(255,140,80,0.8)"></div>
+              <div style="position:absolute;left:${pos}%;top:${above ? `calc(50% - ${22 * z}px)` : `calc(50% + ${10 * z}px)`};transform:translateX(${shift});
+                font-size:${10 * z}px;font-weight:600;color:#ffcfa8;white-space:nowrap">${time}</div>`;
+          });
+
+          // Lege dagen zijn smal: alleen maandag krijgt een label, zodat je de weken ziet
+          const label = n || isToday || (d.getDay() === 1 && i > 1)
+            ? `${d.toLocaleDateString('nl-NL', { weekday: 'short' })} ${d.getDate()}`
+            : '';
+          cols += `<div style="flex:${n ? 4 + (n - 1) * 3 : 1} 1 0;min-width:0;position:relative;
+              border-left:1px solid rgba(255,255,255,0.07);
+              background:${n ? 'rgba(255,140,80,0.10)' : weekend ? 'rgba(255,255,255,0.03)' : 'transparent'}">
+              ${ticks}${dots}
+              <div style="position:absolute;left:0;right:0;bottom:2px;text-align:center;font-size:${(n ? 11 : 9) * z}px;
+                white-space:nowrap;overflow:${n ? 'hidden' : 'visible'};${isToday ? 'font-weight:700;color:var(--accent-color)' : `opacity:${n ? 0.9 : 0.5}`}">${isToday && !n ? 'nu' : label}</div>
+            </div>`;
+        }
+
+        const total = moments.length;
+        const header = `<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+            <span style="font-size:${13 * z}px;opacity:0.8">Laatste 2 weken${big ? ' · Pixel gekotst' : ''}</span>
+            <span style="font-size:${13 * z}px;font-weight:600;${big ? 'margin-right:130px' : ''}">${total ? `${total}× gekotst` : 'Niet gekotst 🎉'}</span></div>`;
+        return `${header}<div style="display:flex;height:${big ? 'calc(100% - 44px)' : '120px'};border-radius:12px;overflow:hidden;background:rgba(0,0,0,0.15)">${cols}</div>`;
+        };
+        // Alle momenten voor de schermvullende weergave (tap_action), ook ouder dan twee weken
+        window.huisVomitMoments = (states['sensor.pixel_gekotst_momenten']?.attributes?.momenten ?? [])
+          .map(x => new Date(x).getTime()).filter(t => !isNaN(t));
+        return render(false);
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"chart"'
+    card:
+      - padding: 12px 14px
+      - cursor: pointer
+    custom_fields:
+      chart:
+        - width: 100%
+        - text-align: left
+
+# Opvallende melding op Home: gekleurde rand met gloed, groot icoon, titel en uitleg.
+# variables.color (r, g, b) en variables.pulse (true = het icoon pulseert, voor wat nu echt aandacht vraagt).
+alert:
+  template: glass
+  triggers_update: all
+  show_label: true
+  variables:
+    color: 56, 189, 248
+    pulse: false
+    # Tijdens date night blijft een melding weg, behalve als hij echt belangrijk is (critical: true)
+    critical: false
+  styles:
+    grid:
+      - grid-template-areas: '"i n side" "i l side"'
+      - grid-template-columns: auto 1fr auto
+      # Rijen op maat (niet 1fr 1fr): een label dat over meer regels loopt maakte anders ook de rij van de titel even hoog, en de kaart veel te groot
+      - grid-template-rows: auto auto
+      - align-content: center
+      - column-gap: 14px
+    card:
+      - --alert-rgb: '[[[ return variables.color; ]]]'
+      - display: '[[[ return states["input_boolean.datenight"]?.state === "on" && !variables.critical ? "none" : "grid"; ]]]'
+      - min-height: 84px
+      - padding: 12px 16px
+      - background: '[[[ return `linear-gradient(135deg, rgba(${variables.color}, 0.28), rgba(${variables.color}, 0.08))`; ]]]'
+      - border: '[[[ return `1px solid rgba(${variables.color}, 0.55)`; ]]]'
+      - box-shadow: '[[[ return `0 0 24px rgba(${variables.color}, 0.25)`; ]]]'
+    img_cell:
+      - width: 52px
+      - height: 52px
+      - border-radius: 50%
+      - background: '[[[ return `rgba(${variables.color}, 0.30)`; ]]]'
+      - animation: '[[[ return variables.pulse ? "alert-pulse 1.6s ease-in-out infinite" : "none"; ]]]'
+    icon:
+      - width: 28px
+      - color: '[[[ return `rgb(${variables.color})`; ]]]'
+    name:
+      - justify-self: start
+      - align-self: end
+      - font-size: 16px
+      - font-weight: 700
+      - white-space: normal
+      - text-align: left
+    label:
+      - justify-self: start
+      - align-self: start
+      - font-size: 13px
+      - opacity: 0.85
+      - white-space: normal
+      - text-align: left
+    custom_fields:
+      side:
+        - align-self: center
+        - text-align: right
+  # De kleur gaat als CSS-variabele naar de gloed: in extra_styles zijn de variables van button-card niet beschikbaar
+  extra_styles: |
+    @keyframes alert-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(var(--alert-rgb), 0.6); }
+      50% { box-shadow: 0 0 0 10px rgba(var(--alert-rgb), 0); }
+    }
+
+# Wasmachine bezig: fase (Wassen, Spoelen, Centrifugeren...), programma, voortgangsring en hoe lang nog.
+# Tik opent de wasmachine-pop-up op Huishouden.
+washer_live:
+  template: alert
+  entity: sensor.badkamer_wasmachine_machinestatus
+  variables:
+    color: |
+      [[[ return entity?.state === 'pause' ? '255, 176, 96' : '56, 189, 248'; ]]]
+  show_icon: false
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/huishouden#wasmachine
+  name: |
+    [[[
+      if (entity?.state === 'pause') return 'Wasmachine gepauzeerd';
+      const phase = states['sensor.badkamer_wasmachine_voortgang'];
+      const text = phase && !['unknown', 'unavailable', 'idle'].includes(phase.state) ? hass.formatEntityState(phase) : '';
+      return text ? `Wasmachine · ${text}` : 'Wasmachine draait';
+    ]]]
+  label: |
+    [[[
+      const parts = [];
+      const program = states['select.badkamer_wasmachine_programma'];
+      if (program && !['unknown', 'unavailable'].includes(program.state)) parts.push(hass.formatEntityState(program));
+      const temp = states['select.badkamer_wasmachine_wastemperatuur']?.state;
+      if (/^\d+$/.test(temp ?? '')) parts.push(`${temp}°`);
+      const spin = states['select.badkamer_wasmachine_centrifugesnelheid']?.state;
+      if (/^\d+$/.test(spin ?? '')) parts.push(`${spin} toeren`);
+      const end = new Date(states['sensor.badkamer_wasmachine_geschatte_eindtijd']?.state);
+      if (!isNaN(end)) parts.push(`klaar om ${end.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}`);
+      return parts.join(' · ');
+    ]]]
+  custom_fields:
+    i: |
+      [[[
+        const pct = Math.min(100, parseFloat(states['sensor.badkamer_wasmachine_voortgangspercentage']?.state) || 0);
+        const rgb = entity?.state === 'pause' ? '255, 176, 96' : '56, 189, 248';
+        return `<div style="width:56px;height:56px;border-radius:50%;background:conic-gradient(rgb(${rgb}) ${pct * 3.6}deg, rgba(255,255,255,0.10) 0);
+            display:flex;align-items:center;justify-content:center">
+            <div style="width:44px;height:44px;border-radius:50%;background:#121828;display:flex;align-items:center;justify-content:center;
+              font-size:14px;font-weight:700">${Math.round(pct)}%</div></div>`;
+      ]]]
+    side: |
+      [[[
+        const left = parseFloat(states['sensor.badkamer_wasmachine_resterende_tijd']?.state);
+        if (isNaN(left)) return '';
+        const h = Math.floor(left / 60), m = Math.round(left % 60);
+        const text = h ? `${h}:${String(m).padStart(2, '0')}` : `${m} min`;
+        return `<div style="font-size:11px;opacity:0.75">nog</div><div style="font-size:24px;font-weight:700;line-height:1.1">${text}</div>`;
+      ]]]
+  styles:
+    grid:
+      - grid-template-areas: '"i n side" "i l side"'
+    custom_fields:
+      i:
+        - align-self: center
+
+# De was hangt buiten: hoe lang al, en rood met pulserend icoon als er regen verwacht wordt.
+# Tik = binnengehaald (na bevestiging).
+laundry_outside:
+  template: alert
+  entity: input_boolean.laundryhangingoutside
+  icon: mdi:tshirt-crew-outline
+  variables:
+    color: |
+      [[[ return states['binary_sensor.weer_thuis_neerslag_verwacht']?.state === 'on' ? '255, 107, 107' : '74, 222, 128'; ]]]
+    pulse: |
+      [[[ return states['binary_sensor.weer_thuis_neerslag_verwacht']?.state === 'on'; ]]]
+  tap_action:
+    action: perform-action
+    perform_action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.laundryhangingoutside
+    confirmation:
+      text: Is de was binnengehaald?
+  name: |
+    [[[
+      return states['binary_sensor.weer_thuis_neerslag_verwacht']?.state === 'on'
+        ? 'Regen verwacht, haal de was binnen!' : 'De was hangt buiten';
+    ]]]
+  label: |
+    [[[
+      const since = new Date(entity?.last_changed);
+      const minutes = Math.max(0, Math.round((Date.now() - since) / 60000));
+      const time = since.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+      const duration = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} uur${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+      return `Sinds ${time} (${duration}) · tik als hij binnen is`;
+    ]]]
+
+# Iemand is aan het douchen: opvallende melding op Home zolang input_boolean.douchen aan staat (tenzij voor vandaag uitgezet).
+# Tik zet de melding voor vandaag uit (reset om middernacht); vasthouden opent Badkamer.
+shower_alert:
+  template: alert
+  entity: input_boolean.douchen
+  icon: mdi:shower-head
+  variables:
+    color: 56, 189, 248
+    pulse: true
+  tap_action:
+    action: perform-action
+    perform_action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.douchen_melding_vandaag_uit
+    confirmation:
+      text: Douchen-melding voor vandaag uitzetten?
+  hold_action:
+    action: navigate
+    navigation_path: "#badkamer"
+  name: Iemand is aan het douchen
+  label: |
+    [[[
+      const since = new Date(entity?.last_changed);
+      const minutes = isNaN(since) ? null : Math.max(0, Math.round((Date.now() - since) / 60000));
+      const time = isNaN(since) ? '' : since.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+      const duration = minutes === null ? '' : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} uur${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+      return time ? `Sinds ${time} (${duration}) · tik om vandaag uit te zetten` : 'Tik om melding voor vandaag uit te zetten';
+    ]]]
+  custom_fields:
+    side: |
+      [[[
+        return '<span style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:14px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.24);font-size:12.5px;font-weight:700;color:#f2f4f8">Vandaag uit</span>';
+      ]]]
+
+# Batterij onder 10%: per apparaat een rode melding (via auto-entities, alleen als er een is).
+battery_alert:
+  template: alert
+  variables:
+    color: 255, 107, 107
+    pulse: true
+  icon: mdi:battery-alert-variant-outline
+  tap_action:
+    action: more-info
+  name: |
+    [[[
+      const name = (entity?.attributes?.friendly_name ?? entity?.entity_id ?? '')
+        .replace(/\s*(battery( level)?|batterij\+?|accu)\s*$/i, '');
+      return `${name}: batterij bijna leeg`;
+    ]]]
+  label: |
+    [[[
+      const type = entity?.attributes?.battery_type;
+      return `Nog ${Math.round(parseFloat(entity?.state))}% · ${type ? `vervang de ${type}` : 'opladen of vervangen'}`;
+    ]]]
+
+# Problemen met de spullen van Pixel (voerbak, fontein) in één melding. Tik gaat naar de Pixel-pagina.
+pixel_alert:
+  template: alert
+  icon: mdi:cat
+  variables:
+    color: |
+      [[[
+        const food = states['sensor.zedar_a600_food_storage_status']?.state;
+        const urgent = (food && !['full', 'unknown', 'unavailable'].includes(food)) || states['binary_sensor.zedar_a600_feed_block_status']?.state === 'on';
+        return urgent ? '255, 107, 107' : '255, 176, 96';
+      ]]]
+    pulse: |
+      [[[
+        const food = states['sensor.zedar_a600_food_storage_status']?.state;
+        return (food && !['full', 'unknown', 'unavailable'].includes(food)) || states['binary_sensor.zedar_a600_feed_block_status']?.state === 'on';
+      ]]]
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/pixel
+  name: |
+    [[[
+      const issues = [];
+      const food = states['sensor.zedar_a600_food_storage_status']?.state;
+      if (food && !['full', 'unknown', 'unavailable'].includes(food)) issues.push('Voer bijna op');
+      if (states['binary_sensor.zedar_a600_feed_block_status']?.state === 'on') issues.push('Voer zit vast');
+      if (states['switch.snow_automatic_pet_water_fountain_schakelaar']?.state === 'off') issues.push('Fontein staat uit');
+      if (parseFloat(states['sensor.snow_automatic_pet_water_fountain_water_pump_duration']?.state) <= 0) issues.push('Waterbak schoonmaken');
+      if (parseFloat(states['sensor.snow_automatic_pet_water_fountain_filter_days']?.state) <= 0) issues.push('Filter vervangen');
+      return issues.length ? `Pixel: ${issues.join(', ').toLowerCase().replace(/^./, c => c.toUpperCase())}` : 'Pixel heeft alles';
+    ]]]
+  label: |
+    [[[
+      const food = states['sensor.zedar_a600_food_storage_status']?.state;
+      if ((food && !['full', 'unknown', 'unavailable'].includes(food)) || states['binary_sensor.zedar_a600_feed_block_status']?.state === 'on')
+        return 'Kijk bij de voerbak · tik voor details';
+      return 'Tik om het af te vinken bij Pixel';
+    ]]]
+
+# De luchtontvochtiger heeft aandacht nodig: de tank is vol of hij meldt een storing (een van de zeven "Probleem"-sensoren). Tik opent de
+# bediening (pop-up #luchtontvochtiger) op Huis.
+dehumidifier_alert:
+  template: alert
+  icon: mdi:water-alert-outline
+  variables:
+    pulse: true
+    color: |
+      [[[
+        const B = 'luchtontvochtiger';
+        const fault = ['', '_2', '_3', '_4', '_5', '_6', '_7'].some(n => states[`binary_sensor.${B}_probleem${n}`]?.state === 'on');
+        return fault ? '255, 107, 107' : '255, 176, 96';
+      ]]]
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/huishouden#luchtontvochtiger
+  name: |
+    [[[
+      const B = 'luchtontvochtiger';
+      const tank = states[`binary_sensor.${B}_tank_full`]?.state === 'on';
+      const fault = ['', '_2', '_3', '_4', '_5', '_6', '_7'].some(n => states[`binary_sensor.${B}_probleem${n}`]?.state === 'on');
+      if (tank && fault) return 'Luchtontvochtiger: tank vol en storing';
+      return fault ? 'Luchtontvochtiger: storing' : 'Luchtontvochtiger: tank vol';
+    ]]]
+  label: |
+    [[[
+      const B = 'luchtontvochtiger';
+      return states[`binary_sensor.${B}_tank_full`]?.state === 'on' ? 'Leeg de tank en zet hem terug · tik voor de bediening' : 'Tik voor de bediening';
+    ]]]
+
+# Er staat een raam open (er zijn geen raamsensoren: het staat aan met de knoppen bij Huis, zie de pop-up #ramen). Eén melding voor alle ramen die
+# open staan: welke en hoe lang; tik opent de pop-up #ramen met alle ramen, waar je ze dicht doet. Rood als NetDaemon (WindowMonitor) adviseert
+# liever dicht (regen, wind, beestjes), anders oranje.
+window_alert:
+  template: alert
+  icon: mdi:window-open-variant
+  variables:
+    pulse: |
+      [[[ return ['dicht', 'weg'].includes(states['sensor.raam_advies']?.attributes.sleutel); ]]]
+    color: |
+      [[[ return ['dicht', 'weg'].includes(states['sensor.raam_advies']?.attributes.sleutel) ? '255, 107, 107' : '255, 176, 96'; ]]]
+  name: |
+    [[[
+      const windows = { woonkamer_tv: 'Woonkamer bij de tv', woonkamer_tafel: 'Woonkamer bij de tafel', slaapkamer: 'Slaapkamer' };
+      const open = Object.entries(windows).filter(([key]) => states[`input_boolean.raam_${key}`]?.state === 'on');
+      return open.length === 1 ? `Raam open: ${open[0][1]}` : `${open.length} ramen open`;
+    ]]]
+  label: |
+    [[[
+      const windows = { woonkamer_tv: 'Woonkamer bij de tv', woonkamer_tafel: 'Woonkamer bij de tafel', slaapkamer: 'Slaapkamer' };
+      const open = Object.entries(windows).filter(([key]) => states[`input_boolean.raam_${key}`]?.state === 'on')
+        .map(([key, name]) => ({ name, since: new Date(states[`input_boolean.raam_${key}`].last_changed) }));
+      const duration = since => { const min = Math.max(0, Math.round((Date.now() - since) / 60000)); return min < 60 ? `${min} min` : `${Math.floor(min / 60)} u ${min % 60} min`; };
+      const advice = states['sensor.raam_advies']?.attributes;
+      const parts = [];
+      if (open.length === 1) parts.push(`Sinds ${open[0].since.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })} · ${duration(open[0].since)}`);
+      else parts.push(open.map(w => `${w.name} ${duration(w.since)}`).join(' · '));
+      if (advice?.sleutel === 'weg') parts.push('er is niemand thuis');
+      else if (advice?.sleutel === 'dicht' && advice.redenen?.length) parts.push(advice.redenen[0]);
+      parts.push('tik voor alle ramen');
+      return parts.join(' · ');
+    ]]]
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/huishouden#ramen
+
+# De pagina Besparing (www/besparing.js, het element huis-besparing): wat de zonnepanelen opleveren, wanneer je stroom afneemt en wat de wasmachine op een
+# ander moment had gescheeld, uit de uurstatistieken van Home Assistant. Het element haalt alles zelf op. ?v= ophogen na een wijziging van besparing.js.
+besparing_pagina:
+  template: glass
+  show_icon: false
+  show_name: false
+  show_label: false
+  variables:
+    accent: '#ffc83d'
+  tap_action:
+    action: none
+  hold_action:
+    action: none
+  custom_fields:
+    inhoud: |
+      [[[
+        // De module definieert het element; tot hij geladen is staat er een lege plek
+        if (!window.huisBesparing) window.huisBesparing = import('/local/huis/besparing.js?v=5').catch(() => { window.huisBesparing = null; });
+        return '<huis-besparing></huis-besparing>';
+      ]]]
+  styles:
+    card:
+      - padding: 14px
+      - cursor: default
+    grid:
+      - grid-template-areas: '"inhoud"'
+      - grid-template-columns: 1fr
+    custom_fields:
+      inhoud:
+        - width: 100%
+        - min-width: 0
+
+# Een adventskalender is om 21:00 nog niet geopend: sensor.advent_kalenders van NetDaemon (AdventCalendars) staat dan tot middernacht op "melding".
+# Tik opent de lijst (pagina Advent). Oranje, en pulserend, omdat er nog iets te doen is voor het einde van de dag.
+advent_alert:
+  template: alert
+  entity: sensor.advent_kalenders
+  icon: mdi:calendar-alert
+  variables:
+    color: 255, 176, 96
+    pulse: true
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/advent
+  name: |
+    [[[
+      const open = entity?.attributes?.open ?? 0;
+      return open === 1 ? 'Nog 1 adventskalender niet geopend' : `Nog ${open} adventskalenders niet geopend`;
+    ]]]
+  label: |
+    [[[
+      const names = (entity?.attributes?.kalenders ?? []).filter(c => !c.geopend).map(c => c.naam);
+      return `${names.join(', ')} · open ze vandaag nog, tik voor de lijst`;
+    ]]]
+
+# De lijst met adventskalenders (www/advent.js, het element huis-advent): leest sensor.advent_kalenders van NetDaemon (AdventCalendars) en stuurt
+# afvinken, toevoegen en verwijderen terug via de helpers input_text.advent_opdracht, advent_url, advent_naam en input_button.advent_toevoegen.
+# Het element houdt zelf zijn gegevens bij, dus de kaart hoeft nergens op te reageren. ?v= ophogen na een wijziging van advent.js.
+advent_lijst:
+  template: glass
+  show_icon: false
+  show_name: false
+  show_label: false
+  variables:
+    accent: '#ffc83d'
+  tap_action:
+    action: none
+  hold_action:
+    action: none
+  custom_fields:
+    lijst: |
+      [[[
+        // De module definieert het element; tot hij geladen is staat er een lege plek
+        if (!window.huisAdvent) window.huisAdvent = import('/local/huis/advent.js?v=7').catch(() => { window.huisAdvent = null; });
+        return '<huis-advent></huis-advent>';
+      ]]]
+  styles:
+    card:
+      - padding: 14px
+      - cursor: default
+    grid:
+      - grid-template-areas: '"lijst"'
+      - grid-template-columns: 1fr
+    custom_fields:
+      lijst:
+        - width: 100%
+        - min-width: 0
+
+# WiFi-netwerken met QR-codes (www/wifi.js, element huis-wifi): leest live gegevens uit ASUS Router Studio via
+# sensor.wifi_netwerken (NetDaemon WifiNetworks) en vernieuwt bij aanklikken via input_button.wifi_vernieuwen.
+# Standaard ingeklapt tot alleen de knop "WiFi"; ?v= ophogen na een wijziging van wifi.js.
+wifi_qr:
+  template: glass
+  show_icon: false
+  show_name: false
+  show_label: false
+  variables:
+    accent: '#5b9dff'
+  tap_action:
+    action: none
+  hold_action:
+    action: none
+  custom_fields:
+    wifi: |
+      [[[
+        if (!window.huisWifi) window.huisWifi = import('/local/huis/wifi.js?v=1').catch(() => { window.huisWifi = null; });
+        return '<huis-wifi></huis-wifi>';
+      ]]]
+  styles:
+    card:
+      - padding: 12px 14px
+      - cursor: default
+    grid:
+      - grid-template-areas: '"wifi"'
+      - grid-template-columns: 1fr
+    custom_fields:
+      wifi:
+        - width: 100%
+        - min-width: 0
+
+# Er staan open issues of pull requests in een van de GitHub-repositories (sensor.git_open_items, zie ha/template.yaml). Eén melding voor alle
+# repositories; tik opent het overzicht op de pagina Vincent. Oranje bij open issues, paars als er alleen pull requests wachten.
+git_alert:
+  template: alert
+  entity: sensor.git_open_items
+  icon: mdi:github
+  variables:
+    color: |
+      [[[ return (entity?.attributes?.repos ?? []).some(r => r.issues > 0) ? '255, 176, 96' : '139, 140, 255'; ]]]
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/vincent
+  name: |
+    [[[
+      const open = (entity?.attributes?.repos ?? []).filter(r => r.issues + r.prs > 0);
+      const issues = open.reduce((n, r) => n + r.issues, 0);
+      const prs = open.reduce((n, r) => n + r.prs, 0);
+      const what = [issues && `${issues} open ${issues === 1 ? 'issue' : 'issues'}`, prs && `${prs} ${prs === 1 ? 'pull request' : 'pull requests'}`]
+        .filter(Boolean).join(' en ');
+      const short = r => r.naam.replace(/^HomeAssis(ta|a)nt/i, '') || r.naam;
+      return open.length === 1 ? `${short(open[0])}: ${what}` : `Git: ${what}`;
+    ]]]
+  label: |
+    [[[
+      const open = (entity?.attributes?.repos ?? []).filter(r => r.issues + r.prs > 0);
+      if (open.length === 1) return 'Tik voor het overzicht van de repositories';
+      const short = r => r.naam.replace(/^HomeAssis(ta|a)nt/i, '') || r.naam;
+      return open.map(r => `${short(r)}: ${[r.issues && `${r.issues} ${r.issues === 1 ? 'issue' : 'issues'}`, r.prs && `${r.prs} PR`].filter(Boolean).join(', ')}`).join(' · ');
+    ]]]
+
+# Eén knop per ruimte in de pop-up #ramen (entity: input_boolean.raam_<ruimte>, name: de ruimte). Tik als het raam open gaat; tik en bevestig
+# als het dicht is. Open: oranje, met sinds wanneer en hoe lang.
+window_button:
+  template: action
+  triggers_update: all
+  show_label: true
+  icon: mdi:window-closed-variant
+  styles:
+    grid:
+      - grid-template-areas: '"i" "n" "l"'
+      - row-gap: 4px
+    card:
+      - height: 108px
+    label:
+      - justify-self: center
+      - font-size: 11px
+      - text-align: center
+      - white-space: normal
+  label: |
+    [[[
+      if (entity.state !== 'on') return 'Dicht';
+      const since = new Date(entity.last_changed);
+      const min = Math.max(0, Math.round((Date.now() - since) / 60000));
+      const duration = min < 60 ? `${min} min` : `${Math.floor(min / 60)} u ${min % 60} min`;
+      return `Open sinds ${since.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })} · ${duration}`;
+    ]]]
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        if (entity.state === 'on') {
+          if (!window.confirm(`Is het ${String(entity.attributes.friendly_name).toLowerCase()} dicht?`)) return;
+          hass.callService('input_boolean', 'turn_off', { entity_id: entity.entity_id });
+        } else {
+          hass.callService('input_boolean', 'turn_on', { entity_id: entity.entity_id });
+        }
+      ]]]
+  state:
+    - operator: template
+      value: "[[[ return entity.state === 'on'; ]]]"
+      icon: mdi:window-open-variant
+      styles:
+        card:
+          - background: rgba(255, 176, 96, 0.22)
+          - border: 1.5px solid rgba(255, 176, 96, 0.7)
+
+# Stroom extreem duur of negatief, met dezelfde grenzen als de melding van NetDaemon (Alarm.cs): boven € 0,55 of onder € 0.
+# Toont de prijs nu en tot hoe laat het zo blijft (uit hourly_prices). Tik gaat naar de prijzen.
+price_alert:
+  template: alert
+  entity: sensor.anwb_electricity_all_in_price_current
+  variables:
+    color: |
+      [[[ return parseFloat(entity?.state) < 0 ? '56, 189, 248' : '255, 107, 107'; ]]]
+    pulse: true
+  icon: |
+    [[[ return parseFloat(entity?.state) < 0 ? 'mdi:cash-minus' : 'mdi:flash-alert'; ]]]
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/energie_prijs
+  name: |
+    [[[
+      const price = parseFloat(entity?.state);
+      const euro = `€ ${price.toFixed(2).replace('.', ',')}`;
+      return price < 0 ? `Stroom is negatief: ${euro}` : `Stroom is extreem duur: ${euro}`;
+    ]]]
+  label: |
+    [[[
+      const price = parseFloat(entity?.state);
+      const negative = price < 0;
+      const extreme = v => negative ? v < 0 : v > 0.55;
+      // Tot wanneer: de uren vanaf nu waarin de prijs over de grens blijft
+      const hours = Object.entries(entity?.attributes?.hourly_prices ?? {})
+        .map(([t, p]) => [new Date(t), parseFloat(p.all_in_price)])
+        .filter(([t, v]) => !isNaN(t) && !isNaN(v))
+        .sort((a, b) => a[0] - b[0]);
+      const now = new Date();
+      let until = null;
+      for (const [t, v] of hours) {
+        if (t.getTime() + 3600000 <= now.getTime()) continue;
+        if (!extreme(v)) break;
+        until = new Date(t.getTime() + 3600000);
+      }
+      const advice = negative ? 'Verbruik nu, terugleveren kost geld' : 'Stel grote verbruikers uit';
+      return until ? `${advice} · tot ${until.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}` : advice;
+    ]]]
+
+# Hoog stroomverbruik: NetDaemon (Alarm) zet sensor.hoog_stroomverbruik aan zodra er 10 minuten meer dan 2000 W wordt
+# verbruikt, en uit als het 2 minuten onder de grens is. Toont het vermogen van nu, sinds wanneer, en wat het per uur kost.
+usage_alert:
+  template: alert
+  entity: sensor.hoog_stroomverbruik
+  triggers_update:
+    - sensor.hoog_stroomverbruik
+    - sensor.slimme_meter_active_power
+    - sensor.anwb_electricity_all_in_price_current
+  variables:
+    color: 251, 146, 60
+    pulse: true
+  icon: mdi:flash-alert
+  tap_action:
+    action: navigate
+    navigation_path: /dashboard-huis/energie-verbruik
+  name: |
+    [[[
+      const w = parseFloat(states['sensor.slimme_meter_active_power']?.state) || 0;
+      return `Hoog stroomverbruik: ${(w / 1000).toFixed(1).replace('.', ',')} kW`;
+    ]]]
+  label: |
+    [[[
+      const since = entity?.attributes?.sinds ? new Date(entity.attributes.sinds) : null;
+      const w = parseFloat(states['sensor.slimme_meter_active_power']?.state) || 0;
+      const price = parseFloat(states['sensor.anwb_electricity_all_in_price_current']?.state);
+      const parts = [];
+      if (since) parts.push(`al sinds ${since.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}`);
+      if (!isNaN(price)) parts.push(`kost nu € ${(w / 1000 * price).toFixed(2).replace('.', ',')} per uur`);
+      parts.push('tik voor de grootste verbruikers');
+      return parts.join(' · ');
+    ]]]
+
+# Status van de Peugeot 2008 (Stellantis, entiteiten buiten_peugeot_2008_*): of hij op slot en dicht staat (of wat openstaat),
+# de tank en het bereik, waar hij staat en wanneer de beurt komt. Tik opent een venster met alle acties die deze auto kent
+# (vergrendelen, ontgrendelen, lichten, toeter, ...); NetDaemon (CarMonitor) stuurt de meldingen.
+car_status:
+  template: glass
+  entity: device_tracker.buiten_peugeot_2008_voertuig
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        window.huisActieOpen = cfg => {
+          document.getElementById('huis-actie')?.remove();
+          const hass = document.querySelector('home-assistant').hass;
+          const el = document.createElement('div');
+          el.id = 'huis-actie';
+          el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,8,16,0.8);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+          const buttons = (cfg.actions ?? []).map((a, i) => `<span data-i="${i}" style="cursor:pointer;text-align:center;padding:14px 8px;border-radius:16px;font-weight:600;font-size:13px;
+              background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12)"><ha-icon icon="${a.icon}" style="--mdc-icon-size:26px;display:block;margin:0 auto 4px;color:${a.color ?? '#ffb060'}"></ha-icon>${a.label}</span>`).join('');
+          const rows = (cfg.rows ?? []).filter(r => r[1] != null && r[1] !== '').map(r => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,0.08)"><span style="opacity:.75">${r[0]}</span><b>${r[1]}</b></div>`).join('');
+          el.innerHTML = `<div style="width:min(520px,100%);max-height:88vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:18px 20px 22px;color:#f2f4f8;font-size:14px;line-height:1.45;text-align:left">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <div><div style="font-size:18px;font-weight:700">${cfg.title}</div><div style="opacity:.7;font-size:13px">${cfg.subtitle ?? ''}</div></div>
+                <span data-close style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
+              ${buttons ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:14px">${buttons}</div>` : ''}
+              ${rows}
+              <div style="margin-top:14px"><span data-more style="cursor:pointer;display:inline-block;padding:7px 16px;border-radius:14px;background:rgba(122,162,255,0.2);border:1px solid rgba(147,178,255,0.4);font-weight:600">Alle gegevens en de locatie</span></div>
+            </div>`;
+          document.body.appendChild(el);
+          el.addEventListener('click', e => {
+            const target = e.target.closest('[data-i],[data-close],[data-more]');
+            if (e.target === el || target?.hasAttribute('data-close')) return el.remove();
+            if (target?.hasAttribute('data-more')) { el.remove(); const ev = new Event('hass-more-info', { bubbles: true, composed: true }); ev.detail = { entityId: cfg.entity }; document.querySelector('home-assistant').dispatchEvent(ev); return; }
+            if (!target) return;
+            const a = cfg.actions[+target.dataset.i];
+            if (a.confirm && !window.confirm(a.confirm)) return;
+            if (a.run) window.huisTelefoon?.[a.run]?.();
+            else hass.callService(a.domain ?? 'button', a.service ?? 'press', { entity_id: a.entity });
+            target.style.borderColor = '#4ade80';
+            target.insertAdjacentHTML('beforeend', '<div style="font-size:11px;color:#4ade80">✓ Verstuurd</div>');
+          });
+        };
+        const st = id => states[id]?.state;
+        const p = 'button.buiten_peugeot_2008_';
+        const all = [
+          ['deuren_vergrendelen', 'Vergrendel', 'mdi:car-door-lock', null],
+          ['deuren_ontgrendelen', 'Ontgrendel', 'mdi:car-door-lock-open', 'De deuren van de auto ontgrendelen?'],
+          ['lichten', 'Lichten', 'mdi:car-light-high', null],
+          ['toeter', 'Toeter', 'mdi:bullhorn', 'De toeter van de auto laten klinken?'],
+          ['wakker_worden', 'Wakker worden', 'mdi:sleep-off', null],
+          ['start_voorconditioneren', 'Voorverwarmen starten', 'mdi:fan', null],
+          ['stop_voorconditioneren', 'Voorverwarmen stoppen', 'mdi:fan-off', null],
+          ['start_laden', 'Laden starten', 'mdi:ev-plug-type2', null],
+          ['stop_laden', 'Laden stoppen', 'mdi:power-plug-off', null]
+        ];
+        // Alleen wat deze auto kan: een knop die niet beschikbaar is (een benzineauto kan niet laden) blijft weg
+        const actions = all.filter(([key]) => st(p + key) && st(p + key) !== 'unavailable')
+          .map(([key, label, icon, confirm]) => ({ entity: p + key, label, icon, confirm }));
+        const num = id => { const v = parseFloat(st(id)); return isNaN(v) ? null : v; };
+        window.huisActieOpen({
+          title: 'Peugeot 2008', subtitle: 'Wat wil je met de auto doen?', entity: 'device_tracker.buiten_peugeot_2008_voertuig', actions,
+          rows: [['Tank', num('sensor.buiten_peugeot_2008_brandstof') !== null ? `${Math.round(num('sensor.buiten_peugeot_2008_brandstof'))}% · ${Math.round(num('sensor.buiten_peugeot_2008_brandstof_bereik') ?? 0)} km` : null],
+            ['Beurt over', num('sensor.buiten_peugeot_2008_days_before_maintenance') !== null ? `${Math.round(num('sensor.buiten_peugeot_2008_days_before_maintenance'))} dagen of ${Math.round(num('sensor.buiten_peugeot_2008_mileage_before_maintenance') ?? 0).toLocaleString('nl-NL')} km` : null],
+            ['Kilometerstand', num('sensor.buiten_peugeot_2008_kilometerstand') !== null ? `${Math.round(num('sensor.buiten_peugeot_2008_kilometerstand')).toLocaleString('nl-NL')} km` : null]]
+        });
+      ]]]
+  custom_fields:
+    body: |
+      [[[
+        const p = 'buiten_peugeot_2008_';
+        const st = id => states[id]?.state;
+        const num = id => { const v = parseFloat(st(id)); return isNaN(v) ? null : v; };
+        const names = { driver_door: 'bestuurdersdeur', passenger_door: 'bijrijdersdeur', rear_left_door: 'linker achterdeur',
+                        rear_right_door: 'rechter achterdeur', trunk: 'kofferbak' };
+        const open = Object.entries(names).filter(([key]) => st(`binary_sensor.${p}${key}`) === 'on').map(([, name]) => name);
+        const unlocked = st(`binary_sensor.${p}deuren`) === 'on';
+        const moving = st(`binary_sensor.${p}rijden`) === 'on';
+        const running = st(`binary_sensor.${p}motor`) === 'on';
+        const [status, color] = moving ? ['Onderweg', '#7aa2ff']
+          : open.length ? [`${open.join(', ')} open`, '#ff6b6b']
+          : unlocked ? ['Niet op slot', '#ffb060']
+          : running ? ['Motor loopt', '#7aa2ff']
+          : ['Op slot en dicht', '#4ade80'];
+
+        const alarm = st(`binary_sensor.${p}alarm`);
+        const alarmText = alarm === 'on' ? 'Alarm aan' : alarm === 'off' ? 'Alarm uit' : 'Alarm onbekend';
+        const tracker = st(`device_tracker.${p}voertuig`);
+        const place = tracker === 'home' ? 'Thuis' : tracker === 'not_home' ? 'Niet thuis' : tracker && !['unknown', 'unavailable'].includes(tracker) ? tracker : 'Locatie onbekend';
+
+        const fuel = num(`sensor.${p}brandstof`), range = num(`sensor.${p}brandstof_bereik`);
+        const lowFuel = (range !== null && range < 100) || (fuel !== null && fuel < 15);
+        const fuelColor = lowFuel ? '#ff6b6b' : '#7aa2ff';
+        const days = num(`sensor.${p}days_before_maintenance`), km = num(`sensor.${p}mileage_before_maintenance`);
+        const soon = (days !== null && days <= 30) || (km !== null && km <= 1000);
+        const nl = n => Math.round(n).toLocaleString('nl-NL');
+        const service = [days !== null ? `${nl(days)} dagen` : null, km !== null ? `${nl(km)} km` : null].filter(Boolean).join(' of ');
+
+        return `<div style="text-align:left">
+          <div style="display:flex;align-items:center;gap:10px">
+            <ha-icon icon="mdi:car-side" style="--mdc-icon-size:28px;color:${color}"></ha-icon>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:16px;font-weight:700">Peugeot 2008</div>
+              <div style="font-size:13px;font-weight:600;color:${color}">${status}</div>
+            </div>
+            <div style="font-size:12px;opacity:0.8;white-space:nowrap;text-align:right;line-height:1.5">📍 ${place}<br>🛡️ ${alarmText}</div>
+          </div>
+          <div style="margin-top:12px">
+            <div style="display:flex;justify-content:space-between;font-size:12px;opacity:0.85;margin-bottom:4px">
+              <span>⛽ Tank${lowFuel ? ' bijna leeg' : ''}</span>
+              <span>${fuel !== null ? `${Math.round(fuel)}%` : '–'}${range !== null ? ` · ${nl(range)} km` : ''}</span>
+            </div>
+            <div style="height:8px;border-radius:4px;background:rgba(255,255,255,0.12);overflow:hidden">
+              <div style="width:${fuel !== null ? Math.max(2, Math.min(100, fuel)) : 0}%;height:100%;background:${fuelColor}"></div>
+            </div>
+          </div>
+          ${service ? `<div style="margin-top:10px;font-size:12px;opacity:${soon ? 1 : 0.7};color:${soon ? '#ffb060' : 'inherit'}">🔧 Beurt over ${service}</div>` : ''}
+        </div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 14px 16px
+    grid:
+      - grid-template-areas: '"body"'
+    custom_fields:
+      body:
+        - justify-self: stretch
+
+# Status van de Bosch eBike (Sparta, entiteiten bfe_ah1336572_*): de accu en het bereik, of hij laadt, waar hij staat en de laatste rit.
+# Tik opent een venster met alle gegevens van de fiets. NetDaemon (BikeMonitor) stuurt de meldingen (accu laag of vol, fiets weg).
+bike_status:
+  template: glass
+  entity: device_tracker.bfe_ah1336572_location
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        window.huisActieOpen = cfg => {
+          document.getElementById('huis-actie')?.remove();
+          const hass = document.querySelector('home-assistant').hass;
+          const el = document.createElement('div');
+          el.id = 'huis-actie';
+          el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,8,16,0.8);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+          const buttons = (cfg.actions ?? []).map((a, i) => `<span data-i="${i}" style="cursor:pointer;text-align:center;padding:14px 8px;border-radius:16px;font-weight:600;font-size:13px;
+              background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12)"><ha-icon icon="${a.icon}" style="--mdc-icon-size:26px;display:block;margin:0 auto 4px;color:${a.color ?? '#ffb060'}"></ha-icon>${a.label}</span>`).join('');
+          const rows = (cfg.rows ?? []).filter(r => r[1] != null && r[1] !== '').map(r => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,0.08)"><span style="opacity:.75">${r[0]}</span><b>${r[1]}</b></div>`).join('');
+          el.innerHTML = `<div style="width:min(520px,100%);max-height:88vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:18px 20px 22px;color:#f2f4f8;font-size:14px;line-height:1.45;text-align:left">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <div><div style="font-size:18px;font-weight:700">${cfg.title}</div><div style="opacity:.7;font-size:13px">${cfg.subtitle ?? ''}</div></div>
+                <span data-close style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
+              ${buttons ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:14px">${buttons}</div>` : ''}
+              ${rows}
+              <div style="margin-top:14px"><span data-more style="cursor:pointer;display:inline-block;padding:7px 16px;border-radius:14px;background:rgba(122,162,255,0.2);border:1px solid rgba(147,178,255,0.4);font-weight:600">Alle gegevens en de locatie</span></div>
+            </div>`;
+          document.body.appendChild(el);
+          el.addEventListener('click', e => {
+            const target = e.target.closest('[data-i],[data-close],[data-more]');
+            if (e.target === el || target?.hasAttribute('data-close')) return el.remove();
+            if (target?.hasAttribute('data-more')) { el.remove(); const ev = new Event('hass-more-info', { bubbles: true, composed: true }); ev.detail = { entityId: cfg.entity }; document.querySelector('home-assistant').dispatchEvent(ev); return; }
+            if (!target) return;
+            const a = cfg.actions[+target.dataset.i];
+            if (a.confirm && !window.confirm(a.confirm)) return;
+            if (a.run) window.huisTelefoon?.[a.run]?.();
+            else hass.callService(a.domain ?? 'button', a.service ?? 'press', { entity_id: a.entity });
+            target.style.borderColor = '#4ade80';
+            target.insertAdjacentHTML('beforeend', '<div style="font-size:11px;color:#4ade80">✓ Verstuurd</div>');
+          });
+        };
+        const p = 'bfe_ah1336572_';
+        const st = id => states[id]?.state;
+        const num = id => { const v = parseFloat(st(id)); return isNaN(v) ? null : v; };
+        const fmt = (id, unit, digits = 0) => { const v = num(id); return v === null ? null : `${v.toLocaleString('nl-NL', { maximumFractionDigits: digits })} ${unit}`; };
+        const place = { home: 'Thuis', not_home: 'Niet thuis' }[st(`device_tracker.${p}location`)] ?? st(`device_tracker.${p}location`);
+        // De Bosch-koppeling geeft alleen gegevens en geen knoppen (slot en alarm zijn alleen te lezen)
+        window.huisActieOpen({
+          title: 'Fiets', subtitle: 'Bosch eBike (Sparta)', entity: `device_tracker.${p}location`, actions: [],
+          rows: [['Accu', fmt(`sensor.${p}battery_level`, '%')], ['Bereik', fmt(`sensor.${p}battery_reachable_min_range`, 'km') && fmt(`sensor.${p}battery_reachable_max_range`, 'km') ? `${fmt(`sensor.${p}battery_reachable_min_range`, 'km')} tot ${fmt(`sensor.${p}battery_reachable_max_range`, 'km')}` : fmt(`sensor.${p}battery_reachable_max_range`, 'km')],
+            ['Laden', st(`binary_sensor.${p}battery_charging`) === 'on' ? 'Aan de lader' : 'Niet aan de lader'], ['Locatie', place],
+            ['Laatste rit', fmt(`sensor.${p}last_ride_distance`, 'km', 1)], ['Totaal gereden', fmt(`sensor.${p}total_distance`, 'km')],
+            ['Motoruren', fmt(`sensor.${p}motor_hours`, 'u', 1)], ['Laadcycli', fmt(`sensor.${p}charge_cycles`, '', 1)],
+            ['Accucapaciteit', fmt(`sensor.${p}battery_capacity`, 'Wh')], ['Energie in de accu', fmt(`sensor.${p}battery_remaining_energy`, 'Wh')]]
+        });
+      ]]]
+  custom_fields:
+    body: |
+      [[[
+        const p = 'bfe_ah1336572_';
+        const st = id => states[id]?.state;
+        const num = id => { const v = parseFloat(st(id)); return isNaN(v) ? null : v; };
+        const nl = n => Math.round(n).toLocaleString('nl-NL');
+        const level = num(`sensor.${p}battery_level`), range = num(`sensor.${p}battery_reachable_max_range`);
+        const charging = st(`binary_sensor.${p}battery_charging`) === 'on';
+        const tracker = st(`device_tracker.${p}location`);
+        const place = tracker === 'home' ? 'Thuis' : tracker === 'not_home' ? 'Niet thuis' : tracker && !['unknown', 'unavailable'].includes(tracker) ? tracker : 'Locatie onbekend';
+        const low = level !== null && level < 20;
+        const color = charging ? '#4ade80' : low ? '#ff6b6b' : '#7aa2ff';
+        const status = charging ? 'Aan de lader' : tracker === 'home' ? 'Staat thuis' : 'Onderweg';
+        const total = num(`sensor.${p}total_distance`), last = num(`sensor.${p}last_ride_distance`);
+        const info = [last !== null ? `laatste rit ${String(last).replace('.', ',')} km` : null, total !== null ? `totaal ${nl(total)} km` : null].filter(Boolean).join(' · ');
+        return `<div style="text-align:left">
+          <div style="display:flex;align-items:center;gap:10px">
+            <ha-icon icon="mdi:bicycle-electric" style="--mdc-icon-size:28px;color:${color}"></ha-icon>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:16px;font-weight:700">Fiets</div>
+              <div style="font-size:13px;font-weight:600;color:${color}">${status}${charging ? ' ⚡' : ''}</div>
+            </div>
+            <div style="font-size:12px;opacity:0.8;white-space:nowrap;text-align:right;line-height:1.5">📍 ${place}</div>
+          </div>
+          <div style="margin-top:12px">
+            <div style="display:flex;justify-content:space-between;font-size:12px;opacity:0.85;margin-bottom:4px">
+              <span>🔋 Accu${low ? ' bijna leeg' : ''}</span>
+              <span>${level !== null ? `${Math.round(level)}%` : '–'}${range !== null ? ` · bereik ${nl(range)} km` : ''}</span>
+            </div>
+            <div style="height:8px;border-radius:4px;background:rgba(255,255,255,0.12);overflow:hidden">
+              <div style="width:${level !== null ? Math.max(2, Math.min(100, level)) : 0}%;height:100%;background:${color}"></div>
+            </div>
+          </div>
+          ${info ? `<div style="margin-top:10px;font-size:12px;opacity:0.7">${info}</div>` : ''}
+        </div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 14px 16px
+    grid:
+      - grid-template-areas: '"body"'
+    custom_fields:
+      body:
+        - justify-self: stretch
+
+# Een brief (de scan) met de knop om hem als ontvangen af te vinken: hij verdwijnt dan van het dashboard en de brievenbus. Het afvinken
+# staat in input_text.brieven_ontvangen (de eerste 8 tekens van het id van de brief; de laatste 25 blijven bewaard). entity: de image-entiteit.
+letter_card:
+  template: glass
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: more-info
+  custom_fields:
+    body: |
+      [[[
+        const key = String(entity.attributes.id ?? '').replace('mailitem-', '').slice(0, 8);
+        window.huisBriefOntvangen = keys => {
+          if (Date.now() - (window.huisBriefAt ?? 0) < 600) return;
+          window.huisBriefAt = Date.now();
+          const hass = document.querySelector('home-assistant').hass;
+          const current = String(hass.states['input_text.brieven_ontvangen']?.state ?? '').split(',').filter(k => k && k !== 'unknown');
+          const all = [...new Set([...current, ...keys])].slice(-25);
+          hass.callService('input_text', 'set_value', { entity_id: 'input_text.brieven_ontvangen', value: all.join(',') });
+        };
+        return `<div style="text-align:left">
+          <img src="${entity.attributes.entity_picture}" style="width:100%;height:110px;object-fit:cover;object-position:top;border-radius:12px;display:block;margin-bottom:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span style="font-weight:600">${entity.attributes.title ?? 'Brief'}</span>
+            <span style="cursor:pointer;font-size:13px;font-weight:600;padding:6px 14px;border-radius:14px;background:rgba(74,222,128,0.18);border:1px solid rgba(74,222,128,0.5);color:#4ade80"
+              onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation();window.huisBriefOntvangen(['${key}'])"
+              onclick="event.stopPropagation();window.huisBriefOntvangen(['${key}'])">✓ Ontvangen</span>
+          </div></div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 10px
+    grid:
+      - grid-template-areas: '"body"'
+    custom_fields:
+      body:
+        - justify-self: stretch
+
+# Status van de portemonnee van Vincent (Google Find Hub: een tracker in de portemonnee, entiteiten portemonnee_van_vincent_2*): of hij
+# thuis is of waar hij is geweest, wanneer hij voor het laatst is gezien en de batterij. Google geeft een plek met een label (zoals
+# "Huis Vincent") zonder coördinaten, dan is de staat de naam van het label. Tik opent een venster met piepen, stoppen en lokaliseren.
+wallet_status:
+  template: glass
+  entity: device_tracker.portemonnee_van_vincent_2
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        window.huisActieOpen = cfg => {
+          document.getElementById('huis-actie')?.remove();
+          const hass = document.querySelector('home-assistant').hass;
+          const el = document.createElement('div');
+          el.id = 'huis-actie';
+          el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,8,16,0.8);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+          const buttons = (cfg.actions ?? []).map((a, i) => `<span data-i="${i}" style="cursor:pointer;text-align:center;padding:14px 8px;border-radius:16px;font-weight:600;font-size:13px;
+              background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12)"><ha-icon icon="${a.icon}" style="--mdc-icon-size:26px;display:block;margin:0 auto 4px;color:${a.color ?? '#ffb060'}"></ha-icon>${a.label}</span>`).join('');
+          const rows = (cfg.rows ?? []).filter(r => r[1] != null && r[1] !== '').map(r => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,0.08)"><span style="opacity:.75">${r[0]}</span><b>${r[1]}</b></div>`).join('');
+          el.innerHTML = `<div style="width:min(520px,100%);max-height:88vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:18px 20px 22px;color:#f2f4f8;font-size:14px;line-height:1.45;text-align:left">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <div><div style="font-size:18px;font-weight:700">${cfg.title}</div><div style="opacity:.7;font-size:13px">${cfg.subtitle ?? ''}</div></div>
+                <span data-close style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
+              ${buttons ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:14px">${buttons}</div>` : ''}
+              ${rows}
+              <div style="margin-top:14px"><span data-more style="cursor:pointer;display:inline-block;padding:7px 16px;border-radius:14px;background:rgba(122,162,255,0.2);border:1px solid rgba(147,178,255,0.4);font-weight:600">Alle gegevens en de locatie</span></div>
+            </div>`;
+          document.body.appendChild(el);
+          el.addEventListener('click', e => {
+            const target = e.target.closest('[data-i],[data-close],[data-more]');
+            if (e.target === el || target?.hasAttribute('data-close')) return el.remove();
+            if (target?.hasAttribute('data-more')) { el.remove(); const ev = new Event('hass-more-info', { bubbles: true, composed: true }); ev.detail = { entityId: cfg.entity }; document.querySelector('home-assistant').dispatchEvent(ev); return; }
+            if (!target) return;
+            const a = cfg.actions[+target.dataset.i];
+            if (a.confirm && !window.confirm(a.confirm)) return;
+            if (a.run) window.huisTelefoon?.[a.run]?.();
+            else hass.callService(a.domain ?? 'button', a.service ?? 'press', { entity_id: a.entity });
+            target.style.borderColor = '#4ade80';
+            target.insertAdjacentHTML('beforeend', '<div style="font-size:11px;color:#4ade80">✓ Verstuurd</div>');
+          });
+        };
+        const p = 'portemonnee_van_vincent_2';
+        const st = id => states[id]?.state;
+        const at = ((states[`device_tracker.${p}`]?.attributes ?? {}).last_seen);
+        const seen = at ? new Date(at).toLocaleString('nl-NL', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+        const actions = [
+          { entity: `button.${p}_geluid_afspelen`, label: 'Laat piepen', icon: 'mdi:volume-high' },
+          { entity: `button.${p}_geluid_stoppen`, label: 'Stop piepen', icon: 'mdi:volume-off', color: '#7aa2ff' },
+          { entity: `button.${p}_nu_lokaliseren`, label: 'Nu lokaliseren', icon: 'mdi:crosshairs-gps', color: '#4ade80' }
+        ].filter(a => st(a.entity) && st(a.entity) !== 'unavailable');
+        window.huisActieOpen({
+          title: 'Portemonnee', subtitle: 'Waar is mijn portemonnee?', entity: `device_tracker.${p}`, actions,
+          rows: [['Waar', st(`device_tracker.${p}`)], ['Laatst gezien', seen], ['Batterij', st(`sensor.${p}_ble_batterij`) ? `${st(`sensor.${p}_ble_batterij`)}%` : null],
+            ['Nauwkeurigheid', states[`device_tracker.${p}`]?.attributes.accuracy_m ? `ca. ${Math.round(states[`device_tracker.${p}`].attributes.accuracy_m)} m` : null],
+            ['Ongewenste tracking', st(`binary_sensor.${p}_ongewenste_trackingmodus`) === 'on' ? '⚠️ Ja' : null]]
+        });
+      ]]]
+  custom_fields:
+    body: |
+      [[[
+        const p = 'portemonnee_van_vincent_2';
+        const tracker = states[`device_tracker.${p}`];
+        const state = tracker?.state;
+        const atHome = state === 'home' || /^(huis|thuis)/i.test(state ?? '');
+        const known = state && !['unknown', 'unavailable'].includes(state);
+        const color = !known ? '#94a3b8' : atHome ? '#4ade80' : '#ffb060';
+        const status = !known ? 'Locatie onbekend' : atHome ? 'Thuis' : `Niet thuis · ${state}`;
+        const seen = tracker?.attributes.last_seen ? new Date(tracker.attributes.last_seen) : null;
+        const ago = seen ? Math.max(0, Math.round((Date.now() - seen) / 60000)) : null;
+        const agoText = ago === null ? '' : ago < 2 ? 'zojuist gezien' : ago < 60 ? `${ago} min geleden gezien` : ago < 1440 ? `${Math.round(ago / 60)} u geleden gezien` : `${Math.round(ago / 1440)} d geleden gezien`;
+        const battery = parseFloat(states[`sensor.${p}_ble_batterij`]?.state);
+        const warn = states[`binary_sensor.${p}_ongewenste_trackingmodus`]?.state === 'on';
+        return `<div style="text-align:left;display:flex;align-items:center;gap:12px">
+          <ha-icon icon="mdi:wallet" style="--mdc-icon-size:28px;color:${color}"></ha-icon>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:16px;font-weight:700">Portemonnee</div>
+            <div style="font-size:13px;font-weight:600;color:${color}">${status}</div>
+            <div style="font-size:12px;opacity:.7">${agoText}${warn ? ' · ⚠️ ongewenste tracking' : ''}</div>
+          </div>
+          <div style="font-size:12px;opacity:.8;text-align:right;white-space:nowrap">${isNaN(battery) ? '' : `🔋 ${Math.round(battery)}%`}<br><span style="opacity:.7">tik om te zoeken</span></div>
+        </div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 14px 16px
+    grid:
+      - grid-template-areas: '"body"'
+    custom_fields:
+      body:
+        - justify-self: stretch
+
+# De werklaptop van Vincent (entiteiten werk_laptop_*, NetDaemon WorkLaptop): aan of uit (hij is niet beschikbaar als hij uit staat of niet
+# thuis is), de batterij en de lader, hoe lang hij stil ligt, en knoppen om te vergrendelen, de beeldschermen uit te zetten, in de
+# slaapstand te zetten en wakker te houden.
+laptop_status:
+  template: glass
+  entity: sensor.werk_laptop_uptime
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: none
+  custom_fields:
+    body: |
+      [[[
+        const st = id => states[id]?.state;
+        const on = !['unavailable', 'unknown', undefined].includes(st('sensor.werk_laptop_uptime'));
+        window.huisLaptop = (domain, service, entityId) => {
+          if (Date.now() - (window.huisLaptopAt ?? 0) < 600) return;
+          window.huisLaptopAt = Date.now();
+          document.querySelector('home-assistant').hass.callService(domain, service, { entity_id: entityId });
+        };
+        const num = id => { const v = parseFloat(st(id)); return isNaN(v) ? null : v; };
+        const level = num('sensor.werk_laptop_battery');
+        const charging = st('binary_sensor.werk_laptop_plugged_in') === 'on';
+        const locked = st('binary_sensor.werk_laptop_session_locked') === 'on';
+        const presenting = st('binary_sensor.werk_laptop_presenting_or_full_screen') === 'on';
+        const idle = num('sensor.werk_laptop_idle_time');
+        const idleText = idle === null ? null : idle < 90 ? 'in gebruik' : idle < 5400 ? `${Math.round(idle / 60)} min stil` : `${Math.round(idle / 3600)} uur stil`;
+        const color = !on ? '#94a3b8' : level !== null && level < 20 && !charging ? '#ff6b6b' : '#4ade80';
+        const status = !on ? 'Uit of niet thuis' : presenting ? 'Presenteert' : locked ? 'Vergrendeld' : 'Aan';
+        const button = (label, icon, domain, service, entityId, active) => `<span style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;
+            padding:5px 12px;border-radius:12px;color:${active ? '#4ade80' : 'rgba(255,255,255,0.85)'};border:1px solid ${active ? 'rgba(74,222,128,0.6)' : 'rgba(255,255,255,0.2)'}"
+            onpointerdown="event.stopPropagation()" onpointerup="event.stopPropagation();window.huisLaptop('${domain}','${service}','${entityId}')"
+            onclick="event.stopPropagation();window.huisLaptop('${domain}','${service}','${entityId}')"><ha-icon icon="${icon}" style="--mdc-icon-size:16px"></ha-icon>${label}</span>`;
+        const awake = st('switch.werk_laptop_keep_awake') === 'on';
+        const buttons = on ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+            ${button('Vergrendel', 'mdi:lock-outline', 'button', 'press', 'button.werk_laptop_lock')}
+            ${button('Beeldschermen uit', 'mdi:monitor-off', 'button', 'press', 'button.werk_laptop_monitors_off')}
+            ${button('Slaapstand', 'mdi:sleep', 'button', 'press', 'button.werk_laptop_sleep')}
+            ${button(awake ? 'Houdt wakker' : 'Wakker houden', 'mdi:coffee-outline', 'switch', 'toggle', 'switch.werk_laptop_keep_awake', awake)}</div>` : '';
+        const info = on ? [idleText, st('sensor.werk_laptop_current_user') && st('sensor.werk_laptop_current_user') !== 'unknown' ? st('sensor.werk_laptop_current_user') : null].filter(Boolean).join(' · ') : '';
+        return `<div style="text-align:left">
+          <div style="display:flex;align-items:center;gap:10px">
+            <ha-icon icon="${on ? 'mdi:laptop' : 'mdi:laptop-off'}" style="--mdc-icon-size:28px;color:${color}"></ha-icon>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:16px;font-weight:700">Werklaptop</div>
+              <div style="font-size:13px;font-weight:600;color:${color}">${status}${charging ? ' · aan de lader ⚡' : ''}</div>
+            </div>
+            ${info ? `<div style="font-size:12px;opacity:0.8;white-space:nowrap;text-align:right">${info}</div>` : ''}
+          </div>
+          ${on && level !== null ? `<div style="margin-top:12px">
+            <div style="display:flex;justify-content:space-between;font-size:12px;opacity:0.85;margin-bottom:4px"><span>🔋 Batterij${level < 20 && !charging ? ' bijna leeg' : ''}</span><span>${Math.round(level)}%</span></div>
+            <div style="height:8px;border-radius:4px;background:rgba(255,255,255,0.12);overflow:hidden"><div style="width:${Math.max(2, Math.min(100, level))}%;height:100%;background:${color}"></div></div>
+          </div>` : ''}
+          ${buttons}
+        </div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 14px 16px
+    grid:
+      - grid-template-areas: '"body"'
+    custom_fields:
+      body:
+        - justify-self: stretch
+
+# Werktijd van Vincent (sensor.werktijd_vincent, NetDaemon WorkTimeTracker): hoe lang de werklaptop aan staat binnen de werktijd. De tegel toont
+# vandaag; een tik opent een venster met per dag, week en kalendermaand: zonder pauze (de laptop aan), met pauze (30 minuten eraf) en met
+# pauze en roken (nog eens 20 minuten eraf), en hoeveel uur op kantoor en thuis. De pauzes gaan per dag eraf, en alleen van een dag van
+# vier uur of meer; een kortere dag krijgt de lunch eraf zodra hij voorbij 12:30 is, en het roken naar rato. Week en maand zijn de som van de dagen.
+werktijd_status:
+  template: glass
+  entity: sensor.werktijd_vincent
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        const attributes = () => states['sensor.werktijd_vincent']?.attributes ?? {};
+        const fmt = m => `${Math.floor((m ?? 0) / 60)}u ${String(Math.round((m ?? 0) % 60)).padStart(2, '0')}m`;
+        const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const date = d => new Date(`${d}T12:00:00`);
+        const label = {
+          dag: row => date(row.k).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }),
+          week: row => `Week ${Number(String(row.k).split('-W')[1])} · ${date(row.van).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} t/m ${date(row.tot).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}`,
+          maand: row => { const s = date(`${row.k}-01`).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1); },
+          jaar: row => row.k
+        };
+        // Wat met de hand is toegevoegd (of eraf gehaald) met een plus of min ervoor
+        const hand = m => `${m < 0 ? '−' : '+'}${fmt(Math.abs(m))}`;
+        const split = row => {
+          const total = (row.ko ?? 0) + (row.th ?? 0) + (row.ov ?? 0);
+          const part = (m, color) => total ? `<div style="width:${(m / total) * 100}%;background:${color}"></div>` : '';
+          return `<div style="height:6px;border-radius:3px;overflow:hidden;display:flex;background:rgba(255,255,255,0.1);margin:6px 0">${part(row.ko ?? 0, '#60a5fa')}${part(row.th ?? 0, '#4ade80')}${part(row.ov ?? 0, '#94a3b8')}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;opacity:.9"><span><span style="color:#60a5fa">●</span> Kantoor ${fmt(row.ko)}</span><span><span style="color:#4ade80">●</span> Thuis ${fmt(row.th)}</span>${row.ov ? `<span><span style="color:#94a3b8">●</span> Elders ${fmt(row.ov)}</span>` : ''}</div>`;
+        };
+        const figures = row => `<div style="display:grid;grid-template-columns:1fr auto;gap:4px 14px;font-size:14px;margin:8px 0 4px">
+            <span style="opacity:.75">Zonder pauze (laptop aan)</span><b>${fmt(row.b)}</b>
+            <span style="opacity:.75">Met pauze (30 min eraf, vanaf de lunch)</span><b>${fmt(row.p)}</b>
+            <span style="opacity:.75">Met pauze en roken (nog tot 20 min eraf)</span><b style="color:#4ade80">${fmt(row.n)}</b>
+            ${row.m ? `<span style="opacity:.75">Waarvan handmatig toegevoegd</span><b>${hand(row.m)}</b>` : ''}</div>`;
+        const empty = { b: 0, p: 0, n: 0, th: 0, ko: 0, ov: 0, d: 0, dk: 0, dt: 0, nk: 0, nt: 0 };
+        const titles = { dag: 'Vandaag', week: 'Deze week', maand: 'Deze maand', jaar: 'Dit jaar' };
+        const current = { dag: 'vandaag', week: 'week', maand: 'maand', jaar: 'jaar' };
+        const lists = { dag: 'dagen', week: 'weken', maand: 'maanden', jaar: 'jaren' };
+        const heads = { dag: 'Per dag', week: 'Per week', maand: 'Per maand', jaar: 'Per jaar' };
+        // Gemiddelden per gewerkte dag: d = gewerkte dagen, dk en dt = kantoor- en thuisdagen (het grootste deel van de dag op kantoor of thuis),
+        // nk en nt = de netto minuten van die dagen. Een kantoordag en een thuisdag worden zo los van elkaar gemiddeld.
+        const perDay = (minutes, days) => (days ? minutes / days : null);
+        const days = n => `${n} ${n === 1 ? 'dag' : 'dagen'}`;
+        const sumRows = rows => rows.reduce((t, r) => { for (const k of Object.keys(empty)) t[k] += r[k] ?? 0; return t; }, { ...empty });
+        const average = row => row.d ? `gem. ${fmt(perDay(row.n, row.d))} per dag (${days(row.d)})` : '';
+        const compare = (row, big) => {
+          const office = perDay(row.nk, row.dk), home = perDay(row.nt, row.dt);
+          if (office === null && home === null) return '';
+          const diff = office !== null && home !== null ? office - home : null;
+          const sign = m => `${m < 0 ? '−' : '+'}${fmt(Math.abs(m))}`;
+          const cell = (color, name, value, n) => `<div style="flex:1;min-width:120px"><div style="font-size:12px;opacity:.75"><span style="color:${color}">●</span> ${name}</div>
+              <div style="font-size:${big ? 20 : 15}px;font-weight:700">${value === null ? '–' : fmt(value)}</div><div style="font-size:11px;opacity:.65">${n ? days(n) : 'geen dagen'}</div></div>`;
+          return `<div style="display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:${big ? 10 : 6}px">${cell('#60a5fa', 'Kantoor', office, row.dk)}${cell('#4ade80', 'Thuis', home, row.dt)}
+              ${diff === null ? '' : `<div style="flex:1;min-width:120px"><div style="font-size:12px;opacity:.75">Verschil</div>
+              <div style="font-size:${big ? 20 : 15}px;font-weight:700;color:${diff >= 0 ? '#60a5fa' : '#4ade80'}">${sign(diff)}</div>
+              <div style="font-size:11px;opacity:.65">${Math.abs(Math.round(diff)) < 1 ? 'even lang' : diff > 0 ? 'langer op kantoor' : 'langer thuis'}</div></div>`}</div>`;
+        };
+        const tabContent = tab => {
+          const a = attributes();
+          const now = a[current[tab]] ?? empty;
+          const rows = (a[lists[tab]] ?? []).map(row => `<div style="padding:10px 0;border-top:1px solid rgba(255,255,255,0.08)">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span style="font-weight:600">${esc(label[tab](row))}</span><b style="font-size:16px;color:#4ade80">${fmt(row.n)}</b></div>
+              <div style="font-size:12px;opacity:.7;margin-top:2px">zonder pauze ${fmt(row.b)} · met pauze ${fmt(row.p)}${row.m ? ` · handmatig ${hand(row.m)}` : ''}${row.first ? ` · ${esc(row.first)} - ${esc(row.last)}` : ''}</div>
+              ${tab === 'dag' ? '' : `<div style="font-size:12px;opacity:.9;margin-top:2px">${average(row)}${row.dk || row.dt ? ` · kantoor ${row.dk ? fmt(perDay(row.nk, row.dk)) : '–'} (${row.dk}) · thuis ${row.dt ? fmt(perDay(row.nt, row.dt)) : '–'} (${row.dt})` : ''}</div>`}${split(row)}</div>`).join('');
+          // Op het tabblad Dag zijn de gemiddelden die van de dagen in de lijst (de laatste veertig)
+          const listed = a[lists[tab]] ?? [];
+          const base = tab === 'dag' ? sumRows(listed) : now;
+          const averageBox = base.d ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.1)">
+              <div style="font-size:13px;opacity:.75">Gemiddeld per gewerkte dag${tab === 'dag' ? ` (laatste ${listed.length} dagen)` : ''} · ${days(base.d)}</div>
+              <div style="font-size:22px;font-weight:700;color:#4ade80">${fmt(perDay(base.n, base.d))}</div>
+              <div style="font-size:12px;opacity:.75">zonder pauze ${fmt(perDay(base.b, base.d))} · met pauze ${fmt(perDay(base.p, base.d))}</div>${compare(base, true)}</div>` : '';
+          return `<div style="padding:12px 14px;border-radius:16px;background:rgba(74,222,128,0.08);border:1px solid rgba(74,222,128,0.3);margin-bottom:6px">
+              <div style="font-size:13px;opacity:.75">${titles[tab]}</div>
+              <div style="font-size:28px;font-weight:700;color:#4ade80">${fmt(now.n)}</div>${figures(now)}${split(now)}${averageBox}</div>
+            <div style="font-weight:600;margin:12px 0 0;font-size:13px;opacity:.7;text-transform:uppercase;letter-spacing:.04em">${heads[tab]}</div>
+            ${rows || '<div style="opacity:.7;padding:12px 0">Nog niets geteld.</div>'}`;
+        };
+        // Uren toevoegen die de laptop niet telde (buiten de gewone uren): datum, minuten en plek. NetDaemon (WorkTimeTracker) telt ze erbij
+        // zodra op de knop wordt gedrukt; een min haalt er weer af.
+        window.huisWerktijdForm = window.huisWerktijdForm ?? { place: 'Thuis' };
+        const addForm = () => {
+          const d = new Date(), pad = n => String(n).padStart(2, '0');
+          const today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+          const chip = (attrs, text, on) => `<span ${attrs} style="cursor:pointer;padding:6px 12px;border-radius:12px;font-size:13px;font-weight:600;
+              border:1px solid ${on ? 'rgba(74,222,128,0.6)' : 'rgba(255,255,255,0.2)'};color:${on ? '#4ade80' : 'rgba(255,255,255,0.8)'}">${text}</span>`;
+          const field = 'padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.07);color:inherit;font-size:14px;font-family:inherit';
+          return `<div style="margin-top:18px;padding:14px;border-radius:16px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1)">
+              <div style="font-weight:700;margin-bottom:2px">Uren toevoegen</div>
+              <div style="font-size:12px;opacity:.7;margin-bottom:10px">Buiten je gewone uren gewerkt en telde de laptop het niet? Voeg het hier toe. Een min (bijvoorbeeld -30) haalt er weer af.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
+                <input id="wt-date" type="date" value="${today}" max="${today}" style="${field}">
+                <input id="wt-min" type="number" step="5" placeholder="minuten" style="${field};width:110px">
+                ${[30, 60, 120].map(m => chip(`data-wt="chip" data-m="${m}"`, `+${m < 60 ? m + ' min' : m / 60 + ' u'}`, false)).join('')}
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                ${['Thuis', 'Kantoor', 'Elders'].map(p => chip(`data-wt="place" data-p="${p}"`, p, window.huisWerktijdForm.place === p)).join('')}
+                <span data-wt="add" style="cursor:pointer;margin-left:auto;padding:8px 18px;border-radius:12px;font-weight:700;background:rgba(74,222,128,0.2);border:1px solid rgba(74,222,128,0.6);color:#4ade80">Toevoegen</span>
+              </div>
+              <div id="wt-msg" style="font-size:12px;margin-top:8px;min-height:16px"></div></div>`;
+        };
+        window.huisWerktijdOpen = (tab = 'dag') => {
+          document.getElementById('huis-werktijd')?.remove();
+          const el = document.createElement('div');
+          el.id = 'huis-werktijd';
+          el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,8,16,0.8);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+          const tabs = ['dag', 'week', 'maand', 'jaar'].map(t => `<span data-tab="${t}" style="cursor:pointer;padding:7px 18px;border-radius:12px;font-weight:600;font-size:14px;
+              background:${t === tab ? 'rgba(122,162,255,0.3)' : 'rgba(255,255,255,0.07)'};border:1px solid ${t === tab ? 'rgba(147,178,255,0.6)' : 'rgba(255,255,255,0.12)'}">${{ dag: 'Dag', week: 'Week', maand: 'Maand', jaar: 'Jaar' }[t]}</span>`).join('');
+          el.innerHTML = `<div style="width:min(560px,100%);max-height:88vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:18px 20px 24px;color:#f2f4f8;font-size:14px;line-height:1.45;text-align:left">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div style="font-size:18px;font-weight:700">Werktijd</div>
+                <span data-close style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
+              <div style="display:flex;gap:8px;margin-bottom:12px">${tabs}</div>${tabContent(tab)}${addForm()}</div>`;
+          document.body.appendChild(el);
+          el.addEventListener('click', e => {
+            const target = e.target.closest('[data-tab],[data-close],[data-wt]');
+            if (e.target === el || target?.hasAttribute('data-close')) return el.remove();
+            if (target?.dataset.tab) window.huisWerktijdOpen(target.dataset.tab);
+            const wt = target?.dataset.wt;
+            if (!wt) return;
+            const minutes = el.querySelector('#wt-min'), message = el.querySelector('#wt-msg');
+            if (wt === 'chip') minutes.value = String((parseInt(minutes.value, 10) || 0) + parseInt(target.dataset.m, 10));
+            if (wt === 'place') {
+              window.huisWerktijdForm.place = target.dataset.p;
+              el.querySelectorAll('[data-wt="place"]').forEach(c => {
+                const on = c.dataset.p === target.dataset.p;
+                c.style.borderColor = on ? 'rgba(74,222,128,0.6)' : 'rgba(255,255,255,0.2)';
+                c.style.color = on ? '#4ade80' : 'rgba(255,255,255,0.8)';
+              });
+            }
+            if (wt === 'add') {
+              const amount = parseInt(minutes.value, 10), date = el.querySelector('#wt-date').value;
+              if (!amount || Math.abs(amount) > 720 || !date) { message.style.color = '#ffb060'; message.textContent = 'Vul een datum en minuten in (hooguit 720, een min haalt eraf).'; return; }
+              const ids = { minutes: 'input_number.werktijd_extra_minuten', place: 'input_select.werktijd_extra_plek', date: 'input_datetime.werktijd_extra_datum', press: 'input_button.werktijd_extra_toevoegen' };
+              if (!hass.states[ids.press]) { message.style.color = '#ffb060'; message.textContent = 'NetDaemon heeft de velden nog niet aangemaakt: even wachten of NetDaemon herstarten.'; return; }
+              hass.callService('input_datetime', 'set_datetime', { entity_id: ids.date, date });
+              hass.callService('input_number', 'set_value', { entity_id: ids.minutes, value: amount });
+              hass.callService('input_select', 'select_option', { entity_id: ids.place, option: window.huisWerktijdForm.place });
+              // NetDaemon leest de velden zodra de knop wordt ingedrukt: even wachten tot ze gezet zijn
+              setTimeout(() => hass.callService('input_button', 'press', { entity_id: ids.press }), 700);
+              message.style.color = '#4ade80';
+              message.textContent = `${amount > 0 ? '+' : '−'}${Math.abs(amount)} min op ${date} (${window.huisWerktijdForm.place}) toegevoegd`;
+              minutes.value = '';
+              setTimeout(() => window.huisWerktijdOpen(tab), 2500);
+            }
+          });
+        };
+        window.huisWerktijdOpen('dag');
+      ]]]
+  custom_fields:
+    body: |
+      [[[
+        const a = states['sensor.werktijd_vincent']?.attributes;
+        const fmt = m => `${Math.floor((m ?? 0) / 60)}u ${String(Math.round((m ?? 0) % 60)).padStart(2, '0')}m`;
+        const today = a?.vandaag ?? { b: 0, n: 0, ko: 0, th: 0 }, week = a?.week ?? { n: 0 }, month = a?.maand ?? { n: 0 };
+        const active = today.b > 0;
+        return `<div style="text-align:left">
+          <div style="display:flex;align-items:center;gap:10px">
+            <ha-icon icon="mdi:timer-outline" style="--mdc-icon-size:28px;color:${active ? '#4ade80' : '#94a3b8'}"></ha-icon>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:16px;font-weight:700">Werktijd</div>
+              <div style="font-size:13px;font-weight:600;color:${active ? '#4ade80' : 'rgba(255,255,255,0.7)'}">Vandaag ${fmt(today.n)}${active ? '' : ' · nog niet gestart'}</div>
+            </div>
+            <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:22px;opacity:.6"></ha-icon>
+          </div>
+          <div style="margin-top:8px;font-size:12px;opacity:.75">Zonder pauze ${fmt(today.b)} · deze week ${fmt(week.n)} · deze maand ${fmt(month.n)}</div>
+          ${month.d ? `<div style="margin-top:2px;font-size:12px;opacity:.75">Gemiddeld per dag deze maand ${fmt(month.n / month.d)}${month.dk && month.dt ? ` · kantoor ${fmt(month.nk / month.dk)} · thuis ${fmt(month.nt / month.dt)}` : ''}</div>` : ''}
+        </div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 14px 16px
+    grid:
+      - grid-template-areas: '"body"'
+    custom_fields:
+      body:
+        - justify-self: stretch
+
+# Status van de telefoon van Vincent (de Home Assistant-app, device_tracker.vincent_mobiel): thuis of waar, de batterij en of hij laadt.
+# Tik opent een venster om hem te laten horen (spraak op de wekkerstand, ook als hij stil staat), te laten flitsen of het scherm aan te zetten.
+phone_status:
+  template: glass
+  entity: device_tracker.vincent_mobiel
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        window.huisActieOpen = cfg => {
+          document.getElementById('huis-actie')?.remove();
+          const hass = document.querySelector('home-assistant').hass;
+          const el = document.createElement('div');
+          el.id = 'huis-actie';
+          el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,8,16,0.8);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+          const buttons = (cfg.actions ?? []).map((a, i) => `<span data-i="${i}" style="cursor:pointer;text-align:center;padding:14px 8px;border-radius:16px;font-weight:600;font-size:13px;
+              background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12)"><ha-icon icon="${a.icon}" style="--mdc-icon-size:26px;display:block;margin:0 auto 4px;color:${a.color ?? '#ffb060'}"></ha-icon>${a.label}</span>`).join('');
+          const rows = (cfg.rows ?? []).filter(r => r[1] != null && r[1] !== '').map(r => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,0.08)"><span style="opacity:.75">${r[0]}</span><b>${r[1]}</b></div>`).join('');
+          el.innerHTML = `<div style="width:min(520px,100%);max-height:88vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:18px 20px 22px;color:#f2f4f8;font-size:14px;line-height:1.45;text-align:left">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <div><div style="font-size:18px;font-weight:700">${cfg.title}</div><div style="opacity:.7;font-size:13px">${cfg.subtitle ?? ''}</div></div>
+                <span data-close style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
+              ${buttons ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:14px">${buttons}</div>` : ''}
+              ${rows}
+              <div style="margin-top:14px"><span data-more style="cursor:pointer;display:inline-block;padding:7px 16px;border-radius:14px;background:rgba(122,162,255,0.2);border:1px solid rgba(147,178,255,0.4);font-weight:600">Alle gegevens en de locatie</span></div>
+            </div>`;
+          document.body.appendChild(el);
+          el.addEventListener('click', e => {
+            const target = e.target.closest('[data-i],[data-close],[data-more]');
+            if (e.target === el || target?.hasAttribute('data-close')) return el.remove();
+            if (target?.hasAttribute('data-more')) { el.remove(); const ev = new Event('hass-more-info', { bubbles: true, composed: true }); ev.detail = { entityId: cfg.entity }; document.querySelector('home-assistant').dispatchEvent(ev); return; }
+            if (!target) return;
+            const a = cfg.actions[+target.dataset.i];
+            if (a.confirm && !window.confirm(a.confirm)) return;
+            if (a.run) window.huisTelefoon?.[a.run]?.();
+            else hass.callService(a.domain ?? 'button', a.service ?? 'press', { entity_id: a.entity });
+            target.style.borderColor = '#4ade80';
+            target.insertAdjacentHTML('beforeend', '<div style="font-size:11px;color:#4ade80">✓ Verstuurd</div>');
+          });
+        };
+        const st = id => states[id]?.state;
+        const send = (data, message = 'TTS', title) => hass.callService('notify', 'mobile_app_vincent_phone', { message, ...(title ? { title } : {}), data });
+        // De telefoon laten horen of zien via een melding van de app (de telefoon moet online zijn): spraak op de wekkerstand, ook als hij stil staat
+        window.huisTelefoon = {
+          luid: () => send({ ttl: 0, priority: 'high', media_stream: 'alarm_stream_max', tts_text: 'Hier ben ik! Hier ben ik! Hier ben ik!' }, 'TTS'),
+          flits: () => send({ ttl: 0, priority: 'high' }, 'command_flashlight', 'flash'),
+          scherm: () => send({ ttl: 0, priority: 'high' }, 'command_screen_on')
+        };
+        const actions = [
+          { label: 'Laat luid horen', icon: 'mdi:volume-high', run: 'luid' },
+          { label: 'Flits', icon: 'mdi:flashlight', run: 'flits', color: '#facc15' },
+          { label: 'Scherm aan', icon: 'mdi:cellphone-screenshot', run: 'scherm', color: '#7aa2ff' }
+        ];
+        const battery = st('sensor.vincent_phone_battery_level');
+        const where = st('device_tracker.vincent_mobiel');
+        window.huisActieOpen({
+          title: 'Telefoon', subtitle: 'Waar is mijn telefoon?', entity: 'device_tracker.vincent_mobiel', actions, // run: zie huisActieOpen
+          rows: [['Waar', where === 'home' ? 'Thuis' : where], ['Batterij', battery ? `${battery}%${st('binary_sensor.vincent_phone_is_charging') === 'on' ? ' (aan de lader)' : ''}` : null],
+            ['Afstand tot huis', st('sensor.thuis_sm_s938b_distance') ? `${Math.round(parseFloat(st('sensor.thuis_sm_s938b_distance')))} m` : null]]
+        });
+      ]]]
+  custom_fields:
+    body: |
+      [[[
+        const tracker = states['device_tracker.vincent_mobiel'];
+        const state = tracker?.state;
+        const atHome = state === 'home';
+        const known = state && !['unknown', 'unavailable'].includes(state);
+        const color = !known ? '#94a3b8' : atHome ? '#4ade80' : '#7aa2ff';
+        const status = !known ? 'Locatie onbekend' : atHome ? 'Thuis' : `Onderweg · ${state}`;
+        const battery = parseFloat(states['sensor.vincent_phone_battery_level']?.state);
+        const charging = states['binary_sensor.vincent_phone_is_charging']?.state === 'on';
+        const updated = tracker?.last_updated ? new Date(tracker.last_updated) : null;
+        const ago = updated ? Math.max(0, Math.round((Date.now() - updated) / 60000)) : null;
+        const agoText = ago === null ? '' : ago < 2 ? 'zojuist bijgewerkt' : ago < 60 ? `${ago} min geleden bijgewerkt` : `${Math.round(ago / 60)} u geleden bijgewerkt`;
+        return `<div style="text-align:left;display:flex;align-items:center;gap:12px">
+          <ha-icon icon="mdi:cellphone" style="--mdc-icon-size:28px;color:${color}"></ha-icon>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:16px;font-weight:700">Telefoon</div>
+            <div style="font-size:13px;font-weight:600;color:${color}">${status}</div>
+            <div style="font-size:12px;opacity:.7">${agoText}</div>
+          </div>
+          <div style="font-size:12px;opacity:.8;text-align:right;white-space:nowrap">${isNaN(battery) ? '' : `${charging ? '⚡' : '🔋'} ${Math.round(battery)}%`}<br><span style="opacity:.7">tik om te zoeken</span></div>
+        </div>`;
+      ]]]
+  styles:
+    card:
+      - padding: 14px 16px
+    grid:
+      - grid-template-areas: '"body"'
+    custom_fields:
+      body:
+        - justify-self: stretch
+
+# De portemonnee is niet thuis terwijl Vincent thuis is (Home, alleen zichtbaar dan): waar hij is en wanneer hij voor het laatst is gezien.
+# Tik opent het venster met piepen en lokaliseren.
+wallet_alert:
+  template: alert
+  entity: device_tracker.portemonnee_van_vincent_2
+  triggers_update: all
+  variables:
+    color: 255, 176, 96
+    pulse: true
+  icon: mdi:wallet-outline
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        window.huisActieOpen = cfg => {
+          document.getElementById('huis-actie')?.remove();
+          const hass = document.querySelector('home-assistant').hass;
+          const el = document.createElement('div');
+          el.id = 'huis-actie';
+          el.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(5,8,16,0.8);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+          const buttons = (cfg.actions ?? []).map((a, i) => `<span data-i="${i}" style="cursor:pointer;text-align:center;padding:14px 8px;border-radius:16px;font-weight:600;font-size:13px;
+              background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12)"><ha-icon icon="${a.icon}" style="--mdc-icon-size:26px;display:block;margin:0 auto 4px;color:${a.color ?? '#ffb060'}"></ha-icon>${a.label}</span>`).join('');
+          const rows = (cfg.rows ?? []).filter(r => r[1] != null && r[1] !== '').map(r => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,0.08)"><span style="opacity:.75">${r[0]}</span><b>${r[1]}</b></div>`).join('');
+          el.innerHTML = `<div style="width:min(520px,100%);max-height:88vh;overflow:auto;box-sizing:border-box;background:#121828;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:18px 20px 22px;color:#f2f4f8;font-size:14px;line-height:1.45;text-align:left">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <div><div style="font-size:18px;font-weight:700">${cfg.title}</div><div style="opacity:.7;font-size:13px">${cfg.subtitle ?? ''}</div></div>
+                <span data-close style="cursor:pointer;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.1)">✕</span></div>
+              ${buttons ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:14px">${buttons}</div>` : ''}
+              ${rows}
+              <div style="margin-top:14px"><span data-more style="cursor:pointer;display:inline-block;padding:7px 16px;border-radius:14px;background:rgba(122,162,255,0.2);border:1px solid rgba(147,178,255,0.4);font-weight:600">Alle gegevens en de locatie</span></div>
+            </div>`;
+          document.body.appendChild(el);
+          el.addEventListener('click', e => {
+            const target = e.target.closest('[data-i],[data-close],[data-more]');
+            if (e.target === el || target?.hasAttribute('data-close')) return el.remove();
+            if (target?.hasAttribute('data-more')) { el.remove(); const ev = new Event('hass-more-info', { bubbles: true, composed: true }); ev.detail = { entityId: cfg.entity }; document.querySelector('home-assistant').dispatchEvent(ev); return; }
+            if (!target) return;
+            const a = cfg.actions[+target.dataset.i];
+            if (a.confirm && !window.confirm(a.confirm)) return;
+            if (a.run) window.huisTelefoon?.[a.run]?.();
+            else hass.callService(a.domain ?? 'button', a.service ?? 'press', { entity_id: a.entity });
+            target.style.borderColor = '#4ade80';
+            target.insertAdjacentHTML('beforeend', '<div style="font-size:11px;color:#4ade80">✓ Verstuurd</div>');
+          });
+        };
+        const p = 'portemonnee_van_vincent_2';
+        const st = id => states[id]?.state;
+        const at = ((states[`device_tracker.${p}`]?.attributes ?? {}).last_seen);
+        const seen = at ? new Date(at).toLocaleString('nl-NL', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+        const actions = [
+          { entity: `button.${p}_geluid_afspelen`, label: 'Laat piepen', icon: 'mdi:volume-high' },
+          { entity: `button.${p}_geluid_stoppen`, label: 'Stop piepen', icon: 'mdi:volume-off', color: '#7aa2ff' },
+          { entity: `button.${p}_nu_lokaliseren`, label: 'Nu lokaliseren', icon: 'mdi:crosshairs-gps', color: '#4ade80' }
+        ].filter(a => st(a.entity) && st(a.entity) !== 'unavailable');
+        window.huisActieOpen({
+          title: 'Portemonnee', subtitle: 'Waar is mijn portemonnee?', entity: `device_tracker.${p}`, actions,
+          rows: [['Waar', st(`device_tracker.${p}`)], ['Laatst gezien', seen], ['Batterij', st(`sensor.${p}_ble_batterij`) ? `${st(`sensor.${p}_ble_batterij`)}%` : null],
+            ['Nauwkeurigheid', states[`device_tracker.${p}`]?.attributes.accuracy_m ? `ca. ${Math.round(states[`device_tracker.${p}`].attributes.accuracy_m)} m` : null],
+            ['Ongewenste tracking', st(`binary_sensor.${p}_ongewenste_trackingmodus`) === 'on' ? '⚠️ Ja' : null]]
+        });
+      ]]]
+  name: Je portemonnee is niet thuis
+  label: |
+    [[[
+      const tracker = states['device_tracker.portemonnee_van_vincent_2'];
+      const seen = tracker?.attributes.last_seen ? new Date(tracker.attributes.last_seen) : null;
+      const ago = seen ? Math.max(0, Math.round((Date.now() - seen) / 60000)) : null;
+      const agoText = ago === null ? '' : ago < 2 ? 'zojuist gezien' : ago < 60 ? `${ago} min geleden gezien` : `${Math.round(ago / 60)} u geleden gezien`;
+      return `${tracker?.state ?? 'Onbekend'}${agoText ? ' · ' + agoText : ''} · tik om te zoeken`;
+    ]]]
+
+# NetDaemon reageert niet: bovenaan Home zolang binary_sensor.netdaemon_online uit staat (het levensteken van NetDaemonHeartbeat
+# is een paar minuten niet gekomen). Tik herstart de add-on, na een bevestiging (hassio.addon_restart vraagt beheerdersrechten).
+netdaemon_alert:
+  template: alert
+  entity: binary_sensor.netdaemon_online
+  triggers_update:
+    - binary_sensor.netdaemon_online
+    - input_datetime.netdaemon_heartbeat
+  variables:
+    color: 255, 77, 77
+    pulse: true
+  icon: mdi:heart-broken
+  tap_action:
+    action: call-service
+    service: hassio.addon_restart
+    data:
+      addon: c6a2317c_netdaemon7
+    confirmation:
+      text: NetDaemon herstarten? De automatiseringen doen het een halve minuut niet.
+  name: NetDaemon reageert niet
+  label: |
+    [[[
+      const seconds = states['input_datetime.netdaemon_heartbeat']?.attributes?.timestamp;
+      const last = seconds ? new Date(seconds * 1000) : null;
+      const ago = last ? Math.max(1, Math.round((Date.now() - last) / 60000)) : null;
+      const since = last ? `Laatste levensteken om ${last.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })} (${ago} min geleden)` : 'Nog geen levensteken';
+      return `${since} · automatiseringen staan stil · tik om te herstarten`;
+    ]]]
+
+# NetDaemon draait wel, maar zijn sensoren worden niet meer bijgewerkt (de MQTT-login is geweigerd of de broker ligt eruit):
+# oranje melding bovenaan Home zolang binary_sensor.netdaemon_mqtt_ok uit staat. Tik herstart de add-on, na een bevestiging;
+# helpt dat niet, controleer dan het MQTT-wachtwoord in de instellingen van NetDaemon.
+netdaemon_mqtt_alert:
+  template: alert
+  entity: binary_sensor.netdaemon_mqtt_ok
+  triggers_update:
+    - binary_sensor.netdaemon_mqtt_ok
+    - sensor.netdaemon_mqtt_heartbeat
+  variables:
+    color: 255, 176, 96
+    pulse: true
+  icon: mdi:lan-disconnect
+  tap_action:
+    action: call-service
+    service: hassio.addon_restart
+    data:
+      addon: c6a2317c_netdaemon7
+    confirmation:
+      text: NetDaemon herstarten? Helpt dat niet, controleer dan het MQTT-wachtwoord.
+  name: NetDaemon kan zijn sensoren niet meer bijwerken
+  label: |
+    [[[
+      const beat = new Date(states['sensor.netdaemon_mqtt_heartbeat']?.state);
+      const since = isNaN(beat) ? 'Geen levensteken via MQTT' : `Laatste levensteken via MQTT om ${beat.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}`;
+      return `${since} · Pixel-medicijnen, thuiswerken en andere sensoren staan stil · tik om te herstarten`;
+    ]]]
+

@@ -20,7 +20,7 @@
         <PackageReference Include="NetDaemon.Extensions.Tts" Version="26.48.1" />
         <PackageReference Include="NetDaemon.HassModel" Version="26.48.1" />
         <PackageReference Include="NetDaemon.Runtime" Version="26.48.1" />
-        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
         <PackageReference Include="Microsoft.Reactive.Testing" Version="7.0.0" />
 
         <PackageReference Include="NSubstitute" Version="6.2.0" />

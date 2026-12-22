@@ -102,7 +102,7 @@ public partial class TodoZoneReminders : BaseApp
         foreach (var (name, personId, whatsapp, list) in people)
             new Entity(HaContext, personId).StateChanges()
                 .Where(x => x.Old?.State != x.New?.State)
-                .Subscribe(x => _ = RemindAsync(name, whatsapp, list, x.New?.State));
+                .Subscribe(x => RemindAsync(name, whatsapp, list, x.New?.State).FireAndForget(Logger));
     }
 
     /// <summary>The names of the zones as the person entity reports them while someone is in one (trimmed).</summary>

@@ -1,2 +1,28 @@
+root = true
+
 [*.cs]
+indent_style = space
+indent_size = 4
+charset = utf-8-bom
+
+# Modern C# preferences
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_style_prefer_primary_constructors = true:suggestion
+dotnet_style_prefer_collection_expression = true:suggestion
+
+# Keep Serilog/logging templates and single-locale Dutch strings pragmatic
 dotnet_diagnostic.CA1873.severity = none
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1872.severity = none
+dotnet_diagnostic.CA1304.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1310.severity = none
+dotnet_diagnostic.CA1311.severity = none
+
+# Preserve existing public API surface (Automation.Enum, IDataRepository.Get, BaseApp fields)
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1051.severity = none
+dotnet_diagnostic.CA1859.severity = none
+
+[automation/HomeAssistantGenerated.cs]
+generated_code = true

@@ -50,7 +50,7 @@ public static class LightExtension
                 entities.Scene.Woonkamernight.TurnOn();
                 break;
             default:
-                throw new ArgumentOutOfRangeException(nameof(houseState), $"{houseState} is not a valid house state!");
+                throw new InvalidOperationException($"{houseState} is not a valid house state!");
         }
     }
 }

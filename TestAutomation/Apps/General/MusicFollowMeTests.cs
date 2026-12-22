@@ -145,7 +145,7 @@ public class MusicFollowMeTests
         Start();
         State(MusicFollowMe.SpotifyState, "playing", MusicFollowMe.LaptopDevice);
         Change("binary_sensor.werk_laptop_session_locked", "off", "on");
-        State("media_player.nestmini9818", "playing");
+        State("media_player.keuken_speaker_cast", "playing");
 
         Change("binary_sensor.werk_laptop_session_locked", "on", "off");
 

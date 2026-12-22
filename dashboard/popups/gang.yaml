@@ -19,8 +19,8 @@ sub_button:
       perform_action: light.turn_off
       target:
         entity_id:
-          - light.hal
-          - light.hal_2
+          - light.hal_stekker
+          - light.hal_lamp
           - light.gang_sigaret
           - light.gang
 cards:
@@ -31,8 +31,8 @@ cards:
   - type: custom:bubble-card
     card_type: button
     button_type: slider
-    entity: light.hal
-    name: Hal
+    entity: light.hal_stekker
+    name: Hal stekker
     icon: mdi:ceiling-light
     show_state: true
     tap_action:
@@ -40,7 +40,7 @@ cards:
   - type: custom:bubble-card
     card_type: button
     button_type: slider
-    entity: light.hal_2
+    entity: light.hal_lamp
     name: Hal 2
     icon: mdi:ceiling-light
     show_state: true

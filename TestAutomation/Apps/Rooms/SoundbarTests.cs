@@ -42,8 +42,8 @@ public class SoundbarTests
         Set(ctx, "input_boolean.disablelightautomationlivingroom", disabled);
         Set(ctx, "media_player.woonkamer_samsung_soundbar_hw_q950a", soundbar, soundbarSource);
         Set(ctx, "media_player.woonkamer_samsung_tv_qe65q95tctxxh", "off");
-        Set(ctx, "media_player.google_tv", "off");
-        Set(ctx, "device_tracker.sony", "not_home");
+        Set(ctx, "media_player.tv_in_woonkamer_2", "off");
+        Set(ctx, "device_tracker.playstation_5_lan", "not_home");
         ctx.InitApp<Soundbar>();
         return ctx;
     }
@@ -58,12 +58,12 @@ public class SoundbarTests
     /// <summary>The TV turns on and the Google TV streamer reports an input.</summary>
     private static void TvTurnsOn(AppTestContext ctx, string tvSource)
     {
-        Emit(ctx, "media_player.google_tv", State("media_player.google_tv", "off"), State("media_player.google_tv", "on", tvSource));
+        Emit(ctx, "media_player.tv_in_woonkamer_2", State("media_player.tv_in_woonkamer_2", "off"), State("media_player.tv_in_woonkamer_2", "on", tvSource));
         Emit(ctx, "media_player.woonkamer_samsung_tv_qe65q95tctxxh", State("media_player.woonkamer_samsung_tv_qe65q95tctxxh", "off"), State("media_player.woonkamer_samsung_tv_qe65q95tctxxh", "on"));
     }
 
     private static void Ps5TurnsOn(AppTestContext ctx)
-        => Emit(ctx, "device_tracker.sony", State("device_tracker.sony", "not_home"), State("device_tracker.sony", "home"));
+        => Emit(ctx, "device_tracker.playstation_5_lan", State("device_tracker.playstation_5_lan", "not_home"), State("device_tracker.playstation_5_lan", "home"));
 
     private static void VerifySelected(AppTestContext ctx, string input) =>
         ctx.VerifyCallServiceWithData("media_player", "select_source", "woonkamer_samsung_soundbar_hw_q950a", new MediaPlayerSelectSourceParameters { Source = input });
@@ -222,10 +222,10 @@ public class SoundbarTests
     public void ChangedInput_OnlyCountsTheStateAndTheSource()
     {
         // The volume and the other attributes of the TV change all the time; a choice made in the SmartThings app must not be undone by that
-        var tv = new EntityState { EntityId = "media_player.google_tv", State = "on", AttributesJson = JsonSerializer.SerializeToElement(new { source = "digital_tv", volume_level = 0.1 }) };
-        var louder = new EntityState { EntityId = "media_player.google_tv", State = "on", AttributesJson = JsonSerializer.SerializeToElement(new { source = "digital_tv", volume_level = 0.2 }) };
-        var hdmi = new EntityState { EntityId = "media_player.google_tv", State = "on", AttributesJson = JsonSerializer.SerializeToElement(new { source = "hdmi3", volume_level = 0.1 }) };
-        var off = new EntityState { EntityId = "media_player.google_tv", State = "off" };
+        var tv = new EntityState { EntityId = "media_player.tv_in_woonkamer_2", State = "on", AttributesJson = JsonSerializer.SerializeToElement(new { source = "digital_tv", volume_level = 0.1 }) };
+        var louder = new EntityState { EntityId = "media_player.tv_in_woonkamer_2", State = "on", AttributesJson = JsonSerializer.SerializeToElement(new { source = "digital_tv", volume_level = 0.2 }) };
+        var hdmi = new EntityState { EntityId = "media_player.tv_in_woonkamer_2", State = "on", AttributesJson = JsonSerializer.SerializeToElement(new { source = "hdmi3", volume_level = 0.1 }) };
+        var off = new EntityState { EntityId = "media_player.tv_in_woonkamer_2", State = "off" };
 
         Soundbar.ChangedInput(tv, louder).Should().BeFalse();
         Soundbar.ChangedInput(tv, hdmi).Should().BeTrue();
@@ -238,7 +238,7 @@ public class SoundbarTests
     {
         // Arrange - the soundbar woke with the PS5, on the input of the TV
         var ctx = Setup(soundbar: "off", soundbarSource: null);
-        Set(ctx, "device_tracker.sony", "home");
+        Set(ctx, "device_tracker.playstation_5_lan", "home");
         SoundbarTurnsOn(ctx, "optical");
 
         // Act
@@ -255,8 +255,8 @@ public class SoundbarTests
         var ctx = Setup(soundbar: "off", soundbarSource: null);
         SoundbarTurnsOn(ctx, "optical");
         Set(ctx, "media_player.woonkamer_samsung_tv_qe65q95tctxxh", "on");
-        Set(ctx, "media_player.google_tv", "on", "digital_tv");
-        Set(ctx, "device_tracker.sony", "home");
+        Set(ctx, "media_player.tv_in_woonkamer_2", "on", "digital_tv");
+        Set(ctx, "device_tracker.playstation_5_lan", "home");
 
         // Act
         Ps5TurnsOn(ctx);

@@ -32,7 +32,7 @@ public class HallLightOnMovementTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("light", "turn_on", "hal_2", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "hal_lamp", times: 1);
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class HallLightOnMovementTests
     {
         var ctx = AppTestContext.NewWithScheduler();
         SetupDefaultStates(ctx);
-        foreach (var light in new[] { "light.hal_2", "light.hal", "light.gang_sigaret" })
+        foreach (var light in new[] { "light.hal_lamp", "light.hal_stekker", "light.gang_sigaret" })
             ctx.HaContext.GetState(light).Returns(new EntityState { EntityId = light, State = "on" });
         ctx.InitApp<HallLightOnMovement>();
 
@@ -58,7 +58,7 @@ public class HallLightOnMovementTests
         // Arrange
         var ctx = AppTestContext.NewWithScheduler();
         SetupDefaultStates(ctx);
-        ctx.HaContext.GetState("light.hal").Returns(new EntityState { EntityId = "light.hal", State = halState });
+        ctx.HaContext.GetState("light.hal_stekker").Returns(new EntityState { EntityId = "light.hal_stekker", State = halState });
         ctx.InitApp<HallLightOnMovement>();
 
         // Act
@@ -84,7 +84,7 @@ public class HallLightOnMovementTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("light", "turn_off", "hal_2", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "hal_lamp", times: 1);
     }
 
     [Fact]
@@ -101,8 +101,8 @@ public class HallLightOnMovementTests
 
         // Assert
         // We can check if it passed brightness=100 in the args, though full checking might require checking call data.
-        ctx.VerifyCallService("light", "turn_on", "hal_2", times: 1);
-        ctx.VerifyCallService("light", "turn_on", "hal", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "hal_lamp", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "hal_stekker", times: 1);
     }
 
     [Fact]
@@ -119,9 +119,9 @@ public class HallLightOnMovementTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("light", "turn_on", "hal_2", times: 1);
+        ctx.VerifyCallService("light", "turn_on", "hal_lamp", times: 1);
         // During night mode (and not office day with Vincent awake), hal should not turn on
-        ctx.VerifyCallService("light", "turn_on", "hal", times: 0);
+        ctx.VerifyCallService("light", "turn_on", "hal_stekker", times: 0);
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class HallLightOnMovementTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("light", "turn_on", "hal_2", times: 0);
+        ctx.VerifyCallService("light", "turn_on", "hal_lamp", times: 0);
     }
 
     [Fact]
@@ -157,8 +157,8 @@ public class HallLightOnMovementTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("light", "turn_off", "hal", times: 1);
-        ctx.VerifyCallService("light", "turn_off", "hal_2", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "hal_stekker", times: 1);
+        ctx.VerifyCallService("light", "turn_off", "hal_lamp", times: 1);
     }
 
     [Fact]
@@ -180,8 +180,8 @@ public class HallLightOnMovementTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("light", "turn_off", "hal", times: 0);
-        ctx.VerifyCallService("light", "turn_off", "hal_2", times: 0);
+        ctx.VerifyCallService("light", "turn_off", "hal_stekker", times: 0);
+        ctx.VerifyCallService("light", "turn_off", "hal_lamp", times: 0);
     }
 }
 

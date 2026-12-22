@@ -25,8 +25,8 @@
       name: alarm_time
     - name: EnergyUsages
       state: >
-        {% set verbruik = states('sensor.p1_meter_3c39e72a64e8_active_power') | float %}
-        {% set productie_raw = states('sensor.p1_meter_vermogen') | float %}
+        {% set verbruik = states('sensor.slimme_meter_active_power') | float %}
+        {% set productie_raw = states('sensor.zonnepanelen_meter_vermogen') | float %}
         {% set productie = productie_raw * -1 if productie_raw < 0 else 0 %}
         {{ verbruik + productie }}
     # De brieven van PostNL van de laatste 7 dagen (de datum van de brief is de state van zijn image-entiteit). Oudere
@@ -84,6 +84,9 @@
     - trigger: homeassistant
       event: start
   action:
+    - wait_template: "{{ has_value('weather.weer_thuis') and has_value('weather.weer_nijmegen') }}"
+      timeout: "00:02:00"
+      continue_on_timeout: false
     - action: weather.get_forecasts
       data:
         type: hourly
@@ -152,3 +155,54 @@
             }] %}
           {% endfor %}
           {{ ns.l }}
+
+# Onthoudt wanneer de wasmachine voor het laatst gedraaid heeft (active/pause), zodat het wasadvies die dag verborgen kan worden.
+- trigger:
+    - trigger: state
+      entity_id: sensor.badkamer_wasmachine_machinestatus
+      to:
+        - active
+        - pause
+    - trigger: state
+      entity_id: sensor.badkamer_wasmachine_machinestatus
+      from: active
+    - trigger: state
+      entity_id: binary_sensor.badkamer_wasmachine_actief
+      to: "on"
+  sensor:
+    - name: Wasmachine laatst gedraaid
+      unique_id: wasmachine_laatst_gedraaid
+      default_entity_id: sensor.wasmachine_laatst_gedraaid
+      device_class: timestamp
+      icon: mdi:washing-machine
+      state: "{{ now().isoformat() }}"
+
+- binary_sensor:
+    - name: Wasmachine vandaag gedraaid
+      unique_id: wasmachine_vandaag_gedraaid
+      default_entity_id: binary_sensor.wasmachine_vandaag_gedraaid
+      icon: mdi:washing-machine
+      state: >
+        {% set status = states('sensor.badkamer_wasmachine_machinestatus') %}
+        {% if is_state('binary_sensor.badkamer_wasmachine_actief', 'on') or status in ['active', 'pause'] %}
+          true
+        {% else %}
+          {% set last = as_datetime(states('sensor.wasmachine_laatst_gedraaid'), none) %}
+          {{ last is not none and as_local(last).date() == now().date() }}
+        {% endif %}
+    # Verberg het wasadvies zolang de wasmachine aan staat of vandaag al gedraaid heeft (na 20:00 mag morgen wel verschijnen als de wasmachine niet meer draait).
+    - name: Wasadvies verbergen
+      unique_id: wasadvies_verbergen
+      default_entity_id: binary_sensor.wasadvies_verbergen
+      icon: mdi:washing-machine-off
+      state: >
+        {% set status = states('sensor.badkamer_wasmachine_machinestatus') %}
+        {% if is_state('binary_sensor.badkamer_wasmachine_actief', 'on') or status in ['active', 'pause'] %}
+          true
+        {% else %}
+          {% set prices = state_attr('sensor.anwb_electricity_all_in_price_current', 'hourly_prices') or {} %}
+          {% set tomorrow_str = (now() + timedelta(days=1)).strftime('%Y-%m-%d') %}
+          {% set has_tomorrow = prices.keys() | select('search', '^' ~ tomorrow_str) | list | length > 0 %}
+          {% set target_is_tomorrow = now().hour >= 20 and has_tomorrow %}
+          {{ (not target_is_tomorrow) and is_state('binary_sensor.wasmachine_vandaag_gedraaid', 'on') }}
+        {% endif %}
