@@ -66,6 +66,12 @@ routes:
     badge:
       show: "[[[ return states['binary_sensor.weer_thuis_waarschuwing_actief']?.state === 'on'; ]]]"
       color: "#ff6b6b"
+  # Albert Heijn: alleen zichtbaar voor Vincent en Carleen
+  - url: /dashboard-huis/albert-heijn
+    label: Albert Heijn
+    icon: mdi:cart-outline
+    icon_selected: mdi:cart
+    hidden: "[[[ return !['0d3e17e157c247858fd93001d40168c6', '9514100788474b41a07a5e773d81bac2'].includes(user.id); ]]]"
   # Eigen pagina's: elk alleen zichtbaar voor de persoon zelf
   - url: /dashboard-huis/vincent
     label: Vincent

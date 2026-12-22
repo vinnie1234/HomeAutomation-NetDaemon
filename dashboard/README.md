@@ -224,6 +224,12 @@ een keer is gestart.
   browser weg en laadt de pagina opnieuw (op de tablet is er geen verversknop); "Ververs de tablet" doet dat op de tablet
   vanaf een ander apparaat. Beheer staat ook in het menu van
   de tablet.
+- Albert Heijn (pagina `albert-heijn`, alleen zichtbaar voor Vincent en Carleen in zowel `views/albert_heijn.yaml` als `navbar.yaml`):
+  toont alle gegevens van de integratie Albert Heijn in vijf tabs (`www/albert-heijn.js`, het element `huis-albert-heijn`; kopieer het naar
+  `/config/www/huis/`, `?v=` in de template `albert_heijn_pagina` ophogen na een wijziging): uitgaven en besparingen (met maand- en categorieverdeling),
+  bonusaanbiedingen, boodschappenadvies (met knop naar `todo.boodschappen`), Bonus Box, eerder gekochte producten, kassabonnen (met categorie-aanpassing
+  en productdetails), koopgewoonten, Bonuskaart-barcode, koopzegels, favoriete winkel en berichten. De rekenregels en barcodegenerator hebben tests:
+  `node --test dashboard/www/albert-heijn.test.mjs`.
 
 ## Reis live (pagina `reis-live`)
 
