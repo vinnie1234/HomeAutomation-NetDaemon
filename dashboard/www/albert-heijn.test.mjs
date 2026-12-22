@@ -164,8 +164,8 @@ test('dutchDateParts, filterReceiptsByPeriod en computeReceiptStats berekenen ti
   assert.equal(thursday.day, '2026-12-17');
 
   const receipts = [
-    { id: 'r1', date: '2026-12-21T18:10:00+01:00', store: 'Veenslag 7', total: 62.5, discount: 7.5, products: 14 },
-    { id: 'r2', date: '2026-12-17T17:29:00+01:00', store: 'Veenslag 7', total: 112.26, discount: 5.73, products: 17 },
+    { id: 'r1', date: '2026-12-21T18:10:00+01:00', store: 'Veenslag 7, VEENENDAAL', total: 62.5, discount: 7.5, products: 14 },
+    { id: 'r2', date: '2026-12-17T17:29:00+01:00', store: 'Veenslag 7, Veenendaal', total: 112.26, discount: 5.73, products: 17 },
     { id: 'r3', date: '2026-12-17T17:05:00+01:00', store: 'Centrum', total: 9.8, discount: 0, products: 3 }
   ];
   const now = Date.parse('2026-12-22T16:50:00+01:00');
@@ -178,6 +178,9 @@ test('dutchDateParts, filterReceiptsByPeriod en computeReceiptStats berekenen ti
   assert.equal(stats.peakDay.dayIndex, 3);
   assert.equal(stats.biggestReceipt.id, 'r2');
   assert.equal(stats.bestDiscountReceipt.id, 'r1');
+  assert.equal(stats.stores.length, 2);
+  assert.equal(stats.stores[0].store, 'Veenslag 7, Veenendaal');
+  assert.equal(stats.stores[0].count, 2);
   assert.equal(stats.basketSizes[0].count, 1); // < 15
   assert.equal(stats.basketSizes[2].count, 2); // 50+
 });
