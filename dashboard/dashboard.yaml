@@ -38,5 +38,10 @@ views:
   - !include views/netwerk.yaml
   - !include views/activiteit.yaml
   - !include views/albert_heijn.yaml
+  - !include views/albert_heijn_bonus.yaml
+  - !include views/albert_heijn_bonnen.yaml
+  - !include views/albert_heijn_gewoonten.yaml
+  - !include views/albert_heijn_kaart.yaml
+  - !include views/albert_heijn_statistieken.yaml
   - !include views/vincent.yaml
   - !include views/carleen.yaml

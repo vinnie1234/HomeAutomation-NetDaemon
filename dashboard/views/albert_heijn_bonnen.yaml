@@ -1,0 +1,34 @@
+# Albert Heijn → Bonnen: laatste kassabon en volledig kassabonnenarchief met categorie-aanpassing.
+title: Bonnen
+path: albert-heijn-bonnen
+icon: mdi:receipt-text-outline
+theme: Glass Home
+type: sections
+subview: true
+back_path: /dashboard-huis/albert-heijn
+max_columns: 3
+dense_section_placement: true
+visible:
+  - user: 0d3e17e157c247858fd93001d40168c6
+  - user: 9514100788474b41a07a5e773d81bac2
+sections:
+  - type: grid
+    column_span: 3
+    cards:
+      - !include ../navbar.yaml
+      - !include ../cards/albert_heijn_samenvatting.yaml
+      - !include ../cards/albert_heijn_tabs.yaml
+
+  - type: grid
+    column_span: 3
+    cards:
+      - type: heading
+        heading: Kassabonnen
+        heading_style: title
+        icon: mdi:receipt-text-outline
+      - type: custom:button-card
+        template: albert_heijn_pagina
+        variables:
+          tab: kassabonnen
+        grid_options:
+          columns: full

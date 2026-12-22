@@ -1896,6 +1896,7 @@ albert_heijn_pagina:
   show_label: false
   variables:
     accent: '#00ade6'
+    tab: overzicht
   tap_action:
     action: none
   hold_action:
@@ -1903,8 +1904,9 @@ albert_heijn_pagina:
   custom_fields:
     inhoud: |
       [[[
-        if (!window.huisAlbertHeijn) window.huisAlbertHeijn = import('/local/huis/albert-heijn.js?v=5').catch(() => { window.huisAlbertHeijn = null; });
-        return '<huis-albert-heijn></huis-albert-heijn>';
+        if (!window.huisAlbertHeijn) window.huisAlbertHeijn = import('/local/huis/albert-heijn.js?v=6').catch(() => { window.huisAlbertHeijn = null; });
+        const tab = variables?.tab ?? 'overzicht';
+        return `<huis-albert-heijn tab="${tab}"></huis-albert-heijn>`;
       ]]]
   styles:
     card:

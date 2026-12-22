@@ -1,0 +1,44 @@
+# Samenvatting van Albert Heijn, bovenaan alle Albert Heijn-pagina's (boven de tabbalk).
+type: custom:button-card
+template: summary
+icon: mdi:cart-outline
+variables:
+  level: |
+    [[[
+      const urgent = Object.entries(states)
+        .filter(([id]) => /^sensor\.albert_heijn_.+_ongelezen_berichten$/.test(id))
+        .reduce((sum, [, s]) => sum + (parseInt(s?.attributes?.urgent) || 0), 0);
+      return urgent > 0 ? 'warn' : 'ok';
+    ]]]
+name: |
+  [[[
+    const week = states['sensor.albert_heijn_huishouden_bonusweek']?.state;
+    const advice = parseInt(states['sensor.albert_heijn_huishouden_boodschappenadvies']?.state) || 0;
+    const urgent = Object.entries(states)
+      .filter(([id]) => /^sensor\.albert_heijn_.+_ongelezen_berichten$/.test(id))
+      .reduce((sum, [, s]) => sum + (parseInt(s?.attributes?.urgent) || 0), 0);
+    const parts = [];
+    if (week && !['unknown', 'unavailable'].includes(week)) parts.push(`Bonusweek ${week}`);
+    if (urgent > 0) parts.push(`${urgent} urgent ${urgent === 1 ? 'bericht' : 'berichten'}`);
+    else if (advice > 0) parts.push(`${advice} ${advice === 1 ? 'boodschap' : 'boodschappen'} geadviseerd`);
+    else parts.push('Albert Heijn');
+    return parts.join(' · ');
+  ]]]
+label: |
+  [[[
+    const euro = v => {
+      const n = parseFloat(v);
+      return isNaN(n) ? null : `€ ${n.toFixed(2).replace('.', ',')}`;
+    };
+    const parts = [];
+    const spent = euro(states['sensor.albert_heijn_huishouden_uitgegeven_deze_maand']?.state);
+    const saved = euro(states['sensor.albert_heijn_huishouden_bespaard_deze_maand']?.state);
+    if (spent) parts.push(`deze maand ${spent} uitgegeven`);
+    if (saved) parts.push(`${saved} bespaard`);
+    const openEntry = Object.entries(states).find(([id]) => /^binary_sensor\.albert_heijn_.+_favoriete_winkel_open$/.test(id));
+    if (openEntry) parts.push(openEntry[1]?.state === 'on' ? 'favoriete winkel open' : 'favoriete winkel dicht');
+    const stampsEntry = Object.entries(states).find(([id]) => /^sensor\.albert_heijn_.+_koopzegels$/.test(id));
+    const stamps = parseInt(stampsEntry?.[1]?.state);
+    if (!isNaN(stamps)) parts.push(`${stamps} koopzegels`);
+    return parts.join(' · ');
+  ]]]
