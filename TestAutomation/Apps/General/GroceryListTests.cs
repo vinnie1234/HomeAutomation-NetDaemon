@@ -130,4 +130,67 @@ public class GroceryListTests
     [InlineData("Boodschappen: wat staat er op de lijst?")]
     public void ParseMessage_IgnoresWhatIsNotForTheList(string? text) =>
         GroceryList.ParseMessage(text).Should().BeNull();
+
+    // ---- auto tick-off from AH receipt
+
+    [Theory]
+    [InlineData("Witte bollen", "WITTE BOLLEN", true)]
+    [InlineData("Melk", "AH VOL MELK", true)]
+    [InlineData("AH Biologisch Witte landbollen", "WITTE BOLLEN", true)]
+    [InlineData("Lipton Spark", "LIPTON SPARK", true)]
+    [InlineData("Kaas", "AH VOL MELK", false)]
+    [InlineData("Paprikapoeder", "PAPRIKA", false)]
+    public void MatchesReceiptLine_MatchesExpectedProducts(string todoSummary, string receiptLine, bool expected) =>
+        GroceryList.MatchesReceiptLine(todoSummary, receiptLine).Should().Be(expected);
+
+    private void PushReceipt(string id, DateTimeOffset date, params (string Product, double Amount, string Category)[] lines)
+    {
+        var attrs = JsonSerializer.SerializeToElement(new
+        {
+            id,
+            date = date.ToString("O"),
+            lines = lines.Select(l => new { product = l.Product, quantity = 1.0, amount = l.Amount, category = l.Category })
+        });
+        _ctx.ChangeStateFor(GroceryList.LatestReceiptSensor)
+            .FromHassState(new EntityState { EntityId = GroceryList.LatestReceiptSensor, State = "10.00" })
+            .ToHassState(new EntityState { EntityId = GroceryList.LatestReceiptSensor, State = "15.00", AttributesJson = attrs });
+        _ctx.HaContextMock.ProcessPendingOperations();
+    }
+
+    [Fact]
+    public async Task RecentAhReceipt_TicksOffOnlyMatchingOpenItems()
+    {
+        var now = new DateTimeOffset(2026, 12, 22, 17, 0, 0, TimeSpan.FromHours(1));
+        _ctx.SetCurrentTime(now.UtcDateTime);
+        Start(("u1", "Witte bollen"), ("u2", "Melk"), ("u3", "Koffiebonen"));
+
+        PushReceipt("AH_NEW_1", now.AddMinutes(-15),
+            ("WITTE BOLLEN", 1.99, "Brood, bakkerij"),
+            ("AH VOL MELK", 1.39, "Zuivel, eieren"),
+            ("STATIEGELD", 0.25, "Statiegeld"));
+        await Task.Delay(100);
+
+        var updates = _ctx.HaContext.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == "CallService" && (string)c.GetArguments()[1]! == "update_item")
+            .Select(c => JsonSerializer.SerializeToElement(c.GetArguments()[3]))
+            .ToList();
+        updates.Select(u => u.GetProperty("item").GetString()).Should().BeEquivalentTo("u1", "u2");
+        updates.Should().OnlyContain(u => u.GetProperty("status").GetString() == "completed");
+    }
+
+    [Fact]
+    public async Task OldAhReceipt_DoesNotTickOffTodayItems()
+    {
+        var now = new DateTimeOffset(2026, 12, 22, 17, 0, 0, TimeSpan.FromHours(1));
+        _ctx.SetCurrentTime(now.UtcDateTime);
+        Start(("u1", "Witte bollen"));
+
+        PushReceipt("AH_OLD_1", now.AddDays(-3), ("WITTE BOLLEN", 1.99, "Brood, bakkerij"));
+        await Task.Delay(100);
+
+        var updates = _ctx.HaContext.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == "CallService" && (string)c.GetArguments()[1]! == "update_item")
+            .ToList();
+        updates.Should().BeEmpty();
+    }
 }
