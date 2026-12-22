@@ -1,0 +1,61 @@
+# Menubalk bovenaan alle Albert Heijn-pagina's: Overzicht, Bonus, Bonnen, Gewoonten, Kaart en Statistieken (als laatste).
+type: grid
+columns: 6
+square: false
+grid_options:
+  columns: full
+cards:
+  - type: custom:button-card
+    template: tab
+    name: Overzicht
+    icon: mdi:view-dashboard-outline
+    variables:
+      path: /dashboard-huis/albert-heijn
+    tap_action:
+      action: navigate
+      navigation_path: /dashboard-huis/albert-heijn
+  - type: custom:button-card
+    template: tab
+    name: Bonus
+    icon: mdi:sale
+    variables:
+      path: /dashboard-huis/albert-heijn-bonus
+    tap_action:
+      action: navigate
+      navigation_path: /dashboard-huis/albert-heijn-bonus
+  - type: custom:button-card
+    template: tab
+    name: Bonnen
+    icon: mdi:receipt-text-outline
+    variables:
+      path: /dashboard-huis/albert-heijn-bonnen
+    tap_action:
+      action: navigate
+      navigation_path: /dashboard-huis/albert-heijn-bonnen
+  - type: custom:button-card
+    template: tab
+    name: Gewoonten
+    icon: mdi:repeat
+    variables:
+      path: /dashboard-huis/albert-heijn-gewoonten
+    tap_action:
+      action: navigate
+      navigation_path: /dashboard-huis/albert-heijn-gewoonten
+  - type: custom:button-card
+    template: tab
+    name: Kaart
+    icon: mdi:card-account-details-outline
+    variables:
+      path: /dashboard-huis/albert-heijn-kaart
+    tap_action:
+      action: navigate
+      navigation_path: /dashboard-huis/albert-heijn-kaart
+  - type: custom:button-card
+    template: tab
+    name: Statistieken
+    icon: mdi:chart-box-outline
+    variables:
+      path: /dashboard-huis/albert-heijn-statistieken
+    tap_action:
+      action: navigate
+      navigation_path: /dashboard-huis/albert-heijn-statistieken

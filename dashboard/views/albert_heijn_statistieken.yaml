@@ -1,0 +1,34 @@
+# Albert Heijn → Statistieken: winkeltijden, weekdagen, mandgrootte, winkels en topproducten.
+title: Statistieken
+path: albert-heijn-statistieken
+icon: mdi:chart-box-outline
+theme: Glass Home
+type: sections
+subview: true
+back_path: /dashboard-huis/albert-heijn
+max_columns: 3
+dense_section_placement: true
+visible:
+  - user: 0d3e17e157c247858fd93001d40168c6
+  - user: 9514100788474b41a07a5e773d81bac2
+sections:
+  - type: grid
+    column_span: 3
+    cards:
+      - !include ../navbar.yaml
+      - !include ../cards/albert_heijn_samenvatting.yaml
+      - !include ../cards/albert_heijn_tabs.yaml
+
+  - type: grid
+    column_span: 3
+    cards:
+      - type: heading
+        heading: Statistieken
+        heading_style: title
+        icon: mdi:chart-box-outline
+      - type: custom:button-card
+        template: albert_heijn_pagina
+        variables:
+          tab: statistieken
+        grid_options:
+          columns: full

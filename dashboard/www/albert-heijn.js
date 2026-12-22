@@ -3,7 +3,7 @@
 //   Overzicht, Bonus & Advies, Kassabonnen (+ categorie wijzigen), Koopgewoonten en Kaart/Zegels/Winkel/Berichten.
 //
 // Gebruik (zie de template albert_heijn_pagina in templates/03_huis_en_meldingen.yaml):
-//   import('/local/huis/albert-heijn.js?v=5'); en dan <huis-albert-heijn></huis-albert-heijn>
+//   import('/local/huis/albert-heijn.js?v=6'); en dan <huis-albert-heijn tab="..."></huis-albert-heijn>
 // ?v= ophogen na een wijziging van dit bestand.
 
 const BLUE = '#00ade6';
@@ -846,11 +846,30 @@ const STYLE = `
 
 const BaseElement = globalThis.HTMLElement ?? class {};
 
+const SUBVIEW_PATHS = {
+  overzicht: '/dashboard-huis/albert-heijn',
+  bonus: '/dashboard-huis/albert-heijn-bonus',
+  kassabonnen: '/dashboard-huis/albert-heijn-bonnen',
+  gewoonten: '/dashboard-huis/albert-heijn-gewoonten',
+  kaart: '/dashboard-huis/albert-heijn-kaart',
+  statistieken: '/dashboard-huis/albert-heijn-statistieken'
+};
+
+// Gedeelde cache tussen subpagina's zodat wisselen tussen Bonnen, Statistieken en Bonus direct werkt
+const SHARED_CACHE = {
+  allReceipts: null,
+  receiptCache: new Map(),
+  allProducts: null,
+  jumpReceiptId: null,
+  accountSlug: null
+};
+
 export class HuisAlbertHeijn extends BaseElement {
   constructor() {
     super();
     this._tab = 'overzicht';
-    this._accountSlug = null;
+    this._hideInternalTabs = false;
+    this._accountSlug = SHARED_CACHE.accountSlug;
     this._catPeriod = 'this_month';
 
     // Filters voor bonus & eerder gekocht
@@ -861,7 +880,7 @@ export class HuisAlbertHeijn extends BaseElement {
     this._offerLimit = OFFERS_PAGE_SIZE;
 
     // Eerder gekocht (via service voor alle producten)
-    this._allProducts = null;
+    this._allProducts = SHARED_CACHE.allProducts;
     this._allProductsLoading = false;
     this._prodQuery = '';
     this._prodCat = 'all';
@@ -875,18 +894,18 @@ export class HuisAlbertHeijn extends BaseElement {
     this._habitSort = 'due';
 
     // Kassabonnen & statistieken
-    this._receipts = null;
-    this._allReceipts = null;
+    this._receipts = SHARED_CACHE.allReceipts;
+    this._allReceipts = SHARED_CACHE.allReceipts;
     this._receiptsLoading = false;
-    this._receiptCache = new Map();
+    this._receiptCache = SHARED_CACHE.receiptCache;
     this._statsPeriod = 'all';
     this._statsDetailsLoading = false;
     this._statsLoadLimit = 40;
     this._receiptSearch = '';
     this._receiptSince = '';
     this._receiptUntil = '';
-    this._selectedReceiptId = null;
-    this._receiptDetail = null;
+    this._selectedReceiptId = SHARED_CACHE.jumpReceiptId;
+    this._receiptDetail = this._selectedReceiptId ? (this._receiptCache.get(this._selectedReceiptId) ?? null) : null;
     this._receiptDetailLoading = false;
     this._editingCategoryFor = null;
     this._customCategoryText = '';
@@ -909,11 +928,29 @@ export class HuisAlbertHeijn extends BaseElement {
   }
 
   connectedCallback() {
+    const attrTab = this.getAttribute('tab');
+    if (attrTab && SUBVIEW_PATHS[attrTab]) {
+      this._tab = attrTab;
+      this._hideInternalTabs = true;
+    }
     for (const type of ['touchstart', 'touchend', 'touchcancel']) {
       this.addEventListener(type, e => e.stopPropagation());
     }
     this._build();
     this._renderAll(true);
+    if (this._tab === 'kassabonnen') {
+      if (SHARED_CACHE.jumpReceiptId) {
+        const jumpId = SHARED_CACHE.jumpReceiptId;
+        SHARED_CACHE.jumpReceiptId = null;
+        this._loadReceiptDetail(jumpId);
+      }
+      if (!this._receipts) this._loadReceipts();
+      else if (!this._selectedReceiptId && this._receipts.receipts?.[0]?.id) {
+        this._loadReceiptDetail(this._receipts.receipts[0].id);
+      }
+    } else if (this._tab === 'statistieken') {
+      this._ensureStatsReceiptsLoaded();
+    }
     this._timer = setInterval(() => this._poll(), POLL_MS);
     this._onKeyDown = e => {
       if (e.key === 'Escape' && this._productModal) {
@@ -1020,8 +1057,10 @@ export class HuisAlbertHeijn extends BaseElement {
       await this._hass.callService('albert_heijn', 'refresh', {});
       this._receipts = null;
       this._allReceipts = null;
+      SHARED_CACHE.allReceipts = null;
       this._receiptCache.clear();
       this._allProducts = null;
+      SHARED_CACHE.allProducts = null;
       this._setStatus('Gegevens worden ververst bij Albert Heijn…');
       setTimeout(() => {
         if (this._statusMsg?.text?.startsWith('Gegevens worden ververst')) this._setStatus(null);
@@ -1044,7 +1083,10 @@ export class HuisAlbertHeijn extends BaseElement {
       if (this._receiptUntil) data.until = this._receiptUntil;
       const resp = await this._callResponseService('get_receipts', data);
       this._receipts = resp;
-      if (!this._receiptSince && !this._receiptUntil) this._allReceipts = resp;
+      if (!this._receiptSince && !this._receiptUntil) {
+        this._allReceipts = resp;
+        SHARED_CACHE.allReceipts = resp;
+      }
       const firstId = resp?.receipts?.[0]?.id;
       if (!this._selectedReceiptId && firstId) {
         this._selectedReceiptId = firstId;
@@ -1093,6 +1135,7 @@ export class HuisAlbertHeijn extends BaseElement {
       try {
         const resp = await this._callResponseService('get_receipts', { limit: 1000 });
         this._allReceipts = resp;
+        SHARED_CACHE.allReceipts = resp;
         if (!this._receipts) this._receipts = resp;
       } catch (err) {
         this._setStatus(`Kassabonnen laden mislukt: ${err?.message ?? 'onbekende fout'}`, true);
@@ -1135,6 +1178,7 @@ export class HuisAlbertHeijn extends BaseElement {
     try {
       const resp = await this._callResponseService('get_previously_bought', { in_bonus: false });
       this._allProducts = resp?.products ?? [];
+      SHARED_CACHE.allProducts = this._allProducts;
     } catch (err) {
       this._setStatus(`Eerder gekochte producten laden mislukt: ${err?.message ?? 'onbekende fout'}`, true);
     } finally {
@@ -1269,7 +1313,13 @@ export class HuisAlbertHeijn extends BaseElement {
     if (!act) return;
 
     if (act === 'tab') {
-      this._tab = btn.dataset.tab;
+      const nextTab = btn.dataset.tab;
+      if (this._hideInternalTabs && SUBVIEW_PATHS[nextTab]) {
+        window.history.pushState(null, '', SUBVIEW_PATHS[nextTab]);
+        window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+        return;
+      }
+      this._tab = nextTab;
       this._renderAll(true);
       if (this._tab === 'kassabonnen' && !this._receipts) this._loadReceipts();
       if (this._tab === 'statistieken') this._ensureStatsReceiptsLoaded();
@@ -1288,6 +1338,12 @@ export class HuisAlbertHeijn extends BaseElement {
       return;
     }
     if (act === 'jump-receipt') {
+      if (this._hideInternalTabs) {
+        SHARED_CACHE.jumpReceiptId = btn.dataset.id;
+        window.history.pushState(null, '', SUBVIEW_PATHS.kassabonnen);
+        window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+        return;
+      }
       this._tab = 'kassabonnen';
       this._selectedReceiptId = btn.dataset.id;
       this._renderAll(true);
@@ -1297,6 +1353,7 @@ export class HuisAlbertHeijn extends BaseElement {
     }
     if (act === 'switch-account') {
       this._accountSlug = btn.dataset.slug;
+      SHARED_CACHE.accountSlug = this._accountSlug;
       this._renderAll(true);
       return;
     }
@@ -1504,15 +1561,21 @@ export class HuisAlbertHeijn extends BaseElement {
   }
 
   _renderTabs(model) {
+    if (this._hideInternalTabs) {
+      this._tabsEl.style.display = 'none';
+      this._tabsEl.innerHTML = '';
+      return;
+    }
+    this._tabsEl.style.display = '';
     const h = model.household;
     const acc = this._activeAccount(model);
     const tabs = [
       { id: 'overzicht', label: 'Overzicht', icon: 'mdi:view-dashboard-outline' },
       { id: 'bonus', label: 'Bonus & Advies', icon: 'mdi:sale', count: h.bonusaanbiedingen?.state },
       { id: 'kassabonnen', label: 'Kassabonnen', icon: 'mdi:receipt-text-outline', count: h.kassabonnen?.state },
-      { id: 'statistieken', label: 'Statistieken', icon: 'mdi:chart-box-outline' },
       { id: 'gewoonten', label: 'Koopgewoonten', icon: 'mdi:repeat', count: h.gewoonten?.state },
-      { id: 'kaart', label: 'Kaart, Zegels & Winkel', icon: 'mdi:card-account-details-outline', count: acc?.koopzegels?.state }
+      { id: 'kaart', label: 'Kaart, Zegels & Winkel', icon: 'mdi:card-account-details-outline', count: acc?.koopzegels?.state },
+      { id: 'statistieken', label: 'Statistieken', icon: 'mdi:chart-box-outline' }
     ];
     this._tabsEl.innerHTML = tabs.map(t => `
       <button type="button" class="tab-btn ${this._tab === t.id ? 'active' : ''}" data-action="tab" data-tab="${t.id}">
