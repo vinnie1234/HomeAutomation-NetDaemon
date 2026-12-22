@@ -3,7 +3,7 @@
 //   Overzicht, Bonus & Advies, Kassabonnen (+ categorie wijzigen), Koopgewoonten en Kaart/Zegels/Winkel/Berichten.
 //
 // Gebruik (zie de template albert_heijn_pagina in templates/03_huis_en_meldingen.yaml):
-//   import('/local/huis/albert-heijn.js?v=2'); en dan <huis-albert-heijn></huis-albert-heijn>
+//   import('/local/huis/albert-heijn.js?v=3'); en dan <huis-albert-heijn></huis-albert-heijn>
 // ?v= ophogen na een wijziging van dit bestand.
 
 const BLUE = '#00ade6';
@@ -216,6 +216,72 @@ export function filterProducts(products, { query = '', category = 'all', onlyBon
   });
 }
 
+const PRODUCT_STOP_WORDS = new Set(['ah', 'bonus', 'de', 'het', 'een', 'en', 'van', 'met', 'per', 'stuk', 'stuks', 'pak', 'zak']);
+
+function productTokens(text) {
+  return String(text ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\b\d+([.,]\d+)?\s*(x|g|gr|gram|kg|ml|cl|l|ltr|liter|st|stuks)?\b/g, ' ')
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 3 && !PRODUCT_STOP_WORDS.has(w));
+}
+
+function tokenMatches(needle, haystackTokens) {
+  return haystackTokens.some(t => t === needle || t.startsWith(needle) || needle.startsWith(t) || (needle.length >= 4 && t.includes(needle)));
+}
+
+/**
+ * Probeert een verkorte kassabonnaam (zoals "WITTE BOLLEN") te koppelen aan een eerder gekocht product met foto en ID.
+ */
+export function findMatchingProduct(name, category, products) {
+  const words = productTokens(name);
+  if (!words.length || !Array.isArray(products) || !products.length) return null;
+  const topCat = String(category ?? '').split('/')[0].trim().toLowerCase();
+  let best = null;
+  let bestScore = 0;
+
+  for (const prod of products) {
+    const pWords = productTokens(prod.title);
+    if (!pWords.length) continue;
+    const hits = words.filter(w => tokenMatches(w, pWords)).length;
+    if (hits === 0) continue;
+    const pTopCat = String(prod.category ?? '').split('/')[0].trim().toLowerCase();
+    const catMatch = Boolean(topCat && pTopCat && topCat === pTopCat);
+    if (words.length >= 2 && hits < 2) continue;
+    if (words.length === 1 && !catMatch) continue;
+    const score = (hits / words.length) + (hits / pWords.length) * 0.5 + (catMatch ? 0.3 : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = prod;
+    }
+  }
+  return best;
+}
+
+/**
+ * Zoekt een bijpassende bonusaanbieding bij een productnaam voor extra plaatje of link.
+ */
+export function findMatchingOffer(name, offers) {
+  const words = productTokens(name);
+  if (!words.length || !Array.isArray(offers) || !offers.length) return null;
+  let best = null;
+  let bestHits = 0;
+  for (const offer of offers) {
+    const oWords = productTokens(`${offer.title ?? ''} ${offer.subtitle ?? ''}`);
+    if (!oWords.length) continue;
+    const hits = words.filter(w => tokenMatches(w, oWords)).length;
+    const needed = words.length >= 2 ? 2 : 1;
+    if (hits >= needed && hits > bestHits) {
+      bestHits = hits;
+      best = offer;
+    }
+  }
+  return best;
+}
+
 /**
  * Zet het antwoord van albert_heijn.get_product om naar een overzichtelijk object voor het detailvenster.
  */
@@ -236,6 +302,16 @@ export function extractProductDetails(raw, fallbackId = null) {
     ?? priceV2.promotionLabel?.tiers?.find(t => t?.description)?.description
     ?? null;
   const nutriscore = (p.icons ?? []).find(ic => String(ic).startsWith('NUTRISCORE_'))?.replace('NUTRISCORE_', '') ?? null;
+  const contents = p.tradeItem?.contents ?? {};
+  const netContents = Array.isArray(contents.netContents) ? contents.netContents.filter(Boolean).join(', ') : null;
+  const contact = p.tradeItem?.contact ?? {};
+  const properties = (p.properties ?? [])
+    .filter(prop => Array.isArray(prop.values) && prop.values.length && !String(prop.code ?? '').startsWith('sp_') && prop.code !== 'nutriscore')
+    .flatMap(prop => prop.values)
+    .filter((v, idx, arr) => v && v !== 'Nee' && v !== 'Ja' && arr.indexOf(v) === idx);
+  const dietProps = (p.properties ?? [])
+    .filter(prop => String(prop.code ?? '').startsWith('sp_include_dieet_') || String(prop.code ?? '').startsWith('sp_include_'))
+    .flatMap(prop => prop.values ?? []);
 
   return {
     id,
@@ -253,13 +329,25 @@ export function extractProductDetails(raw, fallbackId = null) {
     discount: discountDesc,
     discountUntil: priceV2.discount?.availability?.endDate ?? null,
     nutriscore,
+    minBestBeforeDays: p.minBestBeforeDays ?? null,
+    onlineAvailable: p.availability?.online?.status === 'AVAILABLE',
+    storeAvailable: p.availability?.offline?.status === 'AVAILABLE',
+    netContents,
+    servingSize: contents.servingSize ?? null,
+    servingsPerPackage: contents.servingsPerPackage ?? null,
+    properties: [...new Set([...properties, ...dietProps])].slice(0, 14),
     ingredients: p.tradeItem?.ingredients?.statement ?? null,
     allergensContains: p.tradeItem?.ingredients?.allergens?.contains ?? [],
     allergensMayContain: p.tradeItem?.ingredients?.allergens?.mayContain ?? [],
-    nutritionTitle: nut?.servingSize ? `Per ${nut.servingSize}` : 'Voedingswaarden',
+    allergensFreeFrom: p.tradeItem?.ingredients?.allergens?.freeFrom ?? [],
+    nutritionTitle: nut?.servingSize ? `Voedingswaarden (per ${nut.servingSize})` : 'Voedingswaarden',
+    nutritionRef: nut?.dailyValueIntakeReference ?? null,
     nutrients: nut?.nutrients ?? [],
     preparation: prepLines,
     storage: p.tradeItem?.storage?.instructions ?? [],
+    origin: p.tradeItem?.origin?.provenance ?? null,
+    contactName: contact.name ?? null,
+    contactAddress: contact.address ?? null,
     otherSorts: (p.otherSorts ?? []).map(s => ({
       id: s.id,
       title: s.title,
@@ -755,16 +843,33 @@ export class HuisAlbertHeijn extends BaseElement {
     this._renderModal();
   }
 
+  _knownProducts(model = this._model()) {
+    const acc = this._activeAccount(model);
+    return this._allProducts ?? acc?.eerderInBonus?.attributes?.products ?? [];
+  }
+
+  _allOffers(model = this._model()) {
+    const acc = this._activeAccount(model);
+    return [
+      ...(acc?.bonusBox?.attributes?.offers ?? []),
+      ...(model.household.bonusaanbiedingen?.attributes?.offers ?? [])
+    ];
+  }
+
   _openAdvice(productName) {
     const model = this._model();
     const items = model.household.advies?.attributes?.items ?? [];
     const item = items.find(it => it.product === productName);
     if (!item) return;
-    if (item.product_id) {
-      this._openProduct(item.product_id);
+    const matchedProd = item.product_id ? null : findMatchingProduct(item.product, item.category, this._knownProducts(model));
+    const resolvedId = item.product_id ?? matchedProd?.id;
+    if (resolvedId) {
+      this._openProduct(resolvedId);
       return;
     }
-    this._productModal = { kind: 'advice', item };
+    const habit = (model.household.gewoonten?.attributes?.habits ?? []).find(h => h.product === item.product) ?? null;
+    const offer = findMatchingOffer(item.product, this._allOffers(model));
+    this._productModal = { kind: 'advice', item, habit, offer };
     this._renderModal();
   }
 
@@ -773,7 +878,13 @@ export class HuisAlbertHeijn extends BaseElement {
     const habits = model.household.gewoonten?.attributes?.habits ?? [];
     const habit = habits.find(h => h.product === productName);
     if (!habit) return;
-    this._productModal = { kind: 'habit', habit };
+    const matchedProd = findMatchingProduct(habit.product, habit.category, this._knownProducts(model));
+    if (matchedProd?.id) {
+      this._openProduct(matchedProd.id);
+      return;
+    }
+    const offer = findMatchingOffer(habit.product, this._allOffers(model));
+    this._productModal = { kind: 'habit', habit, offer };
     this._renderModal();
   }
 
@@ -1303,9 +1414,16 @@ export class HuisAlbertHeijn extends BaseElement {
     if (this._bonusSub === 'advies') {
       const items = h.advies?.attributes?.items ?? [];
       if (!items.length) { host.innerHTML = '<div class="empty">Geen boodschappenadvies beschikbaar.</div>'; return; }
+      const knownProducts = this._knownProducts(model);
+      const allOffers = this._allOffers(model);
+      const habits = h.gewoonten?.attributes?.habits ?? [];
       host.innerHTML = `<div class="item-grid">${items.map(it => {
-        const img = safeUrl(it.image);
-        return `<div class="item-card clickable ${it.bonus ? 'bonus' : ''}" data-click-kind="advice" data-item="${esc(it.product)}">
+        const matchedProd = it.product_id ? null : findMatchingProduct(it.product, it.category, knownProducts);
+        const matchedOffer = it.image ? null : findMatchingOffer(it.product, allOffers);
+        const habit = habits.find(hb => hb.product === it.product);
+        const resolvedId = it.product_id ?? matchedProd?.id ?? null;
+        const img = safeUrl(it.image || matchedProd?.image || matchedOffer?.image || habit?.image);
+        return `<div class="item-card clickable ${it.bonus || habit?.in_bonus ? 'bonus' : ''}" data-click-kind="advice" data-item="${esc(it.product)}">
           ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:cart-heart"></ha-icon></div>'}
           <div class="item-body">
             <div class="item-title">${esc(it.product)}</div>
@@ -1313,6 +1431,7 @@ export class HuisAlbertHeijn extends BaseElement {
             <div class="badges">
               ${it.due ? `<span class="badge">Nodig rond ${formatDate(it.due)}</span>` : ''}
               ${it.quantity > 1 ? `<span class="badge blue">${esc(it.quantity)}×</span>` : ''}
+              ${habit?.usual_price != null ? `<span class="badge">${formatEuro(habit.usual_price)}</span>` : ''}
               ${it.bonus ? `<span class="badge bonus">${esc(it.bonus)}</span>` : ''}
             </div>
             ${it.bonus_title ? `<div class="item-sub">${esc(it.bonus_title)}</div>` : ''}
@@ -1320,7 +1439,7 @@ export class HuisAlbertHeijn extends BaseElement {
               <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(it.product)}">
                 <ha-icon icon="${this._addedItems.has(it.product) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(it.product) ? 'Op lijst' : '+ Boodschappenlijst'}
               </button>
-              ${it.product_id ? `<button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(it.product_id)}"><ha-icon icon="mdi:information-outline"></ha-icon>Details</button>` : ''}
+              ${resolvedId ? `<button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(resolvedId)}"><ha-icon icon="mdi:information-outline"></ha-icon>Productinfo</button>` : ''}
             </div>
           </div>
         </div>`;
@@ -1573,10 +1692,14 @@ export class HuisAlbertHeijn extends BaseElement {
       host.innerHTML = '<div class="empty">Geen koopgewoonten gevonden voor dit filter.</div>';
       return;
     }
+    const knownProducts = this._knownProducts(model);
+    const allOffers = this._allOffers(model);
     host.innerHTML = `<div class="wrap">
       <div class="muted">${list.length} van ${raw.length} herkende producten</div>
       <div class="item-grid">${list.map(h => {
-        const img = safeUrl(h.image);
+        const matchedProd = findMatchingProduct(h.product, h.category, knownProducts);
+        const matchedOffer = h.image || matchedProd?.image ? null : findMatchingOffer(h.product, allOffers);
+        const img = safeUrl(h.image || matchedProd?.image || matchedOffer?.image);
         return `<div class="item-card clickable ${h.in_bonus ? 'bonus' : ''}" data-click-kind="habit" data-item="${esc(h.product)}">
           ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:repeat"></ha-icon></div>'}
           <div class="item-body">
@@ -1770,10 +1893,13 @@ export class HuisAlbertHeijn extends BaseElement {
     } else if (modal.kind === 'advice' || modal.kind === 'habit') {
       const isHabit = modal.kind === 'habit';
       const item = isHabit ? modal.habit : modal.item;
+      const habit = isHabit ? modal.habit : modal.habit;
+      const offer = modal.offer ?? null;
       const name = item.product;
       headerTitle = isHabit ? 'Koopgewoonte' : 'Boodschappenadvies';
       headerIcon = isHabit ? 'mdi:repeat' : 'mdi:cart-heart';
-      const img = safeUrl(item.image);
+      const img = safeUrl(item.image || offer?.image || habit?.image);
+      const offerUrl = safeUrl(offer?.url);
       const searchUrl = `https://www.ah.nl/zoeken?query=${encodeURIComponent(name ?? '')}`;
       content = `
         <div class="modal-hero">
@@ -1782,33 +1908,36 @@ export class HuisAlbertHeijn extends BaseElement {
             <div style="font-size:20px;font-weight:700">${esc(name)}</div>
             <div class="muted">${esc(item.category || 'Overig')}</div>
             <div class="badges">
-              ${item.bonus ? `<span class="badge bonus">${esc(item.bonus)}</span>` : ''}
-              ${item.in_bonus ? '<span class="badge bonus">Nu in de bonus</span>' : ''}
-              ${item.regular ? '<span class="badge green">Vast patroon</span>' : ''}
-              ${item.bonus_buyer ? `<span class="badge blue">Bonusjager (${Math.round((item.bonus_share ?? 0) * 100)}%)</span>` : ''}
+              ${item.bonus ? `<span class="badge bonus">${esc(item.bonus)}</span>` : offer?.label ? `<span class="badge bonus">${esc(offer.label)}</span>` : ''}
+              ${item.in_bonus || habit?.in_bonus ? '<span class="badge bonus">Nu in de bonus</span>' : ''}
+              ${habit?.regular ? '<span class="badge green">Vast patroon</span>' : ''}
+              ${habit?.bonus_buyer ? `<span class="badge blue">Bonusjager (${Math.round((habit.bonus_share ?? 0) * 100)}%)</span>` : ''}
             </div>
           </div>
         </div>
         <div class="modal-section">
           <div class="kv">
-            ${isHabit ? `
-              <div><span>Aantal keer gekocht</span><b>${esc(item.times_bought)}×</b></div>
-              <div><span>Gemiddeld interval</span><b>Elke ${formatNumber(item.every_days, 1)} dagen</b></div>
-              <div><span>Laatst gekocht</span><b>${formatDate(item.last_bought, true)}</b></div>
-              <div><span>Volgende keer verwacht</span><b>${formatDate(item.next_due, true)}</b></div>
-              <div><span>Gebruikelijke hoeveelheid & prijs</span><b>${esc(item.usual_quantity)}× · ${formatEuro(item.usual_price)}</b></div>
-            ` : `
+            ${!isHabit ? `
               <div><span>Reden</span><b>${esc(REASON_LABELS[item.reason] ?? item.reason)}</b></div>
               ${item.due ? `<div><span>Verwacht nodig</span><b>${formatDate(item.due, true)}</b></div>` : ''}
-              <div><span>Aanbevolen aantal</span><b>${esc(item.quantity)}×</b></div>
+              <div><span>Aanbevolen aantal</span><b>${esc(item.quantity ?? 1)}×</b></div>
               ${item.bonus_title ? `<div><span>Actie</span><b>${esc(item.bonus_title)}</b></div>` : ''}
-            `}
+            ` : ''}
+            ${habit ? `
+              <div><span>Aantal keer gekocht</span><b>${esc(habit.times_bought)}×</b></div>
+              <div><span>Gemiddeld interval</span><b>Elke ${formatNumber(habit.every_days, 1)} dagen</b></div>
+              <div><span>Laatst gekocht</span><b>${formatDate(habit.last_bought, true)}</b></div>
+              ${isHabit ? `<div><span>Volgende keer verwacht</span><b>${formatDate(habit.next_due, true)}</b></div>` : ''}
+              <div><span>Gebruikelijke hoeveelheid & prijs</span><b>${esc(habit.usual_quantity)}× · ${formatEuro(habit.usual_price)}</b></div>
+            ` : ''}
           </div>
         </div>
+        <div class="notice">Deze kassabon-afkorting is in de AH-integratie niet gekoppeld aan een AH-productnummer (de integratie haalt nu alleen eerder gekochte producten op die in de bonus staan), waardoor ingrediënten en voedingswaarden hier ontbreken.</div>
         <div class="item-actions">
           <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(name)}">
             <ha-icon icon="${this._addedItems.has(name) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(name) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
           </button>
+          ${offerUrl ? `<a class="mini-btn" href="${esc(offerUrl)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Bekijk aanbieding</a>` : ''}
           <a class="mini-btn" href="${esc(searchUrl)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:magnify"></ha-icon>Zoek op ah.nl</a>
         </div>`;
     } else if (modal.loading) {
@@ -1832,21 +1961,36 @@ export class HuisAlbertHeijn extends BaseElement {
               ${p.discount ? `<span class="badge bonus">${esc(p.discount)}</span>` : ''}
               ${p.discountUntil ? `<span class="badge">t/m ${formatDate(p.discountUntil)}</span>` : ''}
               ${p.nutriscore ? `<span class="badge green">Nutri-Score ${esc(p.nutriscore)}</span>` : ''}
+              ${p.storeAvailable ? '<span class="badge green">In winkel</span>' : ''}
+              ${p.onlineAvailable ? '<span class="badge blue">Online bestelbaar</span>' : ''}
             </div>
           </div>
         </div>
         ${p.summary ? `<div class="muted">${esc(p.summary)}</div>` : ''}
         ${p.highlights.length ? `<div class="badges">${p.highlights.map(hl => `<span class="badge">${esc(hl)}</span>`).join('')}</div>` : ''}
         ${p.descriptions.length ? `<div class="modal-section">${p.descriptions.map(d => `<div class="muted">${esc(d)}</div>`).join('')}</div>` : ''}
+        ${p.netContents || p.minBestBeforeDays || p.origin || p.contactName ? `<div class="modal-section">
+          <b style="font-size:14px">Productgegevens</b>
+          <div class="kv">
+            ${p.netContents ? `<div><span>Inhoud</span><b>${esc(p.netContents)}</b></div>` : ''}
+            ${p.servingSize ? `<div><span>Portie</span><b>${esc(p.servingSize)}${p.servingsPerPackage ? ` (${esc(p.servingsPerPackage)} porties)` : ''}</b></div>` : ''}
+            ${p.minBestBeforeDays ? `<div><span>Houdbaarheid</span><b>Min. ${esc(p.minBestBeforeDays)} dagen</b></div>` : ''}
+            ${p.origin ? `<div><span>Herkomst</span><b>${esc(p.origin)}</b></div>` : ''}
+            ${p.contactName ? `<div><span>Aanbieder</span><b>${esc([p.contactName, p.contactAddress].filter(Boolean).join(' · '))}</b></div>` : ''}
+          </div>
+        </div>` : ''}
+        ${p.properties.length ? `<div class="badges">${p.properties.map(pr => `<span class="badge">${esc(pr)}</span>`).join('')}</div>` : ''}
         ${p.ingredients ? `<div class="modal-section"><b style="font-size:14px">Ingrediënten</b><div class="muted">${esc(p.ingredients)}</div></div>` : ''}
-        ${p.allergensContains.length || p.allergensMayContain.length ? `<div class="modal-section">
+        ${p.allergensContains.length || p.allergensMayContain.length || p.allergensFreeFrom.length ? `<div class="modal-section">
           <b style="font-size:14px">Allergenen</b>
           ${p.allergensContains.length ? `<div class="badges">${p.allergensContains.map(a => `<span class="badge red">Bevat: ${esc(a)}</span>`).join('')}</div>` : ''}
           ${p.allergensMayContain.length ? `<div class="badges">${p.allergensMayContain.map(a => `<span class="badge bonus">Kan bevatten: ${esc(a)}</span>`).join('')}</div>` : ''}
+          ${p.allergensFreeFrom.length ? `<div class="muted">Vrij van: ${esc(p.allergensFreeFrom.join(', '))}</div>` : ''}
         </div>` : ''}
         ${p.nutrients.length ? `<div class="modal-section">
           <b style="font-size:14px">${esc(p.nutritionTitle)}</b>
           <div class="kv">${p.nutrients.map(n => `<div><span>${esc(n.name ?? n.type ?? '')}</span><b>${esc(n.value ?? '')}</b></div>`).join('')}</div>
+          ${p.nutritionRef ? `<div class="muted" style="font-size:12px">${esc(p.nutritionRef)}</div>` : ''}
         </div>` : ''}
         ${p.preparation.length ? `<div class="modal-section"><b style="font-size:14px">Bereiding</b>${p.preparation.map(line => `<div class="muted">${esc(line)}</div>`).join('')}</div>` : ''}
         ${p.storage.length ? `<div class="modal-section"><b style="font-size:14px">Bewaren</b>${p.storage.map(line => `<div class="muted">${esc(line)}</div>`).join('')}</div>` : ''}
