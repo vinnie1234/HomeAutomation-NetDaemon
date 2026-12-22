@@ -6,6 +6,7 @@ import {
   ean13CheckDigit,
   encodeEan13Bits,
   extractAhModel,
+  extractProductDetails,
   filterHabits,
   filterOffers,
   filterProducts,
@@ -101,4 +102,36 @@ test('safeUrl accepteert alleen http/https', () => {
   assert.equal(safeUrl('https://www.ah.nl/bonus'), 'https://www.ah.nl/bonus');
   assert.equal(safeUrl('javascript:alert(1)'), null);
   assert.equal(safeUrl(null), null);
+});
+
+test('extractProductDetails verwerkt het echte get_product-antwoord inclusief voedingswaarden en varianten', () => {
+  const details = extractProductDetails({
+    id: 597760,
+    title: 'AH Excellent Verse pinsa caprese',
+    brand: 'AH Excellent',
+    salesUnitSize: '360 g',
+    category: 'Maaltijden, salades/Verse Pizza',
+    icons: ['NUTRISCORE_C'],
+    highlights: ['Italiaanse receptuur'],
+    priceV2: {
+      now: { amount: 5.99 },
+      was: { amount: 5.99 },
+      discount: { description: '2 voor 10.00', availability: { endDate: '2026-12-27' } },
+      unitInfo: { description: 'KG', price: { amount: 16.64 } }
+    },
+    imagePack: [{ large: { url: 'https://static.ah.nl/pinsa.webp' } }],
+    tradeItem: {
+      ingredients: { statement: 'Ingrediënten: tarwebloem', allergens: { contains: ['Melk', 'Tarwe'] } },
+      nutritions: [{ servingSize: '100.0 Gram', nutrients: [{ name: 'Energie', value: '995.0 kJ' }] }]
+    },
+    otherSorts: [{ id: 597761, title: 'AH Excellent Verse pinsa spek ui', salesUnitSize: '375 g' }]
+  });
+  assert.equal(details.id, 597760);
+  assert.equal(details.nutriscore, 'C');
+  assert.equal(details.discount, '2 voor 10.00');
+  assert.equal(details.ingredients, 'Ingrediënten: tarwebloem');
+  assert.deepEqual(details.allergensContains, ['Melk', 'Tarwe']);
+  assert.equal(details.nutrients[0].value, '995.0 kJ');
+  assert.equal(details.otherSorts[0].id, 597761);
+  assert.equal(details.url, 'https://www.ah.nl/producten/product/wi597760');
 });
