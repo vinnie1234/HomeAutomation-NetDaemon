@@ -3,7 +3,7 @@
 //   Overzicht, Bonus & Advies, Kassabonnen (+ categorie wijzigen), Koopgewoonten en Kaart/Zegels/Winkel/Berichten.
 //
 // Gebruik (zie de template albert_heijn_pagina in templates/03_huis_en_meldingen.yaml):
-//   import('/local/huis/albert-heijn.js?v=3'); en dan <huis-albert-heijn></huis-albert-heijn>
+//   import('/local/huis/albert-heijn.js?v=4'); en dan <huis-albert-heijn></huis-albert-heijn>
 // ?v= ophogen na een wijziging van dit bestand.
 
 const BLUE = '#00ade6';
@@ -584,11 +584,13 @@ const STYLE = `
   .hours-row { display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 9px; }
   .hours-row.today { background: rgba(0, 173, 230, 0.16); border: 1px solid rgba(0, 173, 230, 0.35); font-weight: 700; }
 
-  /* Detailvenster */
+  /* Detailvenster (op document.body zodat position: fixed altijd het echte scherm volgt) */
   .modal-back { position: fixed; inset: 0; z-index: 2147483000; background: rgba(4, 7, 18, 0.76); backdrop-filter: blur(5px);
-    display: flex; align-items: center; justify-content: center; padding: 16px; }
+    display: flex; align-items: center; justify-content: center; padding: 16px; overscroll-behavior: contain;
+    color: var(--primary-text-color, #f2f4f8); font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); text-align: left; }
   .modal { width: min(720px, 100%); max-height: 88dvh; overflow: auto; border-radius: 24px; padding: 22px 24px; background: #121828;
-    border: 1.5px solid rgba(0, 173, 230, 0.55); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65); display: flex; flex-direction: column; gap: 14px; }
+    border: 1.5px solid rgba(0, 173, 230, 0.55); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65); display: flex; flex-direction: column; gap: 14px;
+    overscroll-behavior: contain; }
   .modal-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
   .modal-close { width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 255, 255, 0.10); font-size: 18px; display: grid; place-items: center; flex: none; }
   .modal-hero { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
@@ -668,10 +670,19 @@ export class HuisAlbertHeijn extends BaseElement {
     this._build();
     this._renderAll(true);
     this._timer = setInterval(() => this._poll(), POLL_MS);
+    this._onKeyDown = e => {
+      if (e.key === 'Escape' && this._productModal) {
+        this._productModal = null;
+        this._renderModal();
+      }
+    };
+    window.addEventListener('keydown', this._onKeyDown);
   }
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    if (this._onKeyDown) window.removeEventListener('keydown', this._onKeyDown);
+    this._removeModalHost();
   }
 
   _build() {
@@ -682,18 +693,35 @@ export class HuisAlbertHeijn extends BaseElement {
         <div class="status-host"></div>
         <div class="body"></div>
         <div class="footer-host"></div>
-        <div class="modal-host"></div>
       </div>`;
     this._topEl = this.shadowRoot.querySelector('.top');
     this._tabsEl = this.shadowRoot.querySelector('.tabs');
     this._statusEl = this.shadowRoot.querySelector('.status-host');
     this._bodyEl = this.shadowRoot.querySelector('.body');
     this._footerEl = this.shadowRoot.querySelector('.footer-host');
-    this._modalEl = this.shadowRoot.querySelector('.modal-host');
 
     this.shadowRoot.addEventListener('click', e => this._onClick(e));
     this.shadowRoot.addEventListener('input', e => this._onInput(e));
     this.shadowRoot.addEventListener('change', e => this._onChange(e));
+  }
+
+  _ensureModalHost() {
+    if (this._modalHost && this._modalHost.isConnected) return this._modalRoot;
+    const host = document.createElement('div');
+    host.id = 'huis-ah-modal-host';
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `<style>${STYLE}</style><div class="modal-root"></div>`;
+    shadow.addEventListener('click', e => this._onClick(e));
+    document.body.appendChild(host);
+    this._modalHost = host;
+    this._modalRoot = shadow.querySelector('.modal-root');
+    return this._modalRoot;
+  }
+
+  _removeModalHost() {
+    this._modalHost?.remove();
+    this._modalHost = null;
+    this._modalRoot = null;
   }
 
   _stateSig(hass) {
@@ -913,6 +941,7 @@ export class HuisAlbertHeijn extends BaseElement {
       this._addedItems.add(itemName);
       this._setStatus(`"${itemName}" toegevoegd aan Boodschappen.`);
       this._renderResultsOnly();
+      if (this._productModal) this._renderModal();
     } catch (err) {
       this._setStatus(`Toevoegen aan lijst mislukt: ${err?.message ?? 'onbekende fout'}`, true);
     }
@@ -1851,7 +1880,7 @@ export class HuisAlbertHeijn extends BaseElement {
 
   _renderModal() {
     if (!this._productModal) {
-      this._modalEl.innerHTML = '';
+      this._removeModalHost();
       return;
     }
     const modal = this._productModal;
@@ -2006,7 +2035,8 @@ export class HuisAlbertHeijn extends BaseElement {
         </div>`;
     }
 
-    this._modalEl.innerHTML = `<div class="modal-back">
+    const root = this._ensureModalHost();
+    root.innerHTML = `<div class="modal-back">
       <div class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <span class="card-title"><ha-icon icon="${headerIcon}"></ha-icon>${headerTitle}</span>
