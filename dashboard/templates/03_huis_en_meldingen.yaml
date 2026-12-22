@@ -1903,7 +1903,7 @@ albert_heijn_pagina:
   custom_fields:
     inhoud: |
       [[[
-        if (!window.huisAlbertHeijn) window.huisAlbertHeijn = import('/local/huis/albert-heijn.js?v=4').catch(() => { window.huisAlbertHeijn = null; });
+        if (!window.huisAlbertHeijn) window.huisAlbertHeijn = import('/local/huis/albert-heijn.js?v=5').catch(() => { window.huisAlbertHeijn = null; });
         return '<huis-albert-heijn></huis-albert-heijn>';
       ]]]
   styles:

@@ -3,7 +3,7 @@
 //   Overzicht, Bonus & Advies, Kassabonnen (+ categorie wijzigen), Koopgewoonten en Kaart/Zegels/Winkel/Berichten.
 //
 // Gebruik (zie de template albert_heijn_pagina in templates/03_huis_en_meldingen.yaml):
-//   import('/local/huis/albert-heijn.js?v=4'); en dan <huis-albert-heijn></huis-albert-heijn>
+//   import('/local/huis/albert-heijn.js?v=5'); en dan <huis-albert-heijn></huis-albert-heijn>
 // ?v= ophogen na een wijziging van dit bestand.
 
 const BLUE = '#00ade6';
@@ -111,6 +111,234 @@ export function formatCategories(dict) {
     .sort((a, b) => b.amount - a.amount);
   const total = entries.reduce((sum, item) => sum + item.amount, 0);
   return entries.map(item => ({ ...item, share: total > 0 ? (item.amount / total) * 100 : 0 }));
+}
+
+// ---- Kassabonstatistieken (tijden, weekdagen, topproducten, mandgroottes) ----
+
+const WEEKDAY_NAMES = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+const WEEKDAY_FULL = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'];
+const NL_PARTS_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Amsterdam',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  weekday: 'short',
+  hour: '2-digit',
+  hourCycle: 'h23'
+});
+const WEEKDAY_MAP = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+
+export function dutchDateParts(value) {
+  const ts = typeof value === 'number' ? value : Date.parse(value);
+  if (!Number.isFinite(ts)) return null;
+  const parts = Object.fromEntries(NL_PARTS_FMT.formatToParts(ts).map(p => [p.type, p.value]));
+  const hour = Number(parts.hour) % 24;
+  return {
+    ts,
+    day: `${parts.year}-${parts.month}-${parts.day}`,
+    year: Number(parts.year),
+    month: Number(parts.month),
+    dayOfMonth: Number(parts.day),
+    weekday: WEEKDAY_MAP[parts.weekday] ?? 0,
+    hour
+  };
+}
+
+export function filterReceiptsByPeriod(receipts, period, nowMs = Date.now()) {
+  const list = Array.isArray(receipts) ? receipts : [];
+  if (period === 'all') return list;
+  const nowParts = dutchDateParts(nowMs);
+  if (!nowParts) return list;
+
+  // Bereken Nederlandse dagstart (YYYY-MM-DD) als vergelijking op kalenderdag
+  const nowDayDate = new Date(Date.UTC(nowParts.year, nowParts.month - 1, nowParts.dayOfMonth));
+  const isoDay = d => d.toISOString().slice(0, 10);
+
+  let minDay = null;
+  let minTs = null;
+  if (period === 'week') {
+    const monday = new Date(nowDayDate);
+    monday.setUTCDate(nowDayDate.getUTCDate() - nowParts.weekday);
+    minDay = isoDay(monday);
+  } else if (period === '7d') {
+    minTs = nowMs - 7 * 86400000;
+  } else if (period === '30d') {
+    minTs = nowMs - 30 * 86400000;
+  } else if (period === 'year') {
+    minDay = `${nowParts.year}-01-01`;
+  }
+
+  return list.filter(r => {
+    const p = dutchDateParts(r.date);
+    if (!p) return false;
+    if (minDay && p.day < minDay) return false;
+    if (minTs != null && p.ts < minTs) return false;
+    return p.ts <= nowMs + 60000;
+  });
+}
+
+export function computeReceiptStats(receipts, nowMs = Date.now()) {
+  const list = (Array.isArray(receipts) ? receipts : []).filter(r => dutchDateParts(r.date));
+  if (!list.length) {
+    return {
+      count: 0,
+      totalSpent: 0,
+      totalDiscount: 0,
+      personalDiscount: 0,
+      discountRate: 0,
+      avgReceipt: 0,
+      avgProducts: 0,
+      totalProducts: 0,
+      byHour: [],
+      byWeekday: WEEKDAY_NAMES.map((label, dayIndex) => ({ dayIndex, label, full: WEEKDAY_FULL[dayIndex], count: 0, spent: 0, avg: 0 })),
+      peakHour: null,
+      peakDay: null,
+      biggestReceipt: null,
+      bestDiscountReceipt: null,
+      avgIntervalDays: null,
+      daysSinceLast: null,
+      stores: [],
+      basketSizes: []
+    };
+  }
+
+  const hourBuckets = Array.from({ length: 24 }, (_, hour) => ({ hour, label: `${String(hour).padStart(2, '0')}:00`, count: 0, spent: 0, avg: 0 }));
+  const dayBuckets = WEEKDAY_NAMES.map((label, dayIndex) => ({ dayIndex, label, full: WEEKDAY_FULL[dayIndex], count: 0, spent: 0, avg: 0 }));
+  const storeMap = new Map();
+  let small = 0;
+  let medium = 0;
+  let large = 0;
+  let totalSpent = 0;
+  let totalDiscount = 0;
+  let personalDiscount = 0;
+  let totalProducts = 0;
+  let biggestReceipt = list[0];
+  let bestDiscountReceipt = list[0];
+  const timestamps = [];
+
+  for (const r of list) {
+    const p = dutchDateParts(r.date);
+    const total = Number(r.total) || 0;
+    const disc = Number(r.discount) || 0;
+    const pDisc = Number(r.personal_discount) || 0;
+    const prods = Number(r.products) || 0;
+
+    timestamps.push(p.ts);
+    totalSpent += total;
+    totalDiscount += disc;
+    personalDiscount += pDisc;
+    totalProducts += prods;
+
+    hourBuckets[p.hour].count += 1;
+    hourBuckets[p.hour].spent += total;
+    dayBuckets[p.weekday].count += 1;
+    dayBuckets[p.weekday].spent += total;
+
+    const store = r.store || 'Onbekende winkel';
+    const curStore = storeMap.get(store) ?? { store, count: 0, spent: 0 };
+    curStore.count += 1;
+    curStore.spent += total;
+    storeMap.set(store, curStore);
+
+    if (total < 15) small += 1;
+    else if (total < 50) medium += 1;
+    else large += 1;
+
+    if (total > (Number(biggestReceipt.total) || 0)) biggestReceipt = r;
+    if (disc > (Number(bestDiscountReceipt.discount) || 0)) bestDiscountReceipt = r;
+  }
+
+  for (const b of hourBuckets) b.avg = b.count ? b.spent / b.count : 0;
+  for (const b of dayBuckets) b.avg = b.count ? b.spent / b.count : 0;
+
+  const activeHours = hourBuckets.filter(b => b.count > 0).map(b => b.hour);
+  const minHour = Math.min(8, ...activeHours);
+  const maxHour = Math.max(21, ...activeHours);
+  const byHour = hourBuckets.slice(minHour, maxHour + 1);
+
+  const peakHour = [...hourBuckets].sort((a, b) => b.count - a.count || b.spent - a.spent)[0];
+  const peakDay = [...dayBuckets].sort((a, b) => b.count - a.count || b.spent - a.spent)[0];
+
+  timestamps.sort((a, b) => a - b);
+  let avgIntervalDays = null;
+  if (timestamps.length >= 2) {
+    avgIntervalDays = (timestamps[timestamps.length - 1] - timestamps[0]) / ((timestamps.length - 1) * 86400000);
+  }
+  const daysSinceLast = Math.max(0, Math.floor((nowMs - timestamps[timestamps.length - 1]) / 86400000));
+  const gross = totalSpent + totalDiscount;
+
+  return {
+    count: list.length,
+    totalSpent,
+    totalDiscount,
+    personalDiscount,
+    discountRate: gross > 0 ? (totalDiscount / gross) * 100 : 0,
+    avgReceipt: totalSpent / list.length,
+    avgProducts: totalProducts / list.length,
+    totalProducts,
+    byHour,
+    byWeekday: dayBuckets,
+    peakHour: peakHour.count > 0 ? peakHour : null,
+    peakDay: peakDay.count > 0 ? peakDay : null,
+    biggestReceipt,
+    bestDiscountReceipt: (Number(bestDiscountReceipt.discount) || 0) > 0 ? bestDiscountReceipt : null,
+    avgIntervalDays,
+    daysSinceLast,
+    stores: [...storeMap.values()].sort((a, b) => b.count - a.count || b.spent - a.spent),
+    basketSizes: [
+      { label: 'Klein (< € 15)', count: small, share: (small / list.length) * 100 },
+      { label: 'Normaal (€ 15 – € 50)', count: medium, share: (medium / list.length) * 100 },
+      { label: 'Groot (€ 50+)', count: large, share: (large / list.length) * 100 }
+    ]
+  };
+}
+
+export function aggregateReceiptLines(detailedReceipts) {
+  const map = new Map();
+  let totalLines = 0;
+  let bonusLines = 0;
+
+  for (const receipt of detailedReceipts ?? []) {
+    const seenOnReceipt = new Set();
+    for (const line of receipt?.lines ?? []) {
+      const name = String(line.product ?? '').trim();
+      const amount = Number(line.amount) || 0;
+      if (!name || amount <= 0 || line.category === 'Statiegeld') continue;
+      const key = name.toUpperCase();
+      const qty = Number(line.quantity) || 1;
+      totalLines += 1;
+      if (line.bonus) bonusLines += 1;
+
+      const entry = map.get(key) ?? {
+        product: name,
+        category: line.category || 'Overig',
+        quantity: 0,
+        times: 0,
+        spent: 0,
+        bonusCount: 0,
+        productId: line.product_id ?? null,
+        image: line.image ?? null
+      };
+      entry.quantity += qty;
+      entry.spent += amount;
+      if (!seenOnReceipt.has(key)) {
+        entry.times += 1;
+        seenOnReceipt.add(key);
+      }
+      if (line.bonus) entry.bonusCount += 1;
+      if (!entry.productId && line.product_id) entry.productId = line.product_id;
+      if (!entry.image && line.image) entry.image = line.image;
+      map.set(key, entry);
+    }
+  }
+
+  const all = [...map.values()];
+  return {
+    uniqueProducts: all.length,
+    bonusLineShare: totalLines > 0 ? (bonusLines / totalLines) * 100 : 0,
+    topByCount: [...all].sort((a, b) => b.quantity - a.quantity || b.times - a.times || b.spent - a.spent).slice(0, 10),
+    topBySpent: [...all].sort((a, b) => b.spent - a.spent || b.quantity - a.quantity).slice(0, 10)
+  };
 }
 
 // ---- EAN-13 barcode generator voor de Bonuskaart ----
@@ -584,6 +812,18 @@ const STYLE = `
   .hours-row { display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 9px; }
   .hours-row.today { background: rgba(0, 173, 230, 0.16); border: 1px solid rgba(0, 173, 230, 0.35); font-weight: 700; }
 
+  /* Statistieken-grafieken */
+  .stat-bars { display: flex; align-items: flex-end; gap: 8px; overflow-x: auto; padding: 12px 2px 4px; }
+  .stat-col { flex: 1 0 36px; min-width: 36px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .stat-track { width: 100%; height: 120px; display: flex; align-items: flex-end; justify-content: center; }
+  .stat-bar { width: min(26px, 80%); border-radius: 7px 7px 2px 2px; min-height: 3px; transition: height 0.25s ease; }
+  .stat-top-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 9px 11px; border-radius: 13px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); }
+  .stat-top-row.clickable { cursor: pointer; }
+  .stat-top-row.clickable:hover { border-color: rgba(0, 173, 230, 0.55); background: rgba(0, 173, 230, 0.08); }
+  .rank { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+    background: rgba(0, 173, 230, 0.16); color: #7ce0ff; }
+
   /* Detailvenster (op document.body zodat position: fixed altijd het echte scherm volgt) */
   .modal-back { position: fixed; inset: 0; z-index: 2147483000; background: rgba(4, 7, 18, 0.76); backdrop-filter: blur(5px);
     display: flex; align-items: center; justify-content: center; padding: 16px; overscroll-behavior: contain;
@@ -634,9 +874,14 @@ export class HuisAlbertHeijn extends BaseElement {
     this._habitRegularOnly = false;
     this._habitSort = 'due';
 
-    // Kassabonnen
+    // Kassabonnen & statistieken
     this._receipts = null;
+    this._allReceipts = null;
     this._receiptsLoading = false;
+    this._receiptCache = new Map();
+    this._statsPeriod = 'all';
+    this._statsDetailsLoading = false;
+    this._statsLoadLimit = 40;
     this._receiptSearch = '';
     this._receiptSince = '';
     this._receiptUntil = '';
@@ -774,6 +1019,8 @@ export class HuisAlbertHeijn extends BaseElement {
     try {
       await this._hass.callService('albert_heijn', 'refresh', {});
       this._receipts = null;
+      this._allReceipts = null;
+      this._receiptCache.clear();
       this._allProducts = null;
       this._setStatus('Gegevens worden ververst bij Albert Heijn…');
       setTimeout(() => {
@@ -792,16 +1039,18 @@ export class HuisAlbertHeijn extends BaseElement {
     this._receiptsLoading = true;
     this._renderTabBody();
     try {
-      const data = { limit: 500 };
+      const data = { limit: 1000 };
       if (this._receiptSince) data.since = this._receiptSince;
       if (this._receiptUntil) data.until = this._receiptUntil;
       const resp = await this._callResponseService('get_receipts', data);
       this._receipts = resp;
+      if (!this._receiptSince && !this._receiptUntil) this._allReceipts = resp;
       const firstId = resp?.receipts?.[0]?.id;
       if (!this._selectedReceiptId && firstId) {
         this._selectedReceiptId = firstId;
         this._loadReceiptDetail(firstId);
       }
+      if (this._tab === 'statistieken') this._ensureStatsDetails();
     } catch (err) {
       this._setStatus(`Kassabonnen laden mislukt: ${err?.message ?? 'onbekende fout'}`, true);
     } finally {
@@ -813,11 +1062,19 @@ export class HuisAlbertHeijn extends BaseElement {
   async _loadReceiptDetail(receiptId) {
     if (!receiptId) return;
     this._selectedReceiptId = receiptId;
+    if (this._receiptCache.has(receiptId)) {
+      this._receiptDetail = this._receiptCache.get(receiptId);
+      this._receiptDetailLoading = false;
+      this._editingCategoryFor = null;
+      this._renderReceiptDetailArea();
+      return;
+    }
     this._receiptDetailLoading = true;
     this._editingCategoryFor = null;
     this._renderReceiptDetailArea();
     try {
       const resp = await this._callResponseService('get_receipt', { receipt_id: receiptId });
+      this._receiptCache.set(receiptId, resp);
       if (this._selectedReceiptId === receiptId) {
         this._receiptDetail = resp;
       }
@@ -826,6 +1083,48 @@ export class HuisAlbertHeijn extends BaseElement {
     } finally {
       this._receiptDetailLoading = false;
       this._renderReceiptDetailArea();
+    }
+  }
+
+  async _ensureStatsReceiptsLoaded() {
+    if (!this._allReceipts && !this._receiptsLoading) {
+      this._receiptsLoading = true;
+      this._renderTabBody();
+      try {
+        const resp = await this._callResponseService('get_receipts', { limit: 1000 });
+        this._allReceipts = resp;
+        if (!this._receipts) this._receipts = resp;
+      } catch (err) {
+        this._setStatus(`Kassabonnen laden mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+      } finally {
+        this._receiptsLoading = false;
+        this._renderTabBody();
+      }
+    }
+    await this._ensureStatsDetails();
+  }
+
+  async _ensureStatsDetails(maxToLoad = this._statsLoadLimit) {
+    if (this._statsDetailsLoading || !this._allReceipts?.receipts?.length) return;
+    const periodReceipts = filterReceiptsByPeriod(this._allReceipts.receipts, this._statsPeriod);
+    const slice = periodReceipts.slice(0, maxToLoad);
+    const missing = slice.filter(r => !this._receiptCache.has(r.id)).map(r => r.id);
+    if (!missing.length) return;
+    this._statsDetailsLoading = true;
+    if (this._tab === 'statistieken') this._renderTabBody();
+    try {
+      for (let i = 0; i < missing.length; i += 10) {
+        const batch = missing.slice(i, i + 10);
+        const results = await Promise.all(
+          batch.map(id => this._callResponseService('get_receipt', { receipt_id: id }).then(res => [id, res]).catch(() => null))
+        );
+        for (const item of results) {
+          if (item) this._receiptCache.set(item[0], item[1]);
+        }
+      }
+    } finally {
+      this._statsDetailsLoading = false;
+      if (this._tab === 'statistieken') this._renderTabBody();
     }
   }
 
@@ -973,6 +1272,27 @@ export class HuisAlbertHeijn extends BaseElement {
       this._tab = btn.dataset.tab;
       this._renderAll(true);
       if (this._tab === 'kassabonnen' && !this._receipts) this._loadReceipts();
+      if (this._tab === 'statistieken') this._ensureStatsReceiptsLoaded();
+      return;
+    }
+    if (act === 'stats-period') {
+      this._statsPeriod = btn.dataset.period;
+      this._statsLoadLimit = 40;
+      this._renderTabBody();
+      this._ensureStatsDetails();
+      return;
+    }
+    if (act === 'stats-load-all') {
+      this._statsLoadLimit = 1000;
+      this._ensureStatsDetails(1000);
+      return;
+    }
+    if (act === 'jump-receipt') {
+      this._tab = 'kassabonnen';
+      this._selectedReceiptId = btn.dataset.id;
+      this._renderAll(true);
+      if (!this._receipts) this._loadReceipts();
+      this._loadReceiptDetail(btn.dataset.id);
       return;
     }
     if (act === 'switch-account') {
@@ -1190,6 +1510,7 @@ export class HuisAlbertHeijn extends BaseElement {
       { id: 'overzicht', label: 'Overzicht', icon: 'mdi:view-dashboard-outline' },
       { id: 'bonus', label: 'Bonus & Advies', icon: 'mdi:sale', count: h.bonusaanbiedingen?.state },
       { id: 'kassabonnen', label: 'Kassabonnen', icon: 'mdi:receipt-text-outline', count: h.kassabonnen?.state },
+      { id: 'statistieken', label: 'Statistieken', icon: 'mdi:chart-box-outline' },
       { id: 'gewoonten', label: 'Koopgewoonten', icon: 'mdi:repeat', count: h.gewoonten?.state },
       { id: 'kaart', label: 'Kaart, Zegels & Winkel', icon: 'mdi:card-account-details-outline', count: acc?.koopzegels?.state }
     ];
@@ -1229,6 +1550,7 @@ export class HuisAlbertHeijn extends BaseElement {
     if (this._tab === 'overzicht') this._renderOverzicht(model);
     else if (this._tab === 'bonus') this._renderBonusTab(model);
     else if (this._tab === 'kassabonnen') this._renderKassabonnenTab(model);
+    else if (this._tab === 'statistieken') this._renderStatistiekenTab(model);
     else if (this._tab === 'gewoonten') this._renderGewoontenTab(model);
     else if (this._tab === 'kaart') this._renderKaartTab(model);
   }
@@ -1686,7 +2008,244 @@ export class HuisAlbertHeijn extends BaseElement {
       </div>`;
   }
 
-  // ---- TAB 4: KOOPGEWOONTEN ----
+  // ---- TAB: STATISTIEKEN ----
+
+  _renderStatistiekenTab(model) {
+    const periods = [
+      { id: 'week', label: 'Deze week' },
+      { id: '7d', label: 'Laatste 7 dagen' },
+      { id: '30d', label: 'Laatste 30 dagen' },
+      { id: 'year', label: 'Dit jaar' },
+      { id: 'all', label: 'Alles' }
+    ];
+    const bar = `<div class="pills">
+      ${periods.map(p => `<button type="button" class="chip-btn ${this._statsPeriod === p.id ? 'on' : ''}" data-action="stats-period" data-period="${p.id}">${p.label}</button>`).join('')}
+    </div>`;
+
+    if (this._receiptsLoading && !this._allReceipts) {
+      this._bodyEl.innerHTML = `<div class="wrap">${bar}<div class="empty">Kassabonnen en statistieken worden geladen…</div></div>`;
+      return;
+    }
+
+    const allReceipts = this._allReceipts?.receipts ?? [];
+    const filtered = filterReceiptsByPeriod(allReceipts, this._statsPeriod);
+    const stats = computeReceiptStats(filtered);
+
+    if (!filtered.length) {
+      this._bodyEl.innerHTML = `<div class="wrap">
+        ${bar}
+        <div class="empty">Nog geen kassabonnen in deze periode. Kies bijvoorbeeld <b>Laatste 7 dagen</b>, <b>Laatste 30 dagen</b> of <b>Alles</b>.</div>
+      </div>`;
+      return;
+    }
+
+    const detailed = filtered.map(r => this._receiptCache.get(r.id)).filter(Boolean);
+    const lineStats = aggregateReceiptLines(detailed);
+    const uncachedCount = filtered.length - detailed.length;
+
+    const maxHourCount = Math.max(1, ...stats.byHour.map(h => h.count));
+    const maxDayCount = Math.max(1, ...stats.byWeekday.map(d => d.count));
+
+    const habits = model.household.gewoonten?.attributes?.habits ?? [];
+    const habitTopCount = [...habits].sort((a, b) => (b.times_bought ?? 0) - (a.times_bought ?? 0)).slice(0, 8);
+    const habitTopSpend = [...habits]
+      .map(hb => ({ ...hb, estSpent: (hb.times_bought ?? 0) * (hb.usual_quantity ?? 1) * (hb.usual_price ?? 0) }))
+      .sort((a, b) => b.estSpent - a.estSpent)
+      .slice(0, 8);
+
+    const renderLineList = (items, metricFn) => items.length
+      ? items.map((item, idx) => `
+          <div class="stat-top-row ${item.productId ? 'clickable' : ''}" ${item.productId ? `data-click-kind="product" data-product-id="${esc(item.productId)}"` : ''}>
+            <span class="rank">${idx + 1}</span>
+            <div style="min-width:0">
+              <div style="font-size:14.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(item.product)}</div>
+              <div class="muted" style="font-size:12.5px">${esc(item.category)} · ${item.times}× op de bon${item.bonusCount ? ` · ${item.bonusCount}× bonus` : ''}</div>
+            </div>
+            <b style="font-variant-numeric:tabular-nums;text-align:right">${metricFn(item)}</b>
+          </div>`).join('')
+      : '<div class="muted">Geen productregels gevonden in deze selectie.</div>';
+
+    this._bodyEl.innerHTML = `<div class="wrap">
+      <div class="top">
+        ${bar}
+        <span class="pill ah"><ha-icon icon="mdi:receipt-text-outline"></ha-icon>${stats.count} bonnen · ${stats.totalProducts} producten</span>
+      </div>
+
+      <div class="grid-4">
+        <div class="card" style="--c:${BLUE}">
+          <div class="card-head"><span class="card-title"><ha-icon icon="mdi:clock-outline"></ha-icon>Favoriete tijd & dag</span></div>
+          <div class="big">${stats.peakDay ? esc(stats.peakDay.full) : '–'}</div>
+          <div class="kv">
+            <div><span>Piekuur</span><b>${stats.peakHour ? `${stats.peakHour.label} (${stats.peakHour.count}×)` : '–'}</b></div>
+            <div><span>Bezoekfrequentie</span><b>${stats.avgIntervalDays != null ? `Elke ${formatNumber(stats.avgIntervalDays, 1)} d.` : '–'}</b></div>
+            <div><span>Laatste bezoek</span><b>${stats.daysSinceLast === 0 ? 'Vandaag' : stats.daysSinceLast === 1 ? 'Gisteren' : `${stats.daysSinceLast} dagen geleden`}</b></div>
+          </div>
+        </div>
+
+        <div class="card" style="--c:${GREEN}">
+          <div class="card-head"><span class="card-title"><ha-icon icon="mdi:cart-check"></ha-icon>Gemiddelde bon</span></div>
+          <div class="big">${formatEuro(stats.avgReceipt)}</div>
+          <div class="kv">
+            <div><span>Totaal uitgegeven</span><b>${formatEuro(stats.totalSpent)}</b></div>
+            <div><span>Producten per bon</span><b>${formatNumber(stats.avgProducts, 1)}</b></div>
+            <div><span>Bonusvoordeel</span><b>${formatNumber(stats.discountRate, 1)}% (${formatEuro(stats.totalDiscount)})</b></div>
+          </div>
+        </div>
+
+        <div class="card" style="--c:${AMBER}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:trophy-outline"></ha-icon>Grootste bon</span>
+            ${stats.biggestReceipt ? `<button type="button" class="mini-btn" data-action="jump-receipt" data-id="${esc(stats.biggestReceipt.id)}">Open</button>` : ''}
+          </div>
+          <div class="big">${formatEuro(stats.biggestReceipt?.total)}</div>
+          <div class="kv">
+            <div><span>Datum</span><b>${formatDateTime(stats.biggestReceipt?.date)}</b></div>
+            <div><span>Aantal producten</span><b>${esc(stats.biggestReceipt?.products ?? 0)}</b></div>
+            <div><span>Winkel</span><b>${esc(stats.biggestReceipt?.store ?? '–')}</b></div>
+          </div>
+        </div>
+
+        <div class="card" style="--c:${PURPLE}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:sale"></ha-icon>Beste bonusscore</span>
+            ${stats.bestDiscountReceipt ? `<button type="button" class="mini-btn" data-action="jump-receipt" data-id="${esc(stats.bestDiscountReceipt.id)}">Open</button>` : ''}
+          </div>
+          <div class="big">${stats.bestDiscountReceipt ? formatEuro(stats.bestDiscountReceipt.discount) : '€ 0,00'}</div>
+          <div class="kv">
+            <div><span>Bonbedrag</span><b>${stats.bestDiscountReceipt ? formatEuro(stats.bestDiscountReceipt.total) : '–'}</b></div>
+            <div><span>Datum</span><b>${stats.bestDiscountReceipt ? formatDateTime(stats.bestDiscountReceipt.date) : '–'}</b></div>
+            <div><span>Bonusregels (geanalyseerd)</span><b>${detailed.length ? `${Math.round(lineStats.bonusLineShare)}%` : '–'}</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="--c:${BLUE}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:clock-time-four-outline"></ha-icon>Winkeltijden (per uur van de dag)</span>
+            <span class="muted">Aantal bezoeken</span>
+          </div>
+          <div class="stat-bars">
+            ${stats.byHour.map(h => `
+              <div class="stat-col" title="${h.label}: ${h.count}× bezocht · gem. ${formatEuro(h.avg)} · totaal ${formatEuro(h.spent)}">
+                <span class="bar-val">${h.count || ''}</span>
+                <div class="stat-track">
+                  <div class="stat-bar" style="height:${h.count ? Math.max(8, Math.round((h.count / maxHourCount) * 100)) : 2}%;background:${h === stats.peakHour ? `linear-gradient(180deg, ${AMBER}, rgba(255,176,96,0.45))` : `linear-gradient(180deg, ${BLUE}, rgba(0,173,230,0.4))`}"></div>
+                </div>
+                <span class="bar-lbl">${String(h.hour).padStart(2, '0')}u</span>
+              </div>`).join('')}
+          </div>
+          <div class="muted">Oranje = populairste uur (${stats.peakHour ? `${stats.peakHour.label}, gem. ${formatEuro(stats.peakHour.avg)} per bon` : '–'}).</div>
+        </div>
+
+        <div class="card" style="--c:${GREEN}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:calendar-week"></ha-icon>Dagen van de week</span>
+            <span class="muted">Bezoeken & gem. bon</span>
+          </div>
+          <div class="stat-bars">
+            ${stats.byWeekday.map(d => `
+              <div class="stat-col" title="${d.full}: ${d.count}× bezocht · totaal ${formatEuro(d.spent)} · gem. ${formatEuro(d.avg)}">
+                <span class="bar-val">${d.count ? `${d.count}×` : ''}</span>
+                <div class="stat-track">
+                  <div class="stat-bar" style="height:${d.count ? Math.max(8, Math.round((d.count / maxDayCount) * 100)) : 2}%;background:${d === stats.peakDay ? `linear-gradient(180deg, ${GREEN}, rgba(74,222,128,0.45))` : `linear-gradient(180deg, ${ACCENT}, rgba(91,157,255,0.4))`}"></div>
+                </div>
+                <span class="bar-lbl">${d.label}</span>
+                <span class="bar-val" style="opacity:0.65">${d.count ? `€${Math.round(d.avg)}` : ''}</span>
+              </div>`).join('')}
+          </div>
+          <div class="muted">Onder elke dag staat het gemiddelde bonbedrag op die dag.</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="--c:${AMBER}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:basket-outline"></ha-icon>Mandgrootte</span>
+          </div>
+          <div class="prog-list">
+            ${stats.basketSizes.map(b => `
+              <div class="prog-item">
+                <div class="prog-top"><span>${esc(b.label)}</span><b>${b.count}× (${Math.round(b.share)}%)</b></div>
+                <div class="prog-track"><div class="prog-fill" style="width:${Math.max(2, Math.round(b.share))}%;--c:${AMBER}"></div></div>
+              </div>`).join('')}
+          </div>
+        </div>
+
+        <div class="card" style="--c:${PURPLE}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:store-marker-outline"></ha-icon>Bezochte winkels</span>
+          </div>
+          <div class="prog-list">
+            ${stats.stores.slice(0, 6).map(s => {
+              const pct = Math.round((s.count / stats.count) * 100);
+              return `<div class="prog-item">
+                <div class="prog-top"><span>${esc(s.store)}</span><b>${s.count}× · ${formatEuro(s.spent)}</b></div>
+                <div class="prog-track"><div class="prog-fill" style="width:${Math.max(3, pct)}%;--c:${PURPLE}"></div></div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="--c:${BLUE}">
+        <div class="card-head">
+          <span class="card-title"><ha-icon icon="mdi:podium-gold"></ha-icon>Vaakst gekocht & topbestedingen</span>
+          <div class="pills">
+            <span class="pill">${detailed.length} / ${filtered.length} bonnen geanalyseerd · ${lineStats.uniqueProducts} unieke producten</span>
+            ${uncachedCount > 0 ? `<button type="button" class="refresh-btn" data-action="stats-load-all" ${this._statsDetailsLoading ? 'disabled' : ''}>${this._statsDetailsLoading ? 'Bezig met laden…' : `Alle ${filtered.length} bonnen laden`}</button>` : ''}
+          </div>
+        </div>
+        ${this._statsDetailsLoading && !detailed.length
+          ? '<div class="empty">Bonregels worden geladen voor productstatistieken…</div>'
+          : `<div class="grid-2">
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <div class="muted" style="font-weight:700">Vaakst gekocht (aantal stuks)</div>
+                ${renderLineList(lineStats.topByCount, it => `${formatNumber(it.quantity, it.quantity % 1 ? 1 : 0)}× <span class="muted">(${formatEuro(it.spent)})</span>`)}
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <div class="muted" style="font-weight:700">Meeste geld aan uitgegeven</div>
+                ${renderLineList(lineStats.topBySpent, it => `${formatEuro(it.spent)} <span class="muted">(${formatNumber(it.quantity, it.quantity % 1 ? 1 : 0)}×)</span>`)}
+              </div>
+            </div>`}
+      </div>
+
+      ${(this._statsPeriod === 'all' || this._statsPeriod === 'year') && habits.length ? `
+        <div class="card" style="--c:${GREEN}">
+          <div class="card-head">
+            <span class="card-title"><ha-icon icon="mdi:star-outline"></ha-icon>All-time favorieten (uit koopgewoonten)</span>
+          </div>
+          <div class="grid-2">
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div class="muted" style="font-weight:700">Meeste aankoopdagen</div>
+              ${habitTopCount.map((hb, idx) => `
+                <div class="stat-top-row clickable" data-click-kind="habit" data-item="${esc(hb.product)}">
+                  <span class="rank">${idx + 1}</span>
+                  <div style="min-width:0">
+                    <div style="font-size:14.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(hb.product)}</div>
+                    <div class="muted" style="font-size:12.5px">Elke ${formatNumber(hb.every_days, 1)} d. · ${formatEuro(hb.usual_price)}/stuk</div>
+                  </div>
+                  <b>${hb.times_bought}×</b>
+                </div>`).join('')}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div class="muted" style="font-weight:700">Hoogste geschatte jaar-/totaaluitgave</div>
+              ${habitTopSpend.map((hb, idx) => `
+                <div class="stat-top-row clickable" data-click-kind="habit" data-item="${esc(hb.product)}">
+                  <span class="rank">${idx + 1}</span>
+                  <div style="min-width:0">
+                    <div style="font-size:14.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(hb.product)}</div>
+                    <div class="muted" style="font-size:12.5px">${hb.times_bought}× · ${esc(hb.usual_quantity)}× per keer</div>
+                  </div>
+                  <b>~${formatEuro(hb.estSpent)}</b>
+                </div>`).join('')}
+            </div>
+          </div>
+        </div>` : ''}
+    </div>`;
+  }
+
+  // ---- TAB: KOOPGEWOONTEN ----
 
   _renderGewoontenTab(model) {
     this._bodyEl.innerHTML = `<div class="wrap">

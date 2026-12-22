@@ -3,6 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  aggregateReceiptLines,
+  computeReceiptStats,
+  dutchDateParts,
   ean13CheckDigit,
   encodeEan13Bits,
   extractAhModel,
@@ -10,6 +13,7 @@ import {
   filterHabits,
   filterOffers,
   filterProducts,
+  filterReceiptsByPeriod,
   findMatchingOffer,
   findMatchingProduct,
   formatCategories,
@@ -151,4 +155,52 @@ test('findMatchingProduct en findMatchingOffer koppelen verkorte bonnamen aan pr
     { id: 'FREE5226_F', title: 'Red Bull: gratis bezorging bij 12 euro', image: 'https://static.ah.nl/redbull.png' }
   ];
   assert.equal(findMatchingOffer('RED BULL', offers)?.id, 'FREE5226_F');
+});
+
+test('dutchDateParts, filterReceiptsByPeriod en computeReceiptStats berekenen tijden, weekdagen en records', () => {
+  const thursday = dutchDateParts('2026-12-17T17:29:00+01:00');
+  assert.equal(thursday.weekday, 3); // donderdag (0=ma)
+  assert.equal(thursday.hour, 17);
+  assert.equal(thursday.day, '2026-12-17');
+
+  const receipts = [
+    { id: 'r1', date: '2026-12-21T18:10:00+01:00', store: 'Veenslag 7', total: 62.5, discount: 7.5, products: 14 },
+    { id: 'r2', date: '2026-12-17T17:29:00+01:00', store: 'Veenslag 7', total: 112.26, discount: 5.73, products: 17 },
+    { id: 'r3', date: '2026-12-17T17:05:00+01:00', store: 'Centrum', total: 9.8, discount: 0, products: 3 }
+  ];
+  const now = Date.parse('2026-12-22T16:50:00+01:00');
+  assert.equal(filterReceiptsByPeriod(receipts, 'week', now).length, 1);
+  assert.equal(filterReceiptsByPeriod(receipts, '7d', now).length, 3);
+
+  const stats = computeReceiptStats(receipts, now);
+  assert.equal(stats.count, 3);
+  assert.equal(stats.peakHour.hour, 17);
+  assert.equal(stats.peakDay.dayIndex, 3);
+  assert.equal(stats.biggestReceipt.id, 'r2');
+  assert.equal(stats.bestDiscountReceipt.id, 'r1');
+  assert.equal(stats.basketSizes[0].count, 1); // < 15
+  assert.equal(stats.basketSizes[2].count, 2); // 50+
+});
+
+test('aggregateReceiptLines telt gekochte aantallen en bestedingen per product op en slaat statiegeld over', () => {
+  const agg = aggregateReceiptLines([
+    {
+      lines: [
+        { product: 'WITTE BOLLEN', quantity: 2, amount: 3.98, bonus: false, category: 'Brood, bakkerij', product_id: 536152 },
+        { product: 'STATIEGELD', quantity: 1, amount: 0.25, bonus: false, category: 'Statiegeld', product_id: null }
+      ]
+    },
+    {
+      lines: [
+        { product: 'WITTE BOLLEN', quantity: 1, amount: 1.99, bonus: true, category: 'Brood, bakkerij', product_id: 536152 },
+        { product: 'GOEDEMORGEN', quantity: 7, amount: 12.53, bonus: false, category: 'Overig', product_id: null }
+      ]
+    }
+  ]);
+  assert.equal(agg.uniqueProducts, 2);
+  assert.equal(agg.topByCount[0].product, 'GOEDEMORGEN');
+  assert.equal(agg.topByCount[0].quantity, 7);
+  assert.equal(agg.topByCount[1].quantity, 3);
+  assert.equal(agg.topByCount[1].times, 2);
+  assert.equal(agg.topBySpent[0].product, 'GOEDEMORGEN');
 });
