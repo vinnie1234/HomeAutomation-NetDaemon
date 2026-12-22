@@ -17,9 +17,12 @@ import {
   findMatchingOffer,
   findMatchingProduct,
   formatCategories,
+  formatSegmentLabel,
+  isItemOnList,
   monthRows,
   renderEan13Svg,
-  safeUrl
+  safeUrl,
+  segmentToneClass
 } from './albert-heijn.js';
 
 test('ean13CheckDigit en encodeEan13Bits genereren geldige 95-bit barcodes voor de Bonuskaart', () => {
@@ -74,6 +77,13 @@ test('filterOffers, filterHabits en filterProducts filteren op zoektekst, catego
   assert.equal(filterOffers(offers, { query: 'paprika' }).length, 1);
   assert.equal(filterOffers(offers, { category: 'Zuivel', onlyActivated: true }).length, 1);
   assert.equal(filterOffers(offers, { segment: 'AH' }).length, 1);
+  assert.equal(formatSegmentLabel('AH'), 'AH');
+  assert.equal(formatSegmentLabel('AH_ONLINE_ONLY'), 'AH Online');
+  assert.equal(formatSegmentLabel('ETOS'), 'Etos');
+  assert.equal(formatSegmentLabel('FESTIVE_FAVOURITE'), 'Feestfavorieten');
+  assert.equal(formatSegmentLabel('GALL_CUSTOMER_CARD'), 'Gall & Gall (Klantenkaart)');
+  assert.equal(formatSegmentLabel('GALL_CUSTOMER_CARD', true), 'Gall & Gall');
+  assert.equal(segmentToneClass('ETOS'), 'seg-etos');
 
   const habits = [
     { product: 'Witte bollen', category: 'Brood', times_bought: 37, next_due: '2026-12-21', regular: true, in_bonus: false },
@@ -206,4 +216,11 @@ test('aggregateReceiptLines telt gekochte aantallen en bestedingen per product o
   assert.equal(agg.topByCount[1].quantity, 3);
   assert.equal(agg.topByCount[1].times, 2);
   assert.equal(agg.topBySpent[0].product, 'GOEDEMORGEN');
+});
+
+test('isItemOnList vergelijkt actuele items op de boodschappenlijst zonder oude staat te bewaren', () => {
+  const open = [{ summary: 'Witte bollen' }, { summary: 'AH Volle melk' }];
+  assert.equal(isItemOnList('witte  bollen', open), true);
+  assert.equal(isItemOnList('Melk', open), false);
+  assert.equal(isItemOnList('Witte bollen', []), false);
 });

@@ -3,7 +3,7 @@
 //   Overzicht, Bonus & Advies, Kassabonnen (+ categorie wijzigen), Koopgewoonten en Kaart/Zegels/Winkel/Berichten.
 //
 // Gebruik (zie de template albert_heijn_pagina in templates/03_huis_en_meldingen.yaml):
-//   import('/local/huis/albert-heijn.js?v=7'); en dan <huis-albert-heijn tab="..."></huis-albert-heijn>
+//   import('/local/huis/albert-heijn.js?v=8'); en dan <huis-albert-heijn tab="..."></huis-albert-heijn>
 // ?v= ophogen na een wijziging van dit bestand.
 
 const BLUE = '#00ade6';
@@ -98,6 +98,16 @@ export function monthRows(spentMonths, savedMonths) {
     spent: Number(spent[month]) || 0,
     saved: Number(saved[month]) || 0
   }));
+}
+
+/**
+ * Geeft aan of een productnaam nu openstaat op de boodschappenlijst.
+ */
+export function isItemOnList(name, todoItems) {
+  const norm = s => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const target = norm(name);
+  if (!target || !Array.isArray(todoItems)) return false;
+  return todoItems.some(it => norm(typeof it === 'string' ? it : it?.summary) === target);
 }
 
 /**
@@ -412,12 +422,44 @@ export function renderEan13Svg(rawCode) {
 
 // ---- Filters en modelopbouw uit HA-states ----
 
+const SEGMENT_ORDER = ['AH', 'AH_ONLINE_ONLY', 'ETOS', 'GALL', 'GALL_CUSTOMER_CARD', 'GALL_ONLINE_ONLY', 'FESTIVE_FAVOURITE', 'BONUS_BOX'];
+const SEGMENT_META = {
+  AH: { label: 'AH', short: 'AH', tone: 'seg-ah' },
+  AH_ONLINE_ONLY: { label: 'AH Online', short: 'AH Online', tone: 'seg-online' },
+  ETOS: { label: 'Etos', short: 'Etos', tone: 'seg-etos' },
+  FESTIVE_FAVOURITE: { label: 'Feestfavorieten', short: 'Feestfavorieten', tone: 'seg-festive' },
+  GALL: { label: 'Gall & Gall', short: 'Gall & Gall', tone: 'seg-gall' },
+  GALL_CUSTOMER_CARD: { label: 'Gall & Gall (Klantenkaart)', short: 'Gall & Gall', tone: 'seg-gall' },
+  GALL_ONLINE_ONLY: { label: 'Gall & Gall Online', short: 'Gall & Gall Online', tone: 'seg-gall' },
+  BONUS_BOX: { label: 'Bonus Box', short: 'Bonus Box', tone: 'seg-ah' }
+};
+
+export function normalizeSegment(segment) {
+  return String(segment || 'AH').trim().toUpperCase() || 'AH';
+}
+
+export function formatSegmentLabel(segment, short = false) {
+  const key = normalizeSegment(segment);
+  const meta = SEGMENT_META[key];
+  if (meta) return short ? meta.short : meta.label;
+  return key
+    .split('_')
+    .filter(Boolean)
+    .map(w => (w === 'AH' ? 'AH' : w.charAt(0) + w.slice(1).toLowerCase()))
+    .join(' ');
+}
+
+export function segmentToneClass(segment) {
+  return SEGMENT_META[normalizeSegment(segment)]?.tone ?? 'seg-ah';
+}
+
 export function filterOffers(offers, { query = '', category = 'all', segment = 'all', onlyActivated = false } = {}) {
   const q = String(query).trim().toLowerCase();
+  const targetSeg = segment === 'all' ? 'all' : normalizeSegment(segment);
   return (offers ?? []).filter(o => {
     if (onlyActivated && !o.activated) return false;
     if (category !== 'all' && (o.category || 'Overig') !== category) return false;
-    if (segment !== 'all' && (o.segment || 'AH') !== segment) return false;
+    if (targetSeg !== 'all' && normalizeSegment(o.segment) !== targetSeg) return false;
     if (!q) return true;
     return [o.title, o.subtitle, o.label, o.category].some(v => String(v ?? '').toLowerCase().includes(q));
   });
@@ -728,6 +770,9 @@ const STYLE = `
   .chip-btn { padding: 8px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
     background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: rgba(242, 244, 248, 0.84); }
   .chip-btn.on { background: rgba(0, 173, 230, 0.22); border-color: rgba(0, 173, 230, 0.6); color: #fff; }
+  .seg-pills { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+  .seg-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 13px; }
+  .seg-count { font-size: 11.5px; opacity: 0.72; font-variant-numeric: tabular-nums; }
 
   /* Layout-rasters en kaarten */
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; }
@@ -785,6 +830,11 @@ const STYLE = `
   .badge.green { background: rgba(74, 222, 128, 0.18); color: ${GREEN}; }
   .badge.blue { background: rgba(0, 173, 230, 0.18); color: #7ce0ff; }
   .badge.red { background: rgba(255, 107, 107, 0.18); color: ${RED}; }
+  .badge.seg-ah { background: rgba(0, 173, 230, 0.20); color: #7ce0ff; border: 1px solid rgba(0, 173, 230, 0.40); }
+  .badge.seg-online { background: rgba(91, 157, 255, 0.20); color: #a8caff; border: 1px solid rgba(91, 157, 255, 0.40); }
+  .badge.seg-etos { background: rgba(236, 72, 153, 0.20); color: #f9a8d4; border: 1px solid rgba(236, 72, 153, 0.42); }
+  .badge.seg-gall { background: rgba(167, 139, 250, 0.20); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.42); }
+  .badge.seg-festive { background: rgba(251, 191, 36, 0.20); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.42); }
   .item-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
   .mini-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 34px; border-radius: 10px; font-size: 13px; font-weight: 600;
     background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.16); text-decoration: none; color: inherit; }
@@ -865,6 +915,8 @@ const SHARED_CACHE = {
   allReceipts: null,
   receiptCache: new Map(),
   allProducts: null,
+  todoItems: [],
+  todoSig: '',
   jumpReceiptId: null,
   accountSlug: null
 };
@@ -881,7 +933,7 @@ export class HuisAlbertHeijn extends BaseElement {
     this._bonusSub = 'advies'; // advies | eerder | box | alles
     this._offerQuery = '';
     this._offerCat = 'all';
-    this._offerSeg = 'all';
+    this._offerSeg = 'AH';
     this._offerLimit = OFFERS_PAGE_SIZE;
 
     // Eerder gekocht (via service voor alle producten)
@@ -905,7 +957,6 @@ export class HuisAlbertHeijn extends BaseElement {
     this._receiptCache = SHARED_CACHE.receiptCache;
     this._statsPeriod = 'all';
     this._statsDetailsLoading = false;
-    this._statsLoadLimit = 40;
     this._receiptSearch = '';
     this._receiptSince = '';
     this._receiptUntil = '';
@@ -922,7 +973,10 @@ export class HuisAlbertHeijn extends BaseElement {
     // Feedback / status
     this._refreshing = false;
     this._statusMsg = null;
-    this._addedItems = new Set();
+    this._todoItems = SHARED_CACHE.todoItems;
+    this._addingItems = new Set();
+    this._bound = false;
+    this._keyBound = false;
     this._lastSig = '';
 
     this.attachShadow?.({ mode: 'open' });
@@ -938,11 +992,9 @@ export class HuisAlbertHeijn extends BaseElement {
       this._tab = attrTab;
       this._hideInternalTabs = true;
     }
-    for (const type of ['touchstart', 'touchend', 'touchcancel']) {
-      this.addEventListener(type, e => e.stopPropagation());
-    }
     this._build();
     this._renderAll(true);
+    this._syncTodoItems(false);
     if (this._tab === 'kassabonnen') {
       if (SHARED_CACHE.jumpReceiptId) {
         const jumpId = SHARED_CACHE.jumpReceiptId;
@@ -956,19 +1008,26 @@ export class HuisAlbertHeijn extends BaseElement {
     } else if (this._tab === 'statistieken') {
       this._ensureStatsReceiptsLoaded();
     }
+    clearInterval(this._timer);
     this._timer = setInterval(() => this._poll(), POLL_MS);
-    this._onKeyDown = e => {
-      if (e.key === 'Escape' && this._productModal) {
-        this._productModal = null;
-        this._renderModal();
-      }
-    };
-    window.addEventListener('keydown', this._onKeyDown);
+    if (!this._keyBound) {
+      this._keyBound = true;
+      this._onKeyDown = e => {
+        if (e.key === 'Escape' && this._productModal) {
+          this._productModal = null;
+          this._renderModal();
+        }
+      };
+      window.addEventListener('keydown', this._onKeyDown);
+    }
   }
 
   disconnectedCallback() {
     clearInterval(this._timer);
-    if (this._onKeyDown) window.removeEventListener('keydown', this._onKeyDown);
+    if (this._onKeyDown) {
+      window.removeEventListener('keydown', this._onKeyDown);
+      this._keyBound = false;
+    }
     this._removeModalHost();
   }
 
@@ -987,9 +1046,16 @@ export class HuisAlbertHeijn extends BaseElement {
     this._bodyEl = this.shadowRoot.querySelector('.body');
     this._footerEl = this.shadowRoot.querySelector('.footer-host');
 
-    this.shadowRoot.addEventListener('click', e => this._onClick(e));
-    this.shadowRoot.addEventListener('input', e => this._onInput(e));
-    this.shadowRoot.addEventListener('change', e => this._onChange(e));
+    // Luisteraars maar één keer op shadowRoot zetten zodat opnieuw koppelen door button-card geen dubbele klikken geeft
+    if (!this._bound) {
+      this._bound = true;
+      for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+        this.addEventListener(type, e => e.stopPropagation());
+      }
+      this.shadowRoot.addEventListener('click', e => this._onClick(e));
+      this.shadowRoot.addEventListener('input', e => this._onInput(e));
+      this.shadowRoot.addEventListener('change', e => this._onChange(e));
+    }
   }
 
   _ensureModalHost() {
@@ -1025,7 +1091,43 @@ export class HuisAlbertHeijn extends BaseElement {
     if (sig && sig !== this._lastSig) {
       this._lastSig = sig;
       this._renderAll(false);
+      this._syncTodoItems(false);
     }
+  }
+
+  _isOnTodoList(name) {
+    return isItemOnList(name, this._todoItems);
+  }
+
+  async _syncTodoItems(force = false) {
+    const todoState = this._hass?.states?.['todo.boodschappen'];
+    if (!todoState || !this._hass) return;
+    const todoSig = `${todoState.state}:${todoState.last_updated}`;
+    if (!force && todoSig === SHARED_CACHE.todoSig) return;
+    SHARED_CACHE.todoSig = todoSig;
+    try {
+      const res = await this._hass.callWS({
+        type: 'call_service',
+        domain: 'todo',
+        service: 'get_items',
+        service_data: { status: 'needs_action' },
+        target: { entity_id: 'todo.boodschappen' },
+        return_response: true
+      });
+      const items = res?.response?.['todo.boodschappen']?.items ?? res?.['todo.boodschappen']?.items ?? [];
+      SHARED_CACHE.todoItems = items;
+      this._todoItems = items;
+      this._renderTodoButtons();
+    } catch { /* todo lijst niet leesbaar */ }
+  }
+
+  _renderTodoButtons() {
+    if (this._tab === 'overzicht' && !this._hasActiveInput()) {
+      this._renderTabBody();
+    } else if (this._tab === 'bonus' || this._tab === 'gewoonten') {
+      this._renderResultsOnly();
+    }
+    if (this._productModal) this._renderModal();
   }
 
   _model() {
@@ -1152,27 +1254,34 @@ export class HuisAlbertHeijn extends BaseElement {
     await this._ensureStatsDetails();
   }
 
-  async _ensureStatsDetails(maxToLoad = this._statsLoadLimit) {
+  async _ensureStatsDetails() {
     if (this._statsDetailsLoading || !this._allReceipts?.receipts?.length) return;
     const periodReceipts = filterReceiptsByPeriod(this._allReceipts.receipts, this._statsPeriod);
-    const slice = periodReceipts.slice(0, maxToLoad);
-    const missing = slice.filter(r => !this._receiptCache.has(r.id)).map(r => r.id);
+    const missing = periodReceipts.filter(r => !this._receiptCache.has(r.id)).map(r => r.id);
     if (!missing.length) return;
     this._statsDetailsLoading = true;
+    const startedPeriod = this._statsPeriod;
     if (this._tab === 'statistieken') this._renderTabBody();
     try {
-      for (let i = 0; i < missing.length; i += 10) {
-        const batch = missing.slice(i, i + 10);
+      for (let i = 0; i < missing.length; i += 25) {
+        if (this._statsPeriod !== startedPeriod || this._tab !== 'statistieken') break;
+        const batch = missing.slice(i, i + 25);
         const results = await Promise.all(
           batch.map(id => this._callResponseService('get_receipt', { receipt_id: id }).then(res => [id, res]).catch(() => null))
         );
         for (const item of results) {
           if (item) this._receiptCache.set(item[0], item[1]);
         }
+        if (this._tab === 'statistieken') this._renderTabBody();
       }
     } finally {
       this._statsDetailsLoading = false;
-      if (this._tab === 'statistieken') this._renderTabBody();
+      if (this._tab === 'statistieken') {
+        this._renderTabBody();
+        const stillMissing = filterReceiptsByPeriod(this._allReceipts.receipts, this._statsPeriod)
+          .some(r => !this._receiptCache.has(r.id));
+        if (stillMissing && this._statsPeriod !== startedPeriod) this._ensureStatsDetails();
+      }
     }
   }
 
@@ -1281,17 +1390,29 @@ export class HuisAlbertHeijn extends BaseElement {
 
   async _addToShoppingList(itemName) {
     if (!itemName || !this._hass) return;
+    const key = itemName.trim().toLowerCase();
+    if (this._addingItems.has(key)) return;
+    if (this._isOnTodoList(itemName)) {
+      this._setStatus(`"${itemName}" staat al op de boodschappenlijst.`);
+      return;
+    }
+    this._addingItems.add(key);
     try {
       await this._hass.callService('todo', 'add_item', {
         entity_id: 'todo.boodschappen',
         item: itemName
       });
-      this._addedItems.add(itemName);
+      if (!this._isOnTodoList(itemName)) {
+        SHARED_CACHE.todoItems = [...SHARED_CACHE.todoItems, { summary: itemName }];
+        this._todoItems = SHARED_CACHE.todoItems;
+      }
       this._setStatus(`"${itemName}" toegevoegd aan Boodschappen.`);
-      this._renderResultsOnly();
-      if (this._productModal) this._renderModal();
+      this._renderTodoButtons();
+      this._syncTodoItems(true);
     } catch (err) {
       this._setStatus(`Toevoegen aan lijst mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+    } finally {
+      this._addingItems.delete(key);
     }
   }
 
@@ -1332,14 +1453,8 @@ export class HuisAlbertHeijn extends BaseElement {
     }
     if (act === 'stats-period') {
       this._statsPeriod = btn.dataset.period;
-      this._statsLoadLimit = 40;
       this._renderTabBody();
       this._ensureStatsDetails();
-      return;
-    }
-    if (act === 'stats-load-all') {
-      this._statsLoadLimit = 1000;
-      this._ensureStatsDetails(1000);
       return;
     }
     if (act === 'jump-receipt') {
@@ -1373,6 +1488,12 @@ export class HuisAlbertHeijn extends BaseElement {
     }
     if (act === 'bonus-sub') {
       this._bonusSub = btn.dataset.sub;
+      this._renderTabBody();
+      return;
+    }
+    if (act === 'offer-seg') {
+      this._offerSeg = btn.dataset.seg ?? 'AH';
+      this._offerLimit = OFFERS_PAGE_SIZE;
       this._renderTabBody();
       return;
     }
@@ -1741,7 +1862,7 @@ export class HuisAlbertHeijn extends BaseElement {
               <span style="display:flex;align-items:center;gap:6px">
                 <span class="muted">${esc(REASON_LABELS[item.reason] ?? item.reason)}</span>
                 <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(item.product)}">
-                  <ha-icon icon="${this._addedItems.has(item.product) ? 'mdi:check' : 'mdi:plus'}"></ha-icon>${this._addedItems.has(item.product) ? 'Toegevoegd' : 'Lijst'}
+                  <ha-icon icon="${this._isOnTodoList(item.product) ? 'mdi:check' : 'mdi:plus'}"></ha-icon>${this._isOnTodoList(item.product) ? 'Op lijst' : 'Lijst'}
                 </button>
               </span>
             </div>`).join('')}</div>` : '<div class="muted">Geen geadviseerde producten op dit moment.</div>'}
@@ -1785,7 +1906,18 @@ export class HuisAlbertHeijn extends BaseElement {
     ];
 
     const cats = [...new Set(allOffers.map(o => o.category || 'Overig'))].sort((a, b) => a.localeCompare(b, 'nl'));
-    const segs = [...new Set(allOffers.map(o => o.segment || 'AH'))].sort();
+    const segCounts = new Map();
+    for (const o of allOffers) {
+      const seg = normalizeSegment(o.segment);
+      segCounts.set(seg, (segCounts.get(seg) ?? 0) + 1);
+    }
+    const segs = [...segCounts.keys()].sort((a, b) => {
+      const ia = SEGMENT_ORDER.indexOf(a);
+      const ib = SEGMENT_ORDER.indexOf(b);
+      if (ia !== -1 || ib !== -1) return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+      return formatSegmentLabel(a).localeCompare(formatSegmentLabel(b), 'nl');
+    });
+    const activeSeg = this._offerSeg === 'all' || !segs.length || segs.includes(this._offerSeg) ? this._offerSeg : 'all';
     const prodCats = [...new Set((this._allProducts ?? acc?.eerderInBonus?.attributes?.products ?? []).map(p => (p.category || 'Overig').split('/')[0].trim()))].sort((a, b) => a.localeCompare(b, 'nl'));
 
     let toolbar = '';
@@ -1796,10 +1928,14 @@ export class HuisAlbertHeijn extends BaseElement {
           <option value="all">Alle categorieën</option>
           ${cats.map(c => `<option value="${esc(c)}" ${this._offerCat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
         </select>
-        <select class="select" data-filter="offer-seg">
-          <option value="all">Alle segmenten</option>
-          ${segs.map(s => `<option value="${esc(s)}" ${this._offerSeg === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
-        </select>
+        <div class="seg-pills">
+          <button type="button" class="chip-btn seg-btn ${activeSeg === 'all' ? 'on' : ''}" data-action="offer-seg" data-seg="all">
+            Alle segmenten <span class="seg-count">${allOffers.length}</span>
+          </button>
+          ${segs.map(s => `<button type="button" class="chip-btn seg-btn ${activeSeg === s ? 'on' : ''}" data-action="offer-seg" data-seg="${esc(s)}">
+            ${esc(formatSegmentLabel(s))} <span class="seg-count">${segCounts.get(s)}</span>
+          </button>`).join('')}
+        </div>
       </div>`;
     } else if (this._bonusSub === 'eerder') {
       toolbar = `<div class="subbar">
@@ -1856,7 +1992,7 @@ export class HuisAlbertHeijn extends BaseElement {
             ${it.bonus_title ? `<div class="item-sub">${esc(it.bonus_title)}</div>` : ''}
             <div class="item-actions">
               <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(it.product)}">
-                <ha-icon icon="${this._addedItems.has(it.product) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(it.product) ? 'Op lijst' : '+ Boodschappenlijst'}
+                <ha-icon icon="${this._isOnTodoList(it.product) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(it.product) ? 'Op lijst' : '+ Boodschappenlijst'}
               </button>
               ${resolvedId ? `<button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(resolvedId)}"><ha-icon icon="mdi:information-outline"></ha-icon>Productinfo</button>` : ''}
             </div>
@@ -1887,12 +2023,15 @@ export class HuisAlbertHeijn extends BaseElement {
     }
 
     const offers = h.bonusaanbiedingen?.attributes?.offers ?? [];
-    const list = filterOffers(offers, { query: this._offerQuery, category: this._offerCat, segment: this._offerSeg });
+    const availableSegs = new Set(offers.map(o => normalizeSegment(o.segment)));
+    const activeSeg = this._offerSeg === 'all' || !availableSegs.size || availableSegs.has(this._offerSeg) ? this._offerSeg : 'all';
+    const list = filterOffers(offers, { query: this._offerQuery, category: this._offerCat, segment: activeSeg });
     if (!list.length) { host.innerHTML = '<div class="empty">Geen bonusaanbiedingen gevonden voor deze zoekopdracht.</div>'; return; }
     const shown = list.slice(0, this._offerLimit);
+    const showSegment = activeSeg === 'all';
     host.innerHTML = `<div class="wrap">
       <div class="muted">${list.length} van ${offers.length} aanbiedingen</div>
-      <div class="item-grid">${shown.map(o => this._renderOfferCard(o, 'all')).join('')}</div>
+      <div class="item-grid">${shown.map(o => this._renderOfferCard(o, 'all', showSegment)).join('')}</div>
       ${list.length > shown.length ? `<button type="button" class="more-btn" data-action="more-offers">Toon meer (${list.length - shown.length} over)</button>` : ''}
     </div>`;
   }
@@ -1913,7 +2052,7 @@ export class HuisAlbertHeijn extends BaseElement {
         </div>
         <div class="item-actions">
           <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(p.title)}">
-            <ha-icon icon="${this._addedItems.has(p.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(p.title) ? 'Op lijst' : '+ Lijst'}
+            <ha-icon icon="${this._isOnTodoList(p.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(p.title) ? 'Op lijst' : '+ Lijst'}
           </button>
           <button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(p.id)}"><ha-icon icon="mdi:information-outline"></ha-icon>Details</button>
           ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>ah.nl</a>` : ''}
@@ -1922,7 +2061,7 @@ export class HuisAlbertHeijn extends BaseElement {
     </div>`;
   }
 
-  _renderOfferCard(o, source = 'all') {
+  _renderOfferCard(o, source = 'all', showSegment = false) {
     const img = safeUrl(o.image);
     const url = safeUrl(o.url);
     return `<div class="item-card clickable ${o.activated ? 'bonus' : ''}" data-click-kind="offer" data-offer-id="${esc(o.id)}" data-offer-source="${esc(source)}">
@@ -1932,6 +2071,7 @@ export class HuisAlbertHeijn extends BaseElement {
         ${o.subtitle ? `<div class="item-sub">${esc(o.subtitle)}</div>` : ''}
         <div class="item-sub">${esc(o.category || 'Overig')}</div>
         <div class="badges">
+          ${showSegment ? `<span class="badge ${segmentToneClass(o.segment)}">${esc(formatSegmentLabel(o.segment, true))}</span>` : ''}
           ${o.label ? `<span class="badge bonus">${esc(o.label)}</span>` : ''}
           ${o.price_now != null ? `<span class="badge blue">${formatEuro(o.price_now)}</span>` : ''}
           ${o.price_was != null && o.price_was !== o.price_now ? `<span class="badge" style="text-decoration:line-through;opacity:0.6">${formatEuro(o.price_was)}</span>` : ''}
@@ -1941,7 +2081,7 @@ export class HuisAlbertHeijn extends BaseElement {
         </div>
         <div class="item-actions">
           <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(o.title)}">
-            <ha-icon icon="${this._addedItems.has(o.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(o.title) ? 'Op lijst' : '+ Lijst'}
+            <ha-icon icon="${this._isOnTodoList(o.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(o.title) ? 'Op lijst' : '+ Lijst'}
           </button>
           ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Bekijk bij AH</a>` : ''}
         </div>
@@ -2260,12 +2400,11 @@ export class HuisAlbertHeijn extends BaseElement {
         <div class="card-head">
           <span class="card-title"><ha-icon icon="mdi:podium-gold"></ha-icon>Vaakst gekocht & topbestedingen</span>
           <div class="pills">
-            <span class="pill">${detailed.length} / ${filtered.length} bonnen geanalyseerd · ${lineStats.uniqueProducts} unieke producten</span>
-            ${uncachedCount > 0 ? `<button type="button" class="refresh-btn" data-action="stats-load-all" ${this._statsDetailsLoading ? 'disabled' : ''}>${this._statsDetailsLoading ? 'Bezig met laden…' : `Alle ${filtered.length} bonnen laden`}</button>` : ''}
+            <span class="pill ${uncachedCount > 0 ? 'warn' : 'open'}">${uncachedCount > 0 ? `Analyseren: ${detailed.length} / ${filtered.length} bonnen…` : `Alle ${filtered.length} bonnen geanalyseerd · ${lineStats.uniqueProducts} unieke producten`}</span>
           </div>
         </div>
-        ${this._statsDetailsLoading && !detailed.length
-          ? '<div class="empty">Bonregels worden geladen voor productstatistieken…</div>'
+        ${uncachedCount > 0 && !detailed.length
+          ? `<div class="empty">Alle ${filtered.length} bonnen worden geanalyseerd…</div>`
           : `<div class="grid-2">
               <div style="display:flex;flex-direction:column;gap:8px">
                 <div class="muted" style="font-weight:700">Vaakst gekocht (aantal stuks)</div>
@@ -2371,7 +2510,7 @@ export class HuisAlbertHeijn extends BaseElement {
             <div class="item-sub">Laatst: ${formatDate(h.last_bought)} · Volgende: ${formatDate(h.next_due)}</div>
             <div class="item-actions">
               <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(h.product)}">
-                <ha-icon icon="${this._addedItems.has(h.product) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(h.product) ? 'Op lijst' : '+ Boodschappenlijst'}
+                <ha-icon icon="${this._isOnTodoList(h.product) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(h.product) ? 'Op lijst' : '+ Boodschappenlijst'}
               </button>
             </div>
           </div>
@@ -2528,7 +2667,7 @@ export class HuisAlbertHeijn extends BaseElement {
           <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:6px">
             <div style="font-size:20px;font-weight:700;line-height:1.25">${esc(o.title)}</div>
             ${o.subtitle ? `<div class="muted">${esc(o.subtitle)}</div>` : ''}
-            <div class="muted">${esc(o.category || 'Overig')} · ${esc(o.segment || 'AH')}</div>
+            <div class="muted">${esc(o.category || 'Overig')} · ${esc(formatSegmentLabel(o.segment || 'AH'))}</div>
             <div class="badges">
               ${o.label ? `<span class="badge bonus">${esc(o.label)}</span>` : ''}
               ${o.price_now != null ? `<span class="badge blue">${formatEuro(o.price_now)}</span>` : ''}
@@ -2541,7 +2680,7 @@ export class HuisAlbertHeijn extends BaseElement {
         </div>
         <div class="item-actions">
           <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(o.title)}">
-            <ha-icon icon="${this._addedItems.has(o.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(o.title) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
+            <ha-icon icon="${this._isOnTodoList(o.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(o.title) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
           </button>
           ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Bekijk aanbieding bij AH</a>` : ''}
           <a class="mini-btn" href="${esc(searchUrl)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:magnify"></ha-icon>Zoek op ah.nl</a>
@@ -2591,7 +2730,7 @@ export class HuisAlbertHeijn extends BaseElement {
         <div class="notice">Deze kassabon-afkorting is in de AH-integratie niet gekoppeld aan een AH-productnummer (de integratie haalt nu alleen eerder gekochte producten op die in de bonus staan), waardoor ingrediënten en voedingswaarden hier ontbreken.</div>
         <div class="item-actions">
           <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(name)}">
-            <ha-icon icon="${this._addedItems.has(name) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(name) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
+            <ha-icon icon="${this._isOnTodoList(name) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(name) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
           </button>
           ${offerUrl ? `<a class="mini-btn" href="${esc(offerUrl)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Bekijk aanbieding</a>` : ''}
           <a class="mini-btn" href="${esc(searchUrl)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:magnify"></ha-icon>Zoek op ah.nl</a>
@@ -2656,7 +2795,7 @@ export class HuisAlbertHeijn extends BaseElement {
         </div>` : ''}
         <div class="item-actions">
           <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(p.title)}">
-            <ha-icon icon="${this._addedItems.has(p.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._addedItems.has(p.title) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
+            <ha-icon icon="${this._isOnTodoList(p.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(p.title) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
           </button>
           ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Open op ah.nl</a>` : ''}
         </div>`;
