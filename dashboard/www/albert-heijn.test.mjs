@@ -10,6 +10,8 @@ import {
   filterHabits,
   filterOffers,
   filterProducts,
+  findMatchingOffer,
+  findMatchingProduct,
   formatCategories,
   monthRows,
   renderEan13Svg,
@@ -134,4 +136,19 @@ test('extractProductDetails verwerkt het echte get_product-antwoord inclusief vo
   assert.equal(details.nutrients[0].value, '995.0 kJ');
   assert.equal(details.otherSorts[0].id, 597761);
   assert.equal(details.url, 'https://www.ah.nl/producten/product/wi597760');
+});
+
+test('findMatchingProduct en findMatchingOffer koppelen verkorte bonnamen aan producten en aanbiedingen', () => {
+  const products = [
+    { id: 536152, title: 'AH Biologisch Witte landbollen', category: 'Bakkerij/Afbakbroodjes wit, mix' },
+    { id: 526382, title: "Lay's Paprika", category: 'Borrel, chips, snacks/Paprika chips' }
+  ];
+  assert.equal(findMatchingProduct('WITTE BOLLEN', 'Brood, bakkerij', products)?.id, 536152);
+  assert.equal(findMatchingProduct('PAPRIKA', 'Borrel, chips, snacks', products)?.id, 526382);
+  assert.equal(findMatchingProduct('LIPTON SPARK', 'Frisdrank', products), null);
+
+  const offers = [
+    { id: 'FREE5226_F', title: 'Red Bull: gratis bezorging bij 12 euro', image: 'https://static.ah.nl/redbull.png' }
+  ];
+  assert.equal(findMatchingOffer('RED BULL', offers)?.id, 'FREE5226_F');
 });
