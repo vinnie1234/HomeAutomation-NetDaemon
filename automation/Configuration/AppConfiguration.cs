@@ -11,4 +11,5 @@ public class AppConfiguration
     public CircadianConfiguration Circadian { get; set; } = new();
     public PresenceConfiguration Presence { get; set; } = new();
     public PowerEstimationConfiguration PowerEstimation { get; set; } = new();
+    public WaterTariffConfiguration WaterTariffs { get; set; } = new();
 }

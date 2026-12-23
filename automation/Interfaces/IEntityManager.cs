@@ -35,6 +35,7 @@ public record EntityCreationOptions
 {
     public string Name { get; init; } = string.Empty;
     public string? DeviceClass { get; init; }
+    public string? StateClass { get; init; }
     public string? UnitOfMeasurement { get; init; }
     public string? Icon { get; init; }
 }

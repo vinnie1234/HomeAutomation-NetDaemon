@@ -1,3 +1,4 @@
+using System.Globalization;
 using NetDaemon.Extensions.MqttEntityManager;
 using EntityCreationOptions = Automation.Interfaces.EntityCreationOptions;
 
@@ -21,11 +22,13 @@ public class EntityManager(IMqttEntityManager mqttEntityManager, IHaContext haCo
                 DeviceClass = options.DeviceClass
             };
 
-            var attributes = new
-            {
-                unit_of_measurement = options.UnitOfMeasurement,
-                icon = options.Icon
-            };
+            var attributes = new Dictionary<string, object>();
+            if (!string.IsNullOrEmpty(options.UnitOfMeasurement))
+                attributes["unit_of_measurement"] = options.UnitOfMeasurement;
+            if (!string.IsNullOrEmpty(options.Icon))
+                attributes["icon"] = options.Icon;
+            if (!string.IsNullOrEmpty(options.StateClass))
+                attributes["state_class"] = options.StateClass;
 
             try
             {
@@ -54,7 +57,9 @@ public class EntityManager(IMqttEntityManager mqttEntityManager, IHaContext haCo
     public void SetState(string entityId, object state, object? attributes = null) =>
         Task.Run(async () =>
         {
-            var stateText = state.ToString()!;
+            var stateText = state is IFormattable formattable
+                ? formattable.ToString(null, CultureInfo.InvariantCulture)
+                : state.ToString()!;
             await mqttEntityManager.SetStateAsync(entityId, stateText);
             ActivityLog.Status(haContext, "Entiteiten", entityId, stateText);
             if (attributes != null) await mqttEntityManager.SetAttributesAsync(entityId, attributes);
