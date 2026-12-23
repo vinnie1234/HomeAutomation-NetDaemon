@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Automation.apps.General.Household;
 
 /// <summary>
-/// Tracks cumulative water costs (<c>sensor.water_totale_kosten</c>, in EUR with <c>state_class: total_increasing</c>)
+/// Tracks cumulative water costs (<c>sensor.water_totale_kosten</c>, in EUR with <c>state_class: total</c>)
 /// for the Home Assistant Energy Dashboard. Each increase of <c>sensor.watermeter_total_water_usage</c> (m³) is priced
 /// at the active year's drinking water + BoL rate, and the annual capacity fee (vastrecht) is added daily right after
 /// Dutch midnight so year transitions (such as 2026 to 2027) apply automatically.
@@ -63,7 +63,7 @@ public class WaterCostTracker : BaseApp
                 {
                     Name = "Water totale kosten",
                     DeviceClass = "monetary",
-                    StateClass = "total_increasing",
+                    StateClass = "total",
                     UnitOfMeasurement = "EUR",
                     Icon = "mdi:water-check"
                 });

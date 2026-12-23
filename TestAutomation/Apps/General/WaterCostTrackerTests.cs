@@ -72,7 +72,7 @@ public class WaterCostTrackerTests : IDisposable
             Arg.Is<EntityCreationOptions>(o =>
                 o.Name == "Water totale kosten" &&
                 o.DeviceClass == "monetary" &&
-                o.StateClass == "total_increasing" &&
+                o.StateClass == "total" &&
                 o.UnitOfMeasurement == "EUR"));
 
         var saved = SavedState();
