@@ -1,4 +1,4 @@
-# Energie → Water: waterverbruik nu, per periode en de kosten.
+# Energie → Water: waterverbruik nu, per periode, de kosten en de prijsopbouw (Vitens).
 title: Water
 path: energie-water
 icon: mdi:water
@@ -35,11 +35,25 @@ sections:
           columns: 6
       - type: custom:button-card
         template: price
-        entity: sensor.watermeter_total_water_usage_cost
+        entity: sensor.water_totale_kosten
         name: Kosten totaal
         icon: mdi:cash
         grid_options:
           columns: 6
+      - type: custom:button-card
+        template: stat
+        entity: sensor.watermeter_total_water_usage
+        name: Meterstand
+        icon: mdi:counter
+        state_display: |
+          [[[
+            const v = parseFloat(entity?.state);
+            return isNaN(v) ? '–' : `${v.toFixed(3).replace('.', ',')} m³`;
+          ]]]
+        variables:
+          accent: "#38bdf8"
+        grid_options:
+          columns: 12
       - type: custom:mini-graph-card
         name: Waterverbruik vandaag
         icon: mdi:water
@@ -65,5 +79,234 @@ sections:
         heading_style: title
         icon: mdi:chart-bar
       - type: energy-water-graph
+        grid_options:
+          columns: full
+
+  # Prijsopbouw water (Vitens: drinkwater + BoL + vastrecht, schakelt per jaar automatisch)
+  - type: grid
+    column_span: 2
+    cards:
+      - type: heading
+        heading: Prijsopbouw water
+        heading_style: title
+        icon: mdi:currency-eur
+      - type: custom:button-card
+        template: glass
+        entity: sensor.water_totale_kosten
+        triggers_update:
+          - sensor.water_totale_kosten
+        icon: mdi:water-check
+        show_label: true
+        variables:
+          accent: "#38bdf8"
+        name: |
+          [[[
+            const a = entity?.attributes ?? {};
+            const yr = a.tarief_jaar;
+            const m3 = parseFloat(a.prijs_per_m3);
+            const fixed = parseFloat(a.vastrecht_per_jaar);
+            if (!yr || isNaN(m3) || isNaN(fixed)) return 'Watertarief nog niet actief';
+            const fb = a.tarief_fallback ? ' (fallback)' : '';
+            return `Vitens ${yr}${fb} · € ${m3.toFixed(3).replace('.', ',')} per m³ + € ${fixed.toFixed(2).replace('.', ',')} vastrecht/jr`;
+          ]]]
+        label: |
+          [[[
+            const a = entity?.attributes ?? {};
+            const dw = parseFloat(a.drinkwater_per_m3);
+            const bol = parseFloat(a.bol_per_m3);
+            const dag = parseFloat(a.vastrecht_per_dag);
+            if (isNaN(dw) || isNaN(bol) || isNaN(dag)) return 'Wacht op sensor.water_totale_kosten uit NetDaemon';
+            return `Drinkwater € ${dw.toFixed(2).replace('.', ',')} + BoL € ${bol.toFixed(3).replace('.', ',')} per m³ (incl. 9% btw) · Vastrecht € ${dag.toFixed(4).replace('.', ',')}/dag`;
+          ]]]
+        tap_action:
+          action: none
+        styles:
+          grid:
+            - grid-template-areas: '"i n" "i l"'
+            - grid-template-columns: auto 1fr
+            - column-gap: 14px
+          card:
+            - min-height: 74px
+          img_cell:
+            - width: 40px
+            - height: 40px
+          icon:
+            - width: 22px
+          name:
+            - font-size: 16px
+            - font-weight: 600
+            - justify-self: start
+          label:
+            - white-space: normal
+            - text-align: left
+            - justify-self: start
+        grid_options:
+          columns: full
+      - type: custom:button-card
+        template: price
+        entity: sensor.water_totale_kosten
+        name: Drinkwater / m³
+        icon: mdi:cup-water
+        variables:
+          accent: "#38bdf8"
+        state_display: |
+          [[[
+            const v = parseFloat(entity?.attributes?.drinkwater_per_m3);
+            return isNaN(v) ? '–' : `€ ${v.toFixed(2).replace('.', ',')}`;
+          ]]]
+        grid_options:
+          columns: 6
+      - type: custom:button-card
+        template: price
+        entity: sensor.water_totale_kosten
+        name: BoL / m³
+        icon: mdi:bank-outline
+        variables:
+          accent: "#f6ad55"
+        state_display: |
+          [[[
+            const v = parseFloat(entity?.attributes?.bol_per_m3);
+            return isNaN(v) ? '–' : `€ ${v.toFixed(3).replace('.', ',')}`;
+          ]]]
+        grid_options:
+          columns: 6
+      - type: custom:button-card
+        template: price
+        entity: sensor.water_totale_kosten
+        name: Totaal / m³
+        icon: mdi:water-check
+        variables:
+          accent: "#4fd1c5"
+        state_display: |
+          [[[
+            const v = parseFloat(entity?.attributes?.prijs_per_m3);
+            return isNaN(v) ? '–' : `€ ${v.toFixed(3).replace('.', ',')}`;
+          ]]]
+        grid_options:
+          columns: 6
+      - type: custom:button-card
+        template: price
+        entity: sensor.water_totale_kosten
+        name: Vastrecht / jaar
+        icon: mdi:calendar-sync
+        variables:
+          accent: "#8b8cff"
+        state_display: |
+          [[[
+            const v = parseFloat(entity?.attributes?.vastrecht_per_jaar);
+            return isNaN(v) ? '–' : `€ ${v.toFixed(2).replace('.', ',')}`;
+          ]]]
+        grid_options:
+          columns: 6
+
+  # Kostenopbouw sinds start meting
+  - type: grid
+    cards:
+      - type: heading
+        heading: Kostenopbouw
+        heading_style: title
+        icon: mdi:cash-multiple
+      - type: custom:button-card
+        template: price
+        entity: sensor.water_totale_kosten
+        name: Verbruikskosten
+        icon: mdi:water-pump
+        variables:
+          accent: "#38bdf8"
+        state_display: |
+          [[[
+            const v = parseFloat(entity?.attributes?.verbruik_kosten);
+            return isNaN(v) ? '–' : `€ ${v.toFixed(2).replace('.', ',')}`;
+          ]]]
+        grid_options:
+          columns: 6
+      - type: custom:button-card
+        template: price
+        entity: sensor.water_totale_kosten
+        name: Vastrecht totaal
+        icon: mdi:cash-lock
+        variables:
+          accent: "#5b9dff"
+        state_display: |
+          [[[
+            const v = parseFloat(entity?.attributes?.vastrecht_kosten);
+            return isNaN(v) ? '–' : `€ ${v.toFixed(2).replace('.', ',')}`;
+          ]]]
+        grid_options:
+          columns: 6
+      - type: custom:button-card
+        template: stat
+        entity: sensor.water_totale_kosten
+        name: Gemeten verbruik
+        icon: mdi:gauge
+        variables:
+          accent: "#4fd1c5"
+        state_display: |
+          [[[
+            const v = parseFloat(entity?.attributes?.verbruik_m3);
+            return isNaN(v) ? '–' : `${v.toFixed(3).replace('.', ',')} m³`;
+          ]]]
+        grid_options:
+          columns: 6
+      - type: custom:button-card
+        template: price
+        entity: sensor.water_totale_kosten
+        name: Vastrecht / dag
+        icon: mdi:calendar-today
+        variables:
+          accent: "#8b8cff"
+        state_display: |
+          [[[
+            const v = parseFloat(entity?.attributes?.vastrecht_per_dag);
+            return isNaN(v) ? '–' : `€ ${v.toFixed(4).replace('.', ',')}`;
+          ]]]
+        grid_options:
+          columns: 6
+      - type: custom:button-card
+        template: glass
+        entity: sensor.water_totale_kosten
+        triggers_update:
+          - sensor.water_totale_kosten
+        icon: mdi:calendar-check
+        show_label: true
+        variables:
+          accent: |
+            [[[ return entity?.attributes?.tarief_fallback ? '#ffb060' : '#4ade80'; ]]]
+        name: |
+          [[[
+            const yr = entity?.attributes?.tarief_jaar;
+            if (!yr) return 'Tariefjaar onbekend';
+            return entity?.attributes?.tarief_fallback
+              ? `Tarief ${yr} (fallback actief)`
+              : `Tariefjaar ${yr} actief`;
+          ]]]
+        label: |
+          [[[
+            const a = entity?.attributes ?? {};
+            if (a.tarief_fallback) return 'Voeg het nieuwe Vitens-tarief toe in WaterTariffConfiguration';
+            return a.bijgewerkt ? `Bijgewerkt: ${a.bijgewerkt}` : 'Schakelt op 1 januari automatisch over';
+          ]]]
+        tap_action:
+          action: none
+        styles:
+          grid:
+            - grid-template-areas: '"i n" "i l"'
+            - grid-template-columns: auto 1fr
+            - column-gap: 12px
+          card:
+            - min-height: 68px
+          img_cell:
+            - width: 36px
+            - height: 36px
+          icon:
+            - width: 20px
+          name:
+            - font-size: 15px
+            - font-weight: 600
+            - justify-self: start
+          label:
+            - white-space: normal
+            - text-align: left
+            - justify-self: start
         grid_options:
           columns: full
