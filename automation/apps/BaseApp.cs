@@ -1,4 +1,5 @@
 using System.Reactive.Concurrency;
+using Automation.apps.General.Work;
 using Automation.Configuration;
 using Automation.Core;
 using Automation.Models.Persons;
@@ -165,6 +166,19 @@ public class BaseApp : IDisposable
         return string.IsNullOrEmpty(baseUrl)
             ? $"/local/{cleanFile}"
             : $"{baseUrl}/local/{cleanFile}";
+    }
+
+    /// <summary>
+    /// Turns off the bedroom lights unless the bedroom is in use for work: Vincent is home with the work laptop online
+    /// while working, or Vincent and Carleen are both home with the work laptop online.
+    /// </summary>
+    protected void TurnOffBedroomLightsUnlessWorking()
+    {
+        if (Vincent.IsHome && WorkLaptop.IsOnline(HaContext) && (Entities.InputBoolean.Working.IsOn() || Carleen.IsHome))
+            return;
+
+        Entities.Light.PlafondSlaapkamer.TurnOff();
+        Entities.Light.Nachtkastje.TurnOff();
     }
 
     public void Dispose()
