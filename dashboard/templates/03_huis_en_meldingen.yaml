@@ -622,8 +622,8 @@ laundry_outside:
       return `Sinds ${time} (${duration}) · tik als hij binnen is`;
     ]]]
 
-# Iemand is aan het douchen: opvallende melding op Home zolang input_boolean.douchen aan staat (tenzij voor vandaag uitgezet).
-# Tik zet de melding voor vandaag uit (reset om middernacht); vasthouden opent Badkamer.
+# Iemand is aan het douchen: opvallende melding op Home zolang input_boolean.douchen aan staat.
+# Tik zet douchen uit (na bevestiging); vasthouden opent Badkamer.
 shower_alert:
   template: alert
   entity: input_boolean.douchen
@@ -633,11 +633,11 @@ shower_alert:
     pulse: true
   tap_action:
     action: perform-action
-    perform_action: input_boolean.turn_on
+    perform_action: input_boolean.turn_off
     target:
-      entity_id: input_boolean.douchen_melding_vandaag_uit
+      entity_id: input_boolean.douchen
     confirmation:
-      text: Douchen-melding voor vandaag uitzetten?
+      text: Douchen uitzetten?
   hold_action:
     action: navigate
     navigation_path: "#badkamer"
@@ -648,12 +648,12 @@ shower_alert:
       const minutes = isNaN(since) ? null : Math.max(0, Math.round((Date.now() - since) / 60000));
       const time = isNaN(since) ? '' : since.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
       const duration = minutes === null ? '' : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} uur${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
-      return time ? `Sinds ${time} (${duration}) · tik om vandaag uit te zetten` : 'Tik om melding voor vandaag uit te zetten';
+      return time ? `Sinds ${time} (${duration}) · tik om douchen uit te zetten` : 'Tik om douchen uit te zetten';
     ]]]
   custom_fields:
     side: |
       [[[
-        return '<span style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:14px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.24);font-size:12.5px;font-weight:700;color:#f2f4f8">Vandaag uit</span>';
+        return '<span style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:14px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.24);font-size:12.5px;font-weight:700;color:#f2f4f8">Douchen uit</span>';
       ]]]
 
 # Batterij onder 10%: per apparaat een rode melding (via auto-entities, alleen als er een is).

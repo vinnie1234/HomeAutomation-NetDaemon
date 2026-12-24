@@ -17,13 +17,16 @@ public enum Top2000Status
     Alert
 }
 
-/// <summary>The days the dashboard shows the Top 2000, both of them included.</summary>
-/// <param name="From">The first day.</param>
-/// <param name="Until">The last day.</param>
-public readonly record struct Top2000Window(DateOnly From, DateOnly Until)
+/// <summary>The moment the dashboard starts showing the Top 2000 and the last Dutch day it stays visible.</summary>
+/// <param name="From">The first moment (two hours before the first track).</param>
+/// <param name="Until">The last Dutch day (a day after the last track).</param>
+public readonly record struct Top2000Window(DateTimeOffset From, DateOnly Until)
 {
-    /// <summary>Whether the Top 2000 is shown on this day.</summary>
-    public bool Contains(DateOnly day) => day >= From && day <= Until;
+    /// <summary>Whether the Top 2000 is shown on the dashboard at this moment.</summary>
+    public bool Contains(DateTimeOffset moment) => moment >= From && Top2000Plan.DayOf(moment) <= Until;
+
+    /// <summary>Whether this Dutch day overlaps the window.</summary>
+    public bool Contains(DateOnly day) => day >= Top2000Plan.DayOf(From) && day <= Until;
 }
 
 /// <summary>The alert on Home: what it says and the line under it.</summary>
@@ -38,15 +41,12 @@ public sealed record Top2000Alert(string Title, string Label);
 public static class Top2000Plan
 {
     /// <summary>
-    /// The weeks before the week of the first track that the dashboard starts showing the Top 2000, on the Monday of that week (the list of 2026
-    /// starts on Friday 25 December, so it is shown from Monday 14 December).
+    /// How long before the first track the dashboard starts showing the Top 2000 (the list of 2026 starts on 25 December at 00:02, so it is shown from 24 December at 22:02).
     /// </summary>
-    public const int WeeksBefore = 1;
+    public static readonly TimeSpan BeforeStart = TimeSpan.FromHours(2);
 
     /// <summary>The days the dashboard keeps showing it after the last track (the number one), so after the broadcast and not after its start.</summary>
     public const int DaysAfter = 1;
-
-    private const int DaysInAWeek = 7;
 
     /// <summary>
     /// How long a track counts as "this hour" after its time: a few minutes is a song, and the radio can be late. After that the alert goes,
@@ -55,17 +55,15 @@ public static class Top2000Plan
     public static readonly TimeSpan TrackLength = TimeSpan.FromMinutes(6);
 
     /// <summary>
-    /// Gets the days the dashboard shows the Top 2000.
+    /// Gets when the dashboard shows the Top 2000.
     /// </summary>
     /// <param name="firstTrackAt">When the first track of the edition is on the radio.</param>
     /// <param name="lastTrackAt">When the last track of the edition is on the radio.</param>
     /// <returns>The window, or null when the list has no times (it is not published yet).</returns>
     public static Top2000Window? WindowOf(DateTimeOffset? firstTrackAt, DateTimeOffset? lastTrackAt) =>
         firstTrackAt is { } first && lastTrackAt is { } last
-            ? new Top2000Window(MondayOf(DayOf(first)).AddDays(-DaysInAWeek * WeeksBefore), DayOf(last).AddDays(DaysAfter))
+            ? new Top2000Window(ToDutch(first) - BeforeStart, DayOf(last).AddDays(DaysAfter))
             : null;
-
-    private static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + DaysInAWeek - 1) % DaysInAWeek));
 
     /// <summary>
     /// Gets whether the Top 2000 is on the radio now: from the first track until the last one is over. The dashboard shows it earlier than
@@ -81,13 +79,13 @@ public static class Top2000Plan
     /// <summary>
     /// Gets what the Top 2000 asks of the dashboard.
     /// </summary>
-    /// <param name="window">The days it is shown, if known.</param>
-    /// <param name="today">The current Dutch date.</param>
+    /// <param name="window">The window it is shown in, if known.</param>
+    /// <param name="now">The current moment.</param>
     /// <param name="isAlert">Whether one of our tracks plays now or this hour.</param>
     /// <returns>The status.</returns>
-    public static Top2000Status StatusOf(Top2000Window? window, DateOnly today, bool isAlert)
+    public static Top2000Status StatusOf(Top2000Window? window, DateTimeOffset now, bool isAlert)
     {
-        if (window is not { } shown || !shown.Contains(today)) return Top2000Status.Off;
+        if (window is not { } shown || !shown.Contains(now)) return Top2000Status.Off;
         return isAlert ? Top2000Status.Alert : Top2000Status.On;
     }
 

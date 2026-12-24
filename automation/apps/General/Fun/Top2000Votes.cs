@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reactive.Concurrency;
 using Automation.Configuration;
 using Automation.Helpers;
@@ -13,8 +14,8 @@ namespace Automation.apps.General.Fun;
 /// integration) become an alert on Home when one of them plays that hour, and a WhatsApp message to both of us at midnight with the
 /// tracks of that day.
 /// <para>
-/// The dashboard shows nothing of the Top 2000 before the Monday of the week before the first track (<see cref="Top2000Plan.WeeksBefore"/> week
-/// before the week it starts in) and after <see cref="Top2000Plan.DaysAfter"/> day after the last one, so the sensor <c>sensor.top2000_dashboard</c> says that: <c>uit</c> (show nothing),
+/// The dashboard shows nothing of the Top 2000 before <see cref="Top2000Plan.BeforeStart"/> before the first track
+/// and after <see cref="Top2000Plan.DaysAfter"/> day after the last one, so the sensor <c>sensor.top2000_dashboard</c> says that: <c>uit</c> (show nothing),
 /// <c>aan</c> or <c>melding</c> (one of our tracks plays now or this hour, with the text in <c>melding_titel</c> and <c>melding_label</c>).
 /// The integration publishes the times of the edition in <see cref="Top2000Reader.EditionId"/>, so the days follow the list of the year.
 /// </para>
@@ -80,17 +81,16 @@ public class Top2000Votes : BaseApp
             var votes = Top2000Reader.ReadVotes(HaContext.GetState(Top2000Reader.VotesId));
             var playing = Top2000Reader.ReadPlaying(HaContext.GetState(Top2000Reader.PlayerId));
 
-            var today = Top2000Plan.DayOf(now);
             var alert = Top2000Plan.AlertOf(playing, Top2000Plan.OnThisHour(votes, now));
-            var status = Top2000Plan.StatusOf(window, today, alert is not null);
+            var status = Top2000Plan.StatusOf(window, now, alert is not null);
 
             var state = Top2000Plan.StateOf(status);
             var attributes = new
             {
-                venster_van = window?.From.ToString("yyyy-MM-dd"),
-                venster_tot = window?.Until.ToString("yyyy-MM-dd"),
-                start = firstTrackAt?.ToString("yyyy-MM-ddTHH:mm:sszzz"),
-                eind = lastTrackAt?.ToString("yyyy-MM-ddTHH:mm:sszzz"),
+                venster_van = window?.From.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture),
+                venster_tot = window?.Until.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                start = firstTrackAt?.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture),
+                eind = lastTrackAt?.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture),
                 melding_titel = status == Top2000Status.Alert ? alert?.Title : null,
                 melding_label = status == Top2000Status.Alert ? alert?.Label : null
             };

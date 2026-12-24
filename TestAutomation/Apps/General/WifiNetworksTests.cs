@@ -269,6 +269,19 @@ public class WifiNetworksTests : IDisposable
         attrs.GetProperty("fout").GetString().Should().NotBeNullOrWhiteSpace();
     }
 
+    [Fact]
+    public async Task WhenRequestTimesOut_ReportsTimeoutInsteadOfTaskCanceled()
+    {
+        _responder = _ => throw new TaskCanceledException("A task was canceled.");
+
+        var app = CreateApp(new AppConfig { RouterStudioUrl = "http://127.0.0.1:8099" });
+        await app.RefreshAsync();
+
+        LastPublishedState().Should().Be("niet_beschikbaar");
+        var attrs = LastPublishedAttributes()!.Value;
+        attrs.GetProperty("fout").GetString().Should().StartWith("Time-out na 10s bij ");
+    }
+
     private static HttpResponseMessage JsonResponse(object payload) =>
         new(HttpStatusCode.OK)
         {

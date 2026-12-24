@@ -311,7 +311,7 @@ public class BathRoomLightsTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("media_player", "media_stop", "badkamer_speaker_cast");
+        ctx.VerifyCallService("media_player", "turn_off", "badkamer_speaker_cast");
         ctx.VerifyCallService("input_boolean", "turn_off", "douchen");
         // We know it notifies but let's just assume we hit the logic.
     }
@@ -379,7 +379,7 @@ public class BathRoomLightsTests
         // Assert
         ctx.VerifyCallService("media_player", "volume_set", "badkamer_speaker_cast");
         spotcast.Received(1).PlayRoomMusic(Arg.Any<MediaPlayerEntity>(), "spotify:douche");
-        ctx.VerifyCallService("media_player", "media_play", "badkamer_speaker_cast");
+        ctx.VerifyNotCallService("media_player.media_play");
     }
 
     [Fact]
@@ -401,14 +401,14 @@ public class BathRoomLightsTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyCallService("media_player", "media_stop", "badkamer_speaker_cast");
+        ctx.VerifyCallService("media_player", "turn_off", "badkamer_speaker_cast");
         ctx.VerifyCallService("light", "turn_on", "slaapkamer");
     }
 
     [Fact]
     public void Toothbrush_TurnsOff_DoesNotStopSpeaker_WhenNothingIsPlaying()
     {
-        // Arrange - a Cast speaker fails "media_stop" when nothing is playing
+        // Arrange - a Cast speaker shouldn't be turned off when nothing is playing
         var ctx = AppTestContext.NewWithScheduler();
         SetupDefaultStates(ctx);
         ctx.HaContext.GetState("media_player.badkamer_speaker_cast").Returns(new EntityState { State = "idle" });
@@ -419,8 +419,8 @@ public class BathRoomLightsTests
         ctx.AdvanceTimeBy(TimeSpan.FromSeconds(30).Ticks);
         ctx.HaContextMock.ProcessPendingOperations();
 
-        // Assert - still turns on the bedroom light, but doesn't send a stop to the idle speaker
-        ctx.VerifyNotCallService("media_player.media_stop");
+        // Assert - still turns on the bedroom light, but doesn't send turn_off to the idle speaker
+        ctx.VerifyNotCallService("media_player.turn_off");
         ctx.VerifyCallService("light", "turn_on", "slaapkamer");
     }
 
@@ -442,7 +442,7 @@ public class BathRoomLightsTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert - speaker stops, bedroom light stays off
-        ctx.VerifyCallService("media_player", "media_stop", "badkamer_speaker_cast");
+        ctx.VerifyCallService("media_player", "turn_off", "badkamer_speaker_cast");
         ctx.VerifyNotCallService("light.turn_on");
     }
 
@@ -499,7 +499,7 @@ public class BathRoomLightsTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         // Assert
-        ctx.VerifyNotCallService("media_player.media_stop");
+        ctx.VerifyNotCallService("media_player.turn_off");
         ctx.VerifyNotCallService("light.turn_on");
     }
 
