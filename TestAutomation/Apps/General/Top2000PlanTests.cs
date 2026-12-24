@@ -20,38 +20,25 @@ public class Top2000PlanTests
     private static Top2000Vote Vote(AssistantPerson person, int position, DateTimeOffset? at, string artist = "Queen", string title = "I Want It All") =>
         new(person, position, artist, title, at);
 
-    // ---- the days the Top 2000 is shown
+    // ---- when the Top 2000 is shown
 
     [Fact]
-    public void TheWindow_StartsOnTheMondayOfTheWeekBeforeTheFirstTrack_AndEndsADayAfterTheLastOne()
+    public void TheWindow_StartsTwoHoursBeforeTheFirstTrack_AndEndsADayAfterTheLastOne()
     {
-        // The first track is on Friday 25 December, in the week of Monday 21 December: the week before starts on Monday 14 December
+        // The first track is on Friday 25 December 00:02: two hours before is Thursday 24 December 22:02
         var window = Top2000Plan.WindowOf(At(25, 0, 2), At(31, 23, 51));
 
-        window.Should().Be(new Top2000Window(new DateOnly(2026, 12, 14), new DateOnly(2027, 1, 1)));
-    }
-
-    [Theory]
-    [InlineData(2022, 12, 12)] // the first track is on a Sunday
-    [InlineData(2026, 12, 14)] // Friday
-    [InlineData(2027, 12, 13)] // Saturday
-    [InlineData(2028, 12, 18)] // Monday
-    [InlineData(2029, 12, 17)] // Tuesday
-    public void TheWindow_StartsOnAMonday_AWeekBeforeTheWeekOfTheFirstTrack(int year, int month, int day)
-    {
-        var window = Top2000Plan.WindowOf(new DateTimeOffset(year, 12, 25, 0, 2, 0, TimeSpan.FromHours(1)), new DateTimeOffset(year, 12, 31, 23, 51, 0, TimeSpan.FromHours(1)));
-
-        window!.Value.From.Should().Be(new DateOnly(year, month, day));
-        window.Value.From.DayOfWeek.Should().Be(DayOfWeek.Monday);
+        window.Should().Be(new Top2000Window(At(24, 22, 2), new DateOnly(2027, 1, 1)));
     }
 
     [Fact]
-    public void TheWindow_ReadsTheDaysOnTheDutchClock_NotInUtc()
+    public void TheWindow_ConvertsFromToDutchTime_NotUtc()
     {
-        // Monday 25 December 2028 00:02 Dutch time is still Sunday the 24th in UTC, and then the week would be the one before
+        // Monday 25 December 2028 00:02 Dutch time is 24 December 23:02 UTC; two hours earlier is 24 December 22:02+01:00
         var window = Top2000Plan.WindowOf(new DateTimeOffset(2028, 12, 24, 23, 2, 0, TimeSpan.Zero), new DateTimeOffset(2028, 12, 31, 23, 51, 0, TimeSpan.FromHours(1)));
 
-        window!.Value.From.Should().Be(new DateOnly(2028, 12, 18));
+        window!.Value.From.Should().Be(new DateTimeOffset(2028, 12, 24, 22, 2, 0, TimeSpan.FromHours(1)));
+        window.Value.From.Offset.Should().Be(TimeSpan.FromHours(1));
     }
 
     [Theory]
@@ -62,17 +49,17 @@ public class Top2000PlanTests
         Top2000Plan.WindowOf(hasStart ? At(25, 0, 2) : null, hasEnd ? At(31, 23, 51) : null).Should().BeNull();
 
     [Theory]
-    [InlineData(13, false)]
-    [InlineData(14, true)]
-    [InlineData(24, true)]
-    [InlineData(25, true)]
-    [InlineData(28, true)]
-    [InlineData(31, true)]
-    public void TheTop2000_IsShownFromTheMondayOfTheWeekBefore_UntilTheDayAfterTheLastTrack(int day, bool shown)
+    [InlineData(23, 12, 0, false)]
+    [InlineData(24, 22, 1, false)]
+    [InlineData(24, 22, 2, true)]
+    [InlineData(25, 0, 2, true)]
+    [InlineData(28, 12, 0, true)]
+    [InlineData(31, 23, 59, true)]
+    public void TheTop2000_IsShownFromTwoHoursBeforeTheFirstTrack_UntilTheDayAfterTheLastTrack(int day, int hour, int minute, bool shown)
     {
         var window = Top2000Plan.WindowOf(At(25, 0, 2), At(31, 23, 51));
 
-        Top2000Plan.StatusOf(window, new DateOnly(2026, 12, day), isAlert: false).Should().Be(shown ? Top2000Status.On : Top2000Status.Off);
+        Top2000Plan.StatusOf(window, At(day, hour, minute), isAlert: false).Should().Be(shown ? Top2000Status.On : Top2000Status.Off);
     }
 
     [Theory]
@@ -81,8 +68,9 @@ public class Top2000PlanTests
     public void TheTop2000_StaysADayAfterTheLastTrack_AndThenGoes(int year, int month, int day, bool shown)
     {
         var window = Top2000Plan.WindowOf(At(25, 0, 2), At(31, 23, 51));
+        var moment = new DateTimeOffset(year, month, day, 12, 0, 0, TimeSpan.FromHours(1));
 
-        Top2000Plan.StatusOf(window, new DateOnly(year, month, day), isAlert: false).Should().Be(shown ? Top2000Status.On : Top2000Status.Off);
+        Top2000Plan.StatusOf(window, moment, isAlert: false).Should().Be(shown ? Top2000Status.On : Top2000Status.Off);
     }
 
     // ---- when the Top 2000 is on the radio (NPO Radio 2 plays it instead of the playlists)
@@ -106,11 +94,11 @@ public class Top2000PlanTests
 
     [Fact]
     public void WithoutAWindow_NothingIsShown_EvenWithAnAlert() =>
-        Top2000Plan.StatusOf(null, new DateOnly(2026, 12, 27), isAlert: true).Should().Be(Top2000Status.Off);
+        Top2000Plan.StatusOf(null, At(27, 12, 0), isAlert: true).Should().Be(Top2000Status.Off);
 
     [Fact]
     public void AnAlert_InsideTheWindow_IsAnAlert() =>
-        Top2000Plan.StatusOf(Top2000Plan.WindowOf(At(25, 0, 2), At(31, 23, 51)), new DateOnly(2026, 12, 27), isAlert: true).Should().Be(Top2000Status.Alert);
+        Top2000Plan.StatusOf(Top2000Plan.WindowOf(At(25, 0, 2), At(31, 23, 51)), At(27, 12, 0), isAlert: true).Should().Be(Top2000Status.Alert);
 
     [Theory]
     [InlineData(Top2000Status.Off, "uit")]

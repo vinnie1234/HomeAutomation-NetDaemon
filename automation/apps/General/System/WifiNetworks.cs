@@ -204,7 +204,7 @@ public class WifiNetworks : BaseApp
         try
         {
             using var perRequest = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            perRequest.CancelAfter(TimeSpan.FromSeconds(3));
+            perRequest.CancelAfter(HttpTimeout);
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             if (!string.IsNullOrEmpty(ingressSession))
                 request.Headers.TryAddWithoutValidation("Cookie", $"ingress_session={ingressSession}");
@@ -217,6 +217,11 @@ public class WifiNetworks : BaseApp
             }
 
             return (await response.Content.ReadFromJsonAsync<RouterStudioSnapshot>(cancellationToken: perRequest.Token), false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            onError($"Time-out na {(int)HttpTimeout.TotalSeconds}s bij {url}");
+            return (null, false);
         }
         catch (Exception ex)
         {

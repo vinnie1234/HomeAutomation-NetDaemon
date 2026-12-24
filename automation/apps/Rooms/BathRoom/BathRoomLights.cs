@@ -192,8 +192,6 @@ public class BathRoomLights : BaseApp
                 {
                     Entities.MediaPlayer.BadkamerSpeakerCast.VolumeSet(0.25);
                     PlayShowerMusic();
-
-                    Entities.MediaPlayer.BadkamerSpeakerCast.MediaPlay();
                 }
             });
 

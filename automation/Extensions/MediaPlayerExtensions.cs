@@ -7,14 +7,15 @@ public static class MediaPlayerExtensions
     {
         /// <summary>
         /// Stops playback, but only when the media player is actually playing (or paused). Google Cast speakers
-        /// fail with "Failed to execute stop" when <c>media_stop</c> is sent while nothing is playing.
+        /// fail with "Failed to execute stop" when idle and often time out on <c>media_stop</c> while casting
+        /// Spotify; <c>turn_off</c> quits the Cast app cleanly.
         /// </summary>
         /// <returns><c>true</c> when a stop command was sent; otherwise <c>false</c>.</returns>
         public bool StopIfPlaying()
         {
             if (mediaPlayer.State is not ("playing" or "paused")) return false;
 
-            mediaPlayer.MediaStop();
+            mediaPlayer.TurnOff();
             return true;
         }
 

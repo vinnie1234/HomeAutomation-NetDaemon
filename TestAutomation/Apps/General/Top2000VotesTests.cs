@@ -114,14 +114,14 @@ public class Top2000VotesTests
     }
 
     [Theory]
-    [InlineData(12, 13, 23, "uit")]
-    [InlineData(12, 14, 0, "aan")]
-    [InlineData(12, 24, 12, "aan")]
-    [InlineData(12, 26, 12, "aan")]
-    [InlineData(12, 31, 22, "aan")]
-    public void TheTop2000_IsShownFromTheMondayOfTheWeekBeforeTheFirstTrack(int month, int day, int hour, string state)
+    [InlineData(12, 14, 12, 0, "uit")]
+    [InlineData(12, 24, 22, 1, "uit")]
+    [InlineData(12, 24, 22, 2, "aan")]
+    [InlineData(12, 26, 12, 0, "aan")]
+    [InlineData(12, 31, 22, 0, "aan")]
+    public void TheTop2000_IsShownFromTwoHoursBeforeTheFirstTrack(int month, int day, int hour, int minute, string state)
     {
-        Start(Dutch(month, day, hour, 30));
+        Start(Dutch(month, day, hour, minute));
 
         PublishedState().Should().Be(state);
     }
@@ -138,12 +138,12 @@ public class Top2000VotesTests
     }
 
     [Fact]
-    public void TheDashboard_GoesFromOffToOn_WhenTheMondayOfTheWeekBeforeStarts()
+    public void TheDashboard_GoesFromOffToOn_TwoHoursBeforeTheFirstTrack()
     {
-        Start(Dutch(12, 13, 12));
+        Start(Dutch(12, 24, 22, 1));
         PublishedState().Should().Be("uit");
 
-        At(Dutch(12, 14, 0, 1));
+        At(Dutch(12, 24, 22, 2));
 
         PublishedState().Should().Be("aan");
     }
@@ -162,7 +162,7 @@ public class Top2000VotesTests
     {
         Start(Dutch(12, 26, 12));
 
-        PublishedAttributes().GetProperty("venster_van").GetString().Should().Be("2026-12-14");
+        PublishedAttributes().GetProperty("venster_van").GetString().Should().Be("2026-12-24T22:02:00+01:00");
         PublishedAttributes().GetProperty("venster_tot").GetString().Should().Be("2027-01-01");
         PublishedAttributes().GetProperty("start").GetString().Should().Be("2026-12-25T00:02:00+01:00");
         PublishedAttributes().GetProperty("eind").GetString().Should().Be("2026-12-31T23:51:03+01:00");

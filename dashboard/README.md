@@ -39,7 +39,7 @@ worden gevolgd, op de locatie van hun `person`-entiteit (de Companion-app).
 De Top 2000 op Home (de kaart onder de muziek en de melding) en op Media (de tegel, de tab en de pagina `media-top2000`) werkt met twee dingen:
 
 - de integratie NPO Radio 2 Top 2000 ([vinnie1234/HomeAssisantTop2000](https://github.com/vinnie1234/HomeAssisantTop2000), via HACS). Daar voeg je ook de stemmen van Vincent en Carleen toe (kaart Top 2000, tab Lijst, tik een nummer, Gestemd door), en de kaart `custom:top2000-card` met de hele lijst komt van die integratie;
-- NetDaemon, app `Top2000Votes`: die zet `sensor.top2000_dashboard` op `uit`, `aan` of `melding`. Alles van de Top 2000 staat achter die sensor en is alleen te zien vanaf de maandag van de week voor de eerste uitzending (in 2026 maandag 14 december) tot een dag na de laatste uitzending. De app stuurt ook de melding op Home en om 00:00 het WhatsApp-bericht met de nummers van die dag.
+- NetDaemon, app `Top2000Votes`: die zet `sensor.top2000_dashboard` op `uit`, `aan` of `melding`. Alles van de Top 2000 staat achter die sensor en is alleen te zien vanaf twee uur voor de eerste uitzending tot een dag na de laatste uitzending. De app stuurt ook de melding op Home en om 00:00 het WhatsApp-bericht met de nummers van die dag.
 
 Het blok "Onze stemmen" op de pagina `media-top2000` is standaard ingeklapt (de kop zegt hoeveel nummers ieder heeft en welk nummer als volgende komt); tik op de kop om de lijsten uit te klappen. De nummers van vorig jaar die er dit jaar uit zijn (vanaf versie 1.3.0 van de integratie) staan alleen op het tabblad "Uit de lijst" van de kaart `custom:top2000-card`, niet los op het dashboard.
 

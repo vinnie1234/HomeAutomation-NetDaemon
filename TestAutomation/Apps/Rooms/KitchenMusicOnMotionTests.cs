@@ -264,7 +264,7 @@ public class KitchenMusicOnMotionTests
         ctx.ChangeStateFor(AwayVincent).FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
 
-        ctx.VerifyCallService("media_player", "media_stop", "keuken_speaker_cast", times: 1);
+        ctx.VerifyCallService("media_player", "turn_off", "keuken_speaker_cast", times: 1);
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public class KitchenMusicOnMotionTests
         ctx.ChangeStateFor(AwayVincent).FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
 
-        ctx.VerifyCallService("media_player", "media_stop", "keuken_speaker_cast", times: 0);
+        ctx.VerifyCallService("media_player", "turn_off", "keuken_speaker_cast", times: 0);
     }
 
     [Fact]
@@ -293,7 +293,7 @@ public class KitchenMusicOnMotionTests
         ctx.ChangeStateFor(AwayCarleen).FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
 
-        ctx.VerifyCallService("media_player", "media_stop", "keuken_speaker_cast", times: 1);
+        ctx.VerifyCallService("media_player", "turn_off", "keuken_speaker_cast", times: 1);
     }
 
     [Fact]
@@ -306,7 +306,7 @@ public class KitchenMusicOnMotionTests
         ctx.ChangeStateFor(AwayVincent).FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
 
-        ctx.VerifyCallService("media_player", "media_stop", "keuken_speaker_cast", times: 0);
+        ctx.VerifyCallService("media_player", "turn_off", "keuken_speaker_cast", times: 0);
     }
 
     [Fact]
@@ -320,7 +320,7 @@ public class KitchenMusicOnMotionTests
         ctx.ChangeStateFor(Tv).FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
 
-        ctx.VerifyCallService("media_player", "media_stop", "keuken_speaker_cast", times: 1);
+        ctx.VerifyCallService("media_player", "turn_off", "keuken_speaker_cast", times: 1);
     }
 
     [Fact]
@@ -334,7 +334,7 @@ public class KitchenMusicOnMotionTests
         ctx.ChangeStateFor(Tv).FromState("idle").ToState("playing");
         ctx.HaContextMock.ProcessPendingOperations();
 
-        ctx.VerifyCallService("media_player", "media_stop", "keuken_speaker_cast", times: 1);
+        ctx.VerifyCallService("media_player", "turn_off", "keuken_speaker_cast", times: 1);
     }
 
     [Fact]
@@ -348,6 +348,6 @@ public class KitchenMusicOnMotionTests
         ctx.ChangeStateFor(Tv).FromState("off").ToState("on");
         ctx.HaContextMock.ProcessPendingOperations();
 
-        ctx.VerifyCallService("media_player", "media_stop", "keuken_speaker_cast", times: 0);
+        ctx.VerifyCallService("media_player", "turn_off", "keuken_speaker_cast", times: 0);
     }
 }

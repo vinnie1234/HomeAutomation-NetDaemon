@@ -626,9 +626,6 @@ sections:
           - condition: state
             entity: input_boolean.douchen
             state: "on"
-          - condition: state
-            entity: input_boolean.douchen_melding_vandaag_uit
-            state_not: "on"
         card:
           type: custom:button-card
           template: shower_alert

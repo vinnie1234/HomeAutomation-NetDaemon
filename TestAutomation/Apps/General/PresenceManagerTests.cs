@@ -99,10 +99,10 @@ public class PresenceManagerTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         ctx.VerifyCallService("media_player", "turn_off", "woonkamer_samsung_tv_qe65q95tctxxh");
-        ctx.VerifyCallService("media_player", "media_stop", "hele_huis");
-        // The kitchen and bathroom speakers aren't playing, so no (failing) stop is sent to them
-        ctx.VerifyCallService("media_player", "media_stop", "keuken_speaker_cast", times: 0);
-        ctx.VerifyCallService("media_player", "media_stop", "badkamer_speaker_cast", times: 0);
+        ctx.VerifyCallService("media_player", "turn_off", "hele_huis");
+        // The kitchen and bathroom speakers aren't playing, so no turn_off is sent to them
+        ctx.VerifyCallService("media_player", "turn_off", "keuken_speaker_cast", times: 0);
+        ctx.VerifyCallService("media_player", "turn_off", "badkamer_speaker_cast", times: 0);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public class PresenceManagerTests
         ctx.HaContextMock.ProcessPendingOperations();
 
         ctx.VerifyNotCallService("media_player.turn_off");
-        ctx.VerifyNotCallService("media_player.media_stop");
+        ctx.VerifyNotCallService("media_player.turn_off");
     }
 
     [Fact]
