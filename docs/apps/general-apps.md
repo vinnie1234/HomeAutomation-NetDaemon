@@ -75,33 +75,6 @@ public class BatteryConfiguration
 
 ---
 
-## CoC Monitoring App
-
-### Purpose
-Monitors Clash of Clans clan activities via Twitter/X integration and provides Discord notifications.
-
-### Key Features
-- **Twitter Integration**: Monitors clan Twitter account via RestSharp
-- **Clan Activity Tracking**: War results, member activities, announcements
-- **Discord Notifications**: Real-time updates to Discord channels
-- **Error Handling**: Robust handling of API failures
-
-### Technical Implementation
-```csharp
-private async Task CheckClanActivity()
-{
-    var request = new RestRequest("clan-activity-endpoint");
-    var response = await _client.ExecuteAsync(request);
-    
-    if (response.IsSuccessful)
-    {
-        await ProcessClanData(response.Content);
-    }
-}
-```
-
----
-
 ## Download Monitoring App
 
 ### Purpose

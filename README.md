@@ -170,7 +170,6 @@ dotnet test
 - **[Cat Care](docs/apps/cat.md)** - Automatic feeding, litter box and fountain monitoring
 - **Car Monitor** - Peugeot 2008: reminders (low fuel, service, not locked, a door left open) and security
 - **Cat Vomit Tracker** - Remembers when Pixel threw up and publishes the last two weeks for the dashboard
-- **[CoC Monitoring](docs/apps/coc-monitoring.md)** - Clash of Clans activity monitoring via social media
 - **[Fun App](docs/apps/fun.md)** - Entertainment and special occasion automations
 - **[Google Assistant Translate](docs/apps/google-assistant-translate.md)** - Voice command translation and automation
 - **Helper Manager** - Creates the missing Home Assistant helpers (input_boolean, input_select, counter, ...) from code
