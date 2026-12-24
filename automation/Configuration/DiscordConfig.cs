@@ -9,6 +9,5 @@ public class DiscordConfig
     public string Logs { get; set; } = "";
     public string Updates { get; set; } = "";
     public string Yts { get; set; } = "";
-    public string Coc { get; set; } = "";
     public string Todo { get; set; } = "";
 }

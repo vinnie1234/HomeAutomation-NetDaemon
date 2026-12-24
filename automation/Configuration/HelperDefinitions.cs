@@ -126,7 +126,6 @@ public static class HelperDefinitions
         Boolean("netdaemon_bed_room_lights", "netdaemon_bed_room_lights"),
         Boolean("netdaemon_cat", "netdaemon_cat"),
         Boolean("netdaemon_cat_vomit_tracker", "netdaemon_cat_vomit_tracker"),
-        Boolean("netdaemon_coc_monitoring", "netdaemon_coc_monitoring"),
         Boolean("netdaemon_fun_app", "netdaemon_fun_app"),
         Boolean("netdaemon_gaming", "netdaemon_gaming"),
         Boolean("netdaemon_google_assistant_button_translate", "netdaemon_google_assistant_button_translate"),

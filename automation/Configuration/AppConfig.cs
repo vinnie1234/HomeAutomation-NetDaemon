@@ -28,7 +28,6 @@ public class AppConfig
     public string? RouterStudioUrl { get; set; }
     public DiscordConfig Discord { get; set; } = new();
     public RoombaConfig Roomba { get; set; } = new();
-    public TwitterConfig Twitter { get; set; } = new();
     public NetDaemonLoggingConfig NetDaemonLogging { get; set; } = new();
     public WhatsAppConfig Whatsapp { get; set; } = new();
 }

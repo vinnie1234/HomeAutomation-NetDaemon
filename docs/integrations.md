@@ -83,12 +83,6 @@ The system uses multiple Discord channels for different types of notifications:
 - **Purpose**: Dynamic energy price notifications
 - **Frequency**: Real-time price updates
 
-### Twitter/X Integration (CocMonitoring)
-- **Purpose**: Monitor Clash of Clans clan activities
-- **Method**: RSS feed monitoring
-- **Notifications**: Discord alerts for clan events
-- **Data**: Clan war results, member activities
-
 ### Weather Services
 - **Provider**: Various weather APIs via Home Assistant
 - **Purpose**: Weather-based automation triggers
