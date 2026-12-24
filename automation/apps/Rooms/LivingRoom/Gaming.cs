@@ -31,10 +31,9 @@ public class Gaming : BaseApp
         if (!DisableLightAutomations)
         {
             Entities.Light.PlafondWoonkamerRechts.TurnOff();
-            Entities.Light.PlafondSlaapkamer.TurnOff();
-            Entities.Light.Nachtkastje.TurnOff();
             Entities.Light.PlafondWoonkamerMidden.TurnOff();
             Entities.Light.PlafondWoonkamerLinks.TurnOff();
+            TurnOffBedroomLightsUnlessWorking();
         }
     }
 }

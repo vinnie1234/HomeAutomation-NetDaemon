@@ -17,17 +17,6 @@ public class Tv : BaseApp
     private bool IsWorking => Entities.InputBoolean.Working.IsOn();
 
     /// <summary>
-    /// Gets a value indicating whether Vincent works at home: he is home, the work switch is on and the work laptop is on (its entities are
-    /// unavailable while it is off). The bedroom is his office then.
-    /// </summary>
-    private bool WorksAtHome => Vincent.IsHome && IsWorking && WorkLaptop.IsOnline(HaContext);
-
-    /// <summary>
-    /// Gets a value indicating whether Vincent and Carleen are both home while the work laptop is on.
-    /// </summary>
-    private bool BothHomeWithWorkLaptop => Vincent.IsHome && Carleen.IsHome && WorkLaptop.IsOnline(HaContext);
-
-    /// <summary>
     /// Gets a value indicating whether light automations are disabled.
     /// </summary>
     private bool DisableLightAutomations => Entities.InputBoolean.Disablelightautomationlivingroom.IsOn();
@@ -147,11 +136,7 @@ public class Tv : BaseApp
             Entities.Light.LampenKeuken.TurnOff();
 
             // Working at home or both home with the work laptop on: the bedroom lights stay as they are
-            if (!WorksAtHome && !BothHomeWithWorkLaptop)
-            {
-                Entities.Light.PlafondSlaapkamer.TurnOff();
-                Entities.Light.Nachtkastje.TurnOff();
-            }
+            TurnOffBedroomLightsUnlessWorking();
 
             Logger.LogDebug("Movie time started!");
         }
