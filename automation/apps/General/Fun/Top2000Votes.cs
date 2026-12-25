@@ -11,7 +11,7 @@ namespace Automation.apps.General.Fun;
 
 /// <summary>
 /// The Top 2000 on the dashboard, around the days it is on the radio: the tracks Vincent and Carleen voted for (kept by the Top 2000
-/// integration) become an alert on Home when one of them plays that hour, and a WhatsApp message to both of us at midnight with the
+/// integration) become an alert on Home when one of them plays that hour, and a WhatsApp message at midnight with each person's own
 /// tracks of that day.
 /// <para>
 /// The dashboard shows nothing of the Top 2000 before <see cref="Top2000Plan.BeforeStart"/> before the first track
@@ -103,7 +103,7 @@ public class Top2000Votes : BaseApp
         }
     }
 
-    /// <summary>Sends each of us the tracks of this day, when there are any (own tracks first, then those of the other).</summary>
+    /// <summary>Sends each of us their own tracks of this day, when there are any.</summary>
     private void SendDailyMessages()
     {
         try
@@ -132,7 +132,7 @@ public class Top2000Votes : BaseApp
         var text = Top2000Plan.DailyMessage(person, votes, day);
         if (text is null)
         {
-            Logger.LogInformation("Top 2000: vandaag komt er geen nummer van {Person} of de ander", person.Name);
+            Logger.LogInformation("Top 2000: vandaag komt er geen nummer van {Person}", person.Name);
             return;
         }
 

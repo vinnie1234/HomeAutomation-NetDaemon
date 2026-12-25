@@ -237,7 +237,7 @@ public class Top2000VotesTests
     // ---- the WhatsApp message at midnight
 
     [Fact]
-    public void AtMidnight_BothOfUsGetTheTracksOfThatDay()
+    public void AtMidnight_EachPersonGetsTheirOwnTracksOfThatDay()
     {
         Start(Dutch(12, 26, 23));
 
@@ -246,14 +246,14 @@ public class Top2000VotesTests
         Messages().Should().BeEquivalentTo(
         [
             (VincentWhatsapp,
-                "🎵 Top 2000 vandaag\n\nJouw nummers:\n• 01:35 Queen – I Want It All (#1363)\n\nNummers van Carleen:\n• 01:35 Queen – I Want It All (#1363)"),
+                "🎵 Top 2000 vandaag\n\nJouw nummers:\n• 01:35 Queen – I Want It All (#1363)"),
             (CarleenWhatsapp,
-                "🎵 Top 2000 vandaag\n\nJouw nummers:\n• 01:35 Queen – I Want It All (#1363)\n\nNummers van Vincent:\n• 01:35 Queen – I Want It All (#1363)")
+                "🎵 Top 2000 vandaag\n\nJouw nummers:\n• 01:35 Queen – I Want It All (#1363)")
         ]);
     }
 
     [Fact]
-    public void ADayWithOnlyTheTracksOfOne_GivesBothAMessage_WithTheTracksOfThatOne()
+    public void ADayWithOnlyTheTracksOfOne_OnlyMessagesThatPerson()
     {
         Start(Dutch(12, 29, 23));
 
@@ -261,7 +261,6 @@ public class Top2000VotesTests
 
         Messages().Should().BeEquivalentTo(
         [
-            (VincentWhatsapp, "🎵 Top 2000 vandaag\n\nNummers van Carleen:\n• 14:46 The Scene – Blauw (#348)"),
             (CarleenWhatsapp, "🎵 Top 2000 vandaag\n\nJouw nummers:\n• 14:46 The Scene – Blauw (#348)")
         ]);
     }
