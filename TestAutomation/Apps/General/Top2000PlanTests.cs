@@ -200,7 +200,7 @@ public class Top2000PlanTests
     private static readonly DateOnly Day = new(2026, 12, 27);
 
     [Fact]
-    public void TheMessage_HasTheOwnTracksFirst_ThenThoseOfTheOther()
+    public void TheMessage_HasOnlyTheRecipientsOwnTracksOfThatDay()
     {
         List<Top2000Vote> votes =
         [
@@ -211,20 +211,18 @@ public class Top2000PlanTests
 
         Top2000Plan.DailyMessage(Vincent, votes, Day).Should().Be(
             "🎵 Top 2000 vandaag\n\n" +
-            "Jouw nummers:\n• 01:35 Queen – I Want It All (#1363)\n\n" +
-            "Nummers van Carleen:\n• 01:35 Queen – I Want It All (#1363)\n• 14:46 The Scene – Blauw (#348)");
+            "Jouw nummers:\n• 01:35 Queen – I Want It All (#1363)");
         Top2000Plan.DailyMessage(Carleen, votes, Day).Should().Be(
             "🎵 Top 2000 vandaag\n\n" +
-            "Jouw nummers:\n• 01:35 Queen – I Want It All (#1363)\n• 14:46 The Scene – Blauw (#348)\n\n" +
-            "Nummers van Vincent:\n• 01:35 Queen – I Want It All (#1363)");
+            "Jouw nummers:\n• 01:35 Queen – I Want It All (#1363)\n• 14:46 The Scene – Blauw (#348)");
     }
 
     [Fact]
-    public void WhenOnlyTheOtherHasTracksThatDay_TheMessageHasOnlyTheirs()
+    public void WhenOnlyTheOtherHasTracksThatDay_ThereIsNoMessage()
     {
         List<Top2000Vote> votes = [Vote(Carleen, 348, At(27, 14, 46), "The Scene", "Blauw")];
 
-        Top2000Plan.DailyMessage(Vincent, votes, Day).Should().Be("🎵 Top 2000 vandaag\n\nNummers van Carleen:\n• 14:46 The Scene – Blauw (#348)");
+        Top2000Plan.DailyMessage(Vincent, votes, Day).Should().BeNull();
     }
 
     [Fact]

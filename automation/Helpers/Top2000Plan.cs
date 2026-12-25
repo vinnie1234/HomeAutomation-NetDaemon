@@ -145,23 +145,16 @@ public static class Top2000Plan
     }
 
     /// <summary>
-    /// Gets the message of a person with the tracks of this day: their own, and the ones of the other.
+    /// Gets the message of a person with their own tracks of this day.
     /// </summary>
     /// <param name="recipient">Who gets the message.</param>
     /// <param name="votes">The tracks we voted for.</param>
     /// <param name="day">The Dutch day.</param>
-    /// <returns>The message, or null when none of our tracks is on the radio that day.</returns>
+    /// <returns>The message, or null when none of the recipient's tracks is on the radio that day.</returns>
     public static string? DailyMessage(AssistantPerson recipient, IReadOnlyCollection<Top2000Vote> votes, DateOnly day)
     {
-        var other = AssistantPeople.Other(recipient);
         var own = OnDay(votes.Where(vote => vote.Person == recipient), day);
-        var theirs = OnDay(votes.Where(vote => vote.Person == other), day);
-
-        List<string> sections = [];
-        if (own.Count > 0) sections.Add(Section("Jouw nummers", own));
-        if (theirs.Count > 0) sections.Add(Section($"Nummers van {other.Name}", theirs));
-
-        return sections.Count == 0 ? null : $"🎵 Top 2000 vandaag\n\n{string.Join("\n\n", sections)}";
+        return own.Count == 0 ? null : $"🎵 Top 2000 vandaag\n\n{Section("Jouw nummers", own)}";
     }
 
     private static Top2000Alert PlayingAlert(Top2000Playing playing) =>
