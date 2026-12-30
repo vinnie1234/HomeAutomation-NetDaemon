@@ -19,6 +19,7 @@ import {
   formatCategories,
   formatSegmentLabel,
   isItemOnList,
+  mergeSearchOptions,
   monthRows,
   renderEan13Svg,
   safeUrl,
@@ -223,4 +224,20 @@ test('isItemOnList vergelijkt actuele items op de boodschappenlijst zonder oude 
   assert.equal(isItemOnList('witte  bollen', open), true);
   assert.equal(isItemOnList('Melk', open), false);
   assert.equal(isItemOnList('Witte bollen', []), false);
+});
+
+test('mergeSearchOptions combineert catalogusmatches en live AH-resultaten zonder dubbele IDs', () => {
+  const merged = mergeSearchOptions(
+    [{ id: 20, title: 'AH Witte bollen 6st' }],
+    [
+      { id: 20, title: 'AH Witte bollen 6st' },
+      { id: 21, title: 'AH Witte bollen 10st' }
+    ]
+  );
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].id, 20);
+  assert.equal(merged[0].fromCatalog, true);
+  assert.equal(merged[1].id, 21);
+  assert.equal(merged[1].fromCatalog, false);
+  assert.deepEqual(mergeSearchOptions(null, undefined), []);
 });

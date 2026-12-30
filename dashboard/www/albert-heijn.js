@@ -3,7 +3,7 @@
 //   Overzicht, Bonus & Advies, Kassabonnen (+ categorie wijzigen), Koopgewoonten en Kaart/Zegels/Winkel/Berichten.
 //
 // Gebruik (zie de template albert_heijn_pagina in templates/03_huis_en_meldingen.yaml):
-//   import('/local/huis/albert-heijn.js?v=8'); en dan <huis-albert-heijn tab="..."></huis-albert-heijn>
+//   import('/local/huis/albert-heijn.js?v=9'); en dan <huis-albert-heijn tab="..."></huis-albert-heijn>
 // ?v= ophogen na een wijziging van dit bestand.
 
 const BLUE = '#00ade6';
@@ -558,6 +558,25 @@ export function findMatchingOffer(name, offers) {
 }
 
 /**
+ * Voegt catalogusmatches en live AH-zoekresultaten samen zonder dubbele product-id's.
+ */
+export function mergeSearchOptions(matches, products) {
+  const seen = new Set();
+  const merged = [];
+  for (const item of matches ?? []) {
+    if (item?.id == null || seen.has(item.id)) continue;
+    seen.add(item.id);
+    merged.push({ ...item, fromCatalog: true });
+  }
+  for (const item of products ?? []) {
+    if (item?.id == null || seen.has(item.id)) continue;
+    seen.add(item.id);
+    merged.push({ ...item, fromCatalog: false });
+  }
+  return merged;
+}
+
+/**
  * Zet het antwoord van albert_heijn.get_product om naar een overzichtelijk object voor het detailvenster.
  */
 export function extractProductDetails(raw, fallbackId = null) {
@@ -893,6 +912,11 @@ const STYLE = `
   .modal-section { padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; gap: 6px; }
   .notice { padding: 12px 14px; border-radius: 14px; font-size: 14px; background: rgba(0, 173, 230, 0.14); border: 1px solid rgba(0, 173, 230, 0.4); }
   .notice.err { background: rgba(255, 107, 107, 0.15); border-color: rgba(255, 107, 107, 0.45); color: #ffd2d2; }
+  .link-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pick-list { display: flex; flex-direction: column; gap: 8px; }
+  .pick-row { display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.10); }
+  .pick-row.active { border-color: rgba(74, 222, 128, 0.55); background: rgba(74, 222, 128, 0.08); }
   .more-btn { align-self: center; padding: 11px 22px; border-radius: 13px; font-size: 14px; font-weight: 700;
     background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); }
   .empty { padding: 22px; text-align: center; opacity: 0.75; font-size: 14.5px; }
@@ -918,6 +942,7 @@ const SHARED_CACHE = {
   todoItems: [],
   todoSig: '',
   jumpReceiptId: null,
+  selectedReceiptId: null,
   accountSlug: null
 };
 
@@ -960,11 +985,19 @@ export class HuisAlbertHeijn extends BaseElement {
     this._receiptSearch = '';
     this._receiptSince = '';
     this._receiptUntil = '';
-    this._selectedReceiptId = SHARED_CACHE.jumpReceiptId;
+    this._selectedReceiptId = SHARED_CACHE.jumpReceiptId ?? SHARED_CACHE.selectedReceiptId;
     this._receiptDetail = this._selectedReceiptId ? (this._receiptCache.get(this._selectedReceiptId) ?? null) : null;
     this._receiptDetailLoading = false;
+    this._receiptDetailError = null;
     this._editingCategoryFor = null;
     this._customCategoryText = '';
+
+    // AH live zoeken (in Bonus & Advies -> AH Zoeken)
+    this._searchQuery = '';
+    this._searchBoughtOnly = false;
+    this._searchResults = null;
+    this._searchLoading = false;
+    this._searchError = null;
 
     // Productdetail-venster
     this._productModal = null;
@@ -1002,7 +1035,9 @@ export class HuisAlbertHeijn extends BaseElement {
         this._loadReceiptDetail(jumpId);
       }
       if (!this._receipts) this._loadReceipts();
-      else if (!this._selectedReceiptId && this._receipts.receipts?.[0]?.id) {
+      else if (this._selectedReceiptId && !this._receiptDetail) {
+        this._loadReceiptDetail(this._selectedReceiptId);
+      } else if (!this._selectedReceiptId && this._receipts.receipts?.[0]?.id) {
         this._loadReceiptDetail(this._receipts.receipts[0].id);
       }
     } else if (this._tab === 'statistieken') {
@@ -1055,6 +1090,12 @@ export class HuisAlbertHeijn extends BaseElement {
       this.shadowRoot.addEventListener('click', e => this._onClick(e));
       this.shadowRoot.addEventListener('input', e => this._onInput(e));
       this.shadowRoot.addEventListener('change', e => this._onChange(e));
+      this.shadowRoot.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && e.target?.dataset?.filter === 'ah-search-query') {
+          e.preventDefault();
+          this._searchAh(e.target.value, this._searchBoughtOnly);
+        }
+      });
     }
   }
 
@@ -1065,10 +1106,22 @@ export class HuisAlbertHeijn extends BaseElement {
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `<style>${STYLE}</style><div class="modal-root"></div>`;
     shadow.addEventListener('click', e => this._onClick(e));
+    shadow.addEventListener('input', e => this._onInput(e));
+    shadow.addEventListener('change', e => this._onChange(e));
+    shadow.addEventListener('keydown', e => this._onModalKeyDown(e));
     document.body.appendChild(host);
     this._modalHost = host;
     this._modalRoot = shadow.querySelector('.modal-root');
     return this._modalRoot;
+  }
+
+  _onModalKeyDown(e) {
+    if (e.key !== 'Enter') return;
+    const el = e.target;
+    if (el?.dataset?.modalInput === 'link-query' && this._productModal?.kind === 'link') {
+      e.preventDefault();
+      this._searchInLinkModal(el.value, this._productModal.boughtOnly);
+    }
   }
 
   _removeModalHost() {
@@ -1198,6 +1251,8 @@ export class HuisAlbertHeijn extends BaseElement {
       if (!this._selectedReceiptId && firstId) {
         this._selectedReceiptId = firstId;
         this._loadReceiptDetail(firstId);
+      } else if (this._selectedReceiptId && !this._receiptDetail) {
+        this._loadReceiptDetail(this._selectedReceiptId);
       }
       if (this._tab === 'statistieken') this._ensureStatsDetails();
     } catch (err) {
@@ -1211,15 +1266,18 @@ export class HuisAlbertHeijn extends BaseElement {
   async _loadReceiptDetail(receiptId) {
     if (!receiptId) return;
     this._selectedReceiptId = receiptId;
+    SHARED_CACHE.selectedReceiptId = receiptId;
+    this._receiptDetailError = null;
+    this._editingCategoryFor = null;
+    this._renderReceiptListOnly();
     if (this._receiptCache.has(receiptId)) {
       this._receiptDetail = this._receiptCache.get(receiptId);
       this._receiptDetailLoading = false;
-      this._editingCategoryFor = null;
       this._renderReceiptDetailArea();
       return;
     }
+    this._receiptDetail = null;
     this._receiptDetailLoading = true;
-    this._editingCategoryFor = null;
     this._renderReceiptDetailArea();
     try {
       const resp = await this._callResponseService('get_receipt', { receipt_id: receiptId });
@@ -1228,10 +1286,16 @@ export class HuisAlbertHeijn extends BaseElement {
         this._receiptDetail = resp;
       }
     } catch (err) {
-      this._setStatus(`Kassabon laden mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+      const msg = err?.message ?? 'onbekende fout';
+      if (this._selectedReceiptId === receiptId) {
+        this._receiptDetailError = `Kassabon laden mislukt: ${msg}`;
+      }
+      this._setStatus(`Kassabon laden mislukt: ${msg}`, true);
     } finally {
-      this._receiptDetailLoading = false;
-      this._renderReceiptDetailArea();
+      if (this._selectedReceiptId === receiptId) {
+        this._receiptDetailLoading = false;
+        this._renderReceiptDetailArea();
+      }
     }
   }
 
@@ -1301,16 +1365,16 @@ export class HuisAlbertHeijn extends BaseElement {
     }
   }
 
-  async _openProduct(productId) {
+  async _openProduct(productId, receiptProduct = null) {
     if (!productId) return;
     this._productLoading = true;
-    this._productModal = { kind: 'product', loading: true, productId };
+    this._productModal = { kind: 'product', loading: true, productId, receiptProduct };
     this._renderModal();
     try {
       const resp = await this._callResponseService('get_product', { product_id: Number(productId) });
-      this._productModal = { kind: 'product', loading: false, productId, data: resp?.product ?? resp };
+      this._productModal = { kind: 'product', loading: false, productId, receiptProduct, data: resp?.product ?? resp };
     } catch (err) {
-      this._productModal = { kind: 'product', loading: false, productId, error: err?.message ?? 'Kon product niet ophalen' };
+      this._productModal = { kind: 'product', loading: false, productId, receiptProduct, error: err?.message ?? 'Kon product niet ophalen' };
     }
     this._productLoading = false;
     this._renderModal();
@@ -1349,7 +1413,7 @@ export class HuisAlbertHeijn extends BaseElement {
     const matchedProd = item.product_id ? null : findMatchingProduct(item.product, item.category, this._knownProducts(model));
     const resolvedId = item.product_id ?? matchedProd?.id;
     if (resolvedId) {
-      this._openProduct(resolvedId);
+      this._openProduct(resolvedId, item.product);
       return;
     }
     const habit = (model.household.gewoonten?.attributes?.habits ?? []).find(h => h.product === item.product) ?? null;
@@ -1363,14 +1427,147 @@ export class HuisAlbertHeijn extends BaseElement {
     const habits = model.household.gewoonten?.attributes?.habits ?? [];
     const habit = habits.find(h => h.product === productName);
     if (!habit) return;
-    const matchedProd = findMatchingProduct(habit.product, habit.category, this._knownProducts(model));
-    if (matchedProd?.id) {
-      this._openProduct(matchedProd.id);
+    const matchedProd = habit.product_id ? null : findMatchingProduct(habit.product, habit.category, this._knownProducts(model));
+    const resolvedId = habit.product_id ?? matchedProd?.id;
+    if (resolvedId) {
+      this._openProduct(resolvedId, habit.product);
       return;
     }
     const offer = findMatchingOffer(habit.product, this._allOffers(model));
     this._productModal = { kind: 'habit', habit, offer };
     this._renderModal();
+  }
+
+  async _searchAh(query, previouslyBought = this._searchBoughtOnly) {
+    const q = String(query ?? '').trim();
+    this._searchQuery = q;
+    this._searchBoughtOnly = Boolean(previouslyBought);
+    if (!q) {
+      this._searchResults = null;
+      this._searchError = null;
+      this._renderBonusResults();
+      return;
+    }
+    this._searchLoading = true;
+    this._searchError = null;
+    this._renderBonusResults();
+    try {
+      this._searchResults = await this._callResponseService('search_products', {
+        query: q,
+        previously_bought: this._searchBoughtOnly,
+        limit: 20
+      });
+    } catch (err) {
+      this._searchError = err?.message ?? 'Zoeken bij Albert Heijn mislukt';
+    } finally {
+      this._searchLoading = false;
+      this._renderBonusResults();
+    }
+  }
+
+  async _openLinkProduct(productName, currentProductId = null, returnToMatches = false) {
+    if (!productName) return;
+    const modal = {
+      kind: 'link',
+      productName,
+      currentProductId: currentProductId ? Number(currentProductId) : null,
+      returnToMatches,
+      query: productName,
+      boughtOnly: false,
+      loadingOptions: true,
+      loadingSearch: true,
+      matchInfo: null,
+      searchResults: null,
+      error: null
+    };
+    this._productModal = modal;
+    this._renderModal();
+    const [matchResp, searchResp] = await Promise.all([
+      this._callResponseService('get_product_matches', { product: productName }).catch(() => null),
+      this._callResponseService('search_products', { query: productName, previously_bought: false, limit: 15 }).catch(err => ({
+        _error: err?.message ?? 'Zoeken mislukt'
+      }))
+    ]);
+    if (this._productModal !== modal) return;
+    modal.loadingOptions = false;
+    modal.loadingSearch = false;
+    modal.matchInfo = matchResp?.products?.[0] ?? null;
+    if (searchResp?._error) modal.error = searchResp._error;
+    else modal.searchResults = searchResp;
+    this._renderModal();
+  }
+
+  async _searchInLinkModal(query, boughtOnly) {
+    const modal = this._productModal;
+    if (!modal || modal.kind !== 'link') return;
+    const q = String(query ?? '').trim();
+    modal.query = q;
+    modal.boughtOnly = Boolean(boughtOnly);
+    if (!q) return;
+    modal.loadingSearch = true;
+    modal.error = null;
+    this._renderModal();
+    try {
+      const resp = await this._callResponseService('search_products', {
+        query: q,
+        previously_bought: modal.boughtOnly,
+        limit: 15
+      });
+      if (this._productModal !== modal) return;
+      modal.searchResults = resp;
+    } catch (err) {
+      if (this._productModal !== modal) return;
+      modal.error = err?.message ?? 'Zoeken bij Albert Heijn mislukt';
+    } finally {
+      if (this._productModal === modal) {
+        modal.loadingSearch = false;
+        this._renderModal();
+      }
+    }
+  }
+
+  async _openMatchesModal() {
+    const modal = { kind: 'matches', loading: true, items: [], error: null };
+    this._productModal = modal;
+    this._renderModal();
+    try {
+      const resp = await this._callResponseService('get_product_matches', { limit: 30 });
+      if (this._productModal !== modal) return;
+      modal.items = resp?.products ?? [];
+    } catch (err) {
+      if (this._productModal !== modal) return;
+      modal.error = err?.message ?? 'Productopties ophalen mislukt';
+    } finally {
+      if (this._productModal === modal) {
+        modal.loading = false;
+        this._renderModal();
+      }
+    }
+  }
+
+  async _saveProductLink(productName, productId = null, returnToMatches = false) {
+    if (!productName || !this._hass) return;
+    try {
+      const payload = { product: productName };
+      if (productId != null && productId !== '') payload.product_id = Number(productId);
+      await this._hass.callService('albert_heijn', 'set_product', payload);
+      this._receiptCache.clear();
+      this._setStatus(
+        payload.product_id
+          ? `"${productName}" gekoppeld aan product #${payload.product_id}.`
+          : `Koppeling voor "${productName}" teruggezet naar automatisch.`
+      );
+      if (this._selectedReceiptId) await this._loadReceiptDetail(this._selectedReceiptId);
+      if (returnToMatches) {
+        await this._openMatchesModal();
+      } else {
+        this._productModal = null;
+        this._renderModal();
+      }
+      this._renderAll(false);
+    } catch (err) {
+      this._setStatus(`Product koppelen mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+    }
   }
 
   async _saveCategory(product, category) {
@@ -1423,7 +1620,7 @@ export class HuisAlbertHeijn extends BaseElement {
       const card = e.target.closest('[data-click-kind]');
       if (card) {
         const kind = card.dataset.clickKind;
-        if (kind === 'product') this._openProduct(card.dataset.productId);
+        if (kind === 'product') this._openProduct(card.dataset.productId, card.dataset.receiptProduct || null);
         else if (kind === 'offer') this._openOffer(card.dataset.offerId, card.dataset.offerSource);
         else if (kind === 'advice') this._openAdvice(card.dataset.item);
         else if (kind === 'habit') this._openHabit(card.dataset.item);
@@ -1532,7 +1729,50 @@ export class HuisAlbertHeijn extends BaseElement {
       return;
     }
     if (act === 'open-product') {
-      this._openProduct(btn.dataset.productId);
+      this._openProduct(btn.dataset.productId, btn.dataset.receiptProduct || null);
+      return;
+    }
+    if (act === 'link-product') {
+      this._openLinkProduct(
+        btn.dataset.product,
+        btn.dataset.productId || null,
+        btn.dataset.fromMatches === '1'
+      );
+      return;
+    }
+    if (act === 'open-matches') {
+      this._openMatchesModal();
+      return;
+    }
+    if (act === 'pick-product') {
+      this._saveProductLink(btn.dataset.product, btn.dataset.productId, btn.dataset.fromMatches === '1');
+      return;
+    }
+    if (act === 'reset-product') {
+      this._saveProductLink(btn.dataset.product, null, btn.dataset.fromMatches === '1');
+      return;
+    }
+    if (act === 'link-search') {
+      const q = this._modalRoot?.querySelector('[data-modal-input="link-query"]')?.value ?? this._productModal?.query ?? '';
+      this._searchInLinkModal(q, this._productModal?.boughtOnly);
+      return;
+    }
+    if (act === 'toggle-link-bought') {
+      if (this._productModal?.kind === 'link') {
+        const q = this._modalRoot?.querySelector('[data-modal-input="link-query"]')?.value ?? this._productModal.query;
+        this._searchInLinkModal(q, !this._productModal.boughtOnly);
+      }
+      return;
+    }
+    if (act === 'ah-search') {
+      const q = this.shadowRoot?.querySelector('[data-filter="ah-search-query"]')?.value ?? this._searchQuery;
+      this._searchAh(q, this._searchBoughtOnly);
+      return;
+    }
+    if (act === 'toggle-search-bought') {
+      this._searchBoughtOnly = !this._searchBoughtOnly;
+      if (this._searchQuery) this._searchAh(this._searchQuery, this._searchBoughtOnly);
+      else this._renderTabBody();
       return;
     }
     if (act === 'open-offer') {
@@ -1598,6 +1838,10 @@ export class HuisAlbertHeijn extends BaseElement {
     } else if (el.dataset.filter === 'receipt-search') {
       this._receiptSearch = el.value;
       this._renderReceiptListOnly();
+    } else if (el.dataset.filter === 'ah-search-query') {
+      this._searchQuery = el.value;
+    } else if (el.dataset.modalInput === 'link-query' && this._productModal?.kind === 'link') {
+      this._productModal.query = el.value;
     } else if (el.classList.contains('cat-custom')) {
       this._customCategoryText = el.value;
     }
@@ -1902,7 +2146,8 @@ export class HuisAlbertHeijn extends BaseElement {
       { id: 'advies', label: `Boodschappenadvies (${adviesCount})` },
       { id: 'eerder', label: `Eerder gekocht (${eerderCount} in bonus)` },
       { id: 'box', label: `Bonus Box (${boxActive}/${boxMax})` },
-      { id: 'alles', label: `Alle bonusaanbiedingen (${allOffers.length})` }
+      { id: 'alles', label: `Alle bonusaanbiedingen (${allOffers.length})` },
+      { id: 'zoek', label: 'AH Zoeken' }
     ];
 
     const cats = [...new Set(allOffers.map(o => o.category || 'Overig'))].sort((a, b) => a.localeCompare(b, 'nl'));
@@ -1949,6 +2194,14 @@ export class HuisAlbertHeijn extends BaseElement {
           ${this._allProductsLoading ? 'Laden…' : `Alle ${esc(acc?.eerderInBonus?.attributes?.bought_before ?? '')} producten laden`}
         </button>` : `<span class="pill open">${this._allProducts.length} producten geladen</span>`}
       </div>`;
+    } else if (this._bonusSub === 'zoek') {
+      toolbar = `<div class="subbar">
+        <input class="input" type="search" placeholder="Zoek bij Albert Heijn (bijv. meester spekreepjes)…" value="${esc(this._searchQuery)}" data-filter="ah-search-query"/>
+        <button type="button" class="chip-btn ${this._searchBoughtOnly ? 'on' : ''}" data-action="toggle-search-bought">Alleen eerder gekocht</button>
+        <button type="button" class="refresh-btn" data-action="ah-search" ${this._searchLoading ? 'disabled' : ''}>
+          <ha-icon icon="mdi:magnify"></ha-icon>${this._searchLoading ? 'Zoeken…' : 'Zoeken'}
+        </button>
+      </div>`;
     }
 
     this._bodyEl.innerHTML = `<div class="wrap">
@@ -1994,7 +2247,10 @@ export class HuisAlbertHeijn extends BaseElement {
               <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(it.product)}">
                 <ha-icon icon="${this._isOnTodoList(it.product) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(it.product) ? 'Op lijst' : '+ Boodschappenlijst'}
               </button>
-              ${resolvedId ? `<button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(resolvedId)}"><ha-icon icon="mdi:information-outline"></ha-icon>Productinfo</button>` : ''}
+              ${resolvedId ? `<button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(resolvedId)}" data-receipt-product="${esc(it.product)}"><ha-icon icon="mdi:information-outline"></ha-icon>Productinfo</button>` : ''}
+              <button type="button" class="mini-btn" data-action="link-product" data-product="${esc(it.product)}" data-product-id="${esc(resolvedId ?? '')}">
+                <ha-icon icon="mdi:link-variant"></ha-icon>${resolvedId ? 'Koppeling' : 'Koppelen'}
+              </button>
             </div>
           </div>
         </div>`;
@@ -2019,6 +2275,25 @@ export class HuisAlbertHeijn extends BaseElement {
       const offers = acc?.bonusBox?.attributes?.offers ?? [];
       if (!offers.length) { host.innerHTML = '<div class="empty">Geen persoonlijke Bonus Box-aanbiedingen gevonden.</div>'; return; }
       host.innerHTML = `<div class="item-grid">${offers.map(o => this._renderOfferCard(o, 'box')).join('')}</div>`;
+      return;
+    }
+
+    if (this._bonusSub === 'zoek') {
+      if (this._searchLoading) { host.innerHTML = '<div class="empty">Zoeken bij Albert Heijn…</div>'; return; }
+      if (this._searchError) { host.innerHTML = `<div class="notice err">${esc(this._searchError)}</div>`; return; }
+      if (!this._searchResults) {
+        host.innerHTML = '<div class="empty">Typ een zoekterm en druk op Enter of Zoeken om producten bij Albert Heijn te vinden.</div>';
+        return;
+      }
+      const combined = mergeSearchOptions(this._searchResults.matches, this._searchResults.products);
+      if (!combined.length) {
+        host.innerHTML = `<div class="empty">Geen producten gevonden voor "${esc(this._searchResults.query)}".</div>`;
+        return;
+      }
+      host.innerHTML = `<div class="wrap">
+        <div class="muted">${combined.length} ${combined.length === 1 ? 'product' : 'producten'} gevonden voor "${esc(this._searchResults.query)}"</div>
+        <div class="item-grid">${combined.map(p => this._renderProductCard(p)).join('')}</div>
+      </div>`;
       return;
     }
 
@@ -2105,6 +2380,7 @@ export class HuisAlbertHeijn extends BaseElement {
         <input class="input" style="flex:0 1 140px;min-width:130px" type="date" value="${esc(this._receiptSince)}" data-filter="receipt-since" title="Vanaf datum"/>
         <input class="input" style="flex:0 1 140px;min-width:130px" type="date" value="${esc(this._receiptUntil)}" data-filter="receipt-until" title="Tot en met datum"/>
         ${this._receiptSince || this._receiptUntil ? '<button type="button" class="chip-btn" data-action="clear-receipt-dates">Wis datums</button>' : ''}
+        <button type="button" class="chip-btn" data-action="open-matches"><ha-icon icon="mdi:link-variant"></ha-icon> Opties & onbekend</button>
         <button type="button" class="refresh-btn" data-action="reload-receipts" ${this._receiptsLoading ? 'disabled' : ''}>${this._receiptsLoading ? 'Laden…' : 'Lijst vernieuwen'}</button>
       </div>
       ${summary ? `<div class="pills">
@@ -2165,8 +2441,13 @@ export class HuisAlbertHeijn extends BaseElement {
       host.innerHTML = '<div class="empty">Kassabon laden…</div>';
       return;
     }
+    if (this._receiptDetailError) {
+      host.innerHTML = `<div class="notice err">${esc(this._receiptDetailError)}</div>`;
+      return;
+    }
     const last = model.household.laatsteBon?.attributes;
-    const receipt = this._receiptDetail ?? (last?.lines ? last : null);
+    const canFallbackLast = Boolean(last?.lines && (!this._selectedReceiptId || this._selectedReceiptId === last.id));
+    const receipt = this._receiptDetail ?? (canFallbackLast ? last : null);
     if (!receipt) {
       host.innerHTML = '<div class="empty">Kies links een kassabon om alle regels te bekijken.</div>';
       return;
@@ -2188,7 +2469,7 @@ export class HuisAlbertHeijn extends BaseElement {
           const img = safeUrl(line.image);
           const isEditing = this._editingCategoryFor === line.product;
           const inKnown = KNOWN_CATEGORIES.includes(line.category);
-          return `<div class="line-row ${line.product_id ? 'clickable' : ''}" ${line.product_id ? `data-click-kind="product" data-product-id="${esc(line.product_id)}"` : ''}>
+          return `<div class="line-row ${line.product_id ? 'clickable' : ''}" ${line.product_id ? `data-click-kind="product" data-product-id="${esc(line.product_id)}" data-receipt-product="${esc(line.product)}"` : ''}>
             ${img ? `<img class="line-thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="line-thumb-empty"><ha-icon icon="mdi:basket-outline" style="--mdc-icon-size:20px"></ha-icon></div>'}
             <div style="min-width:0">
               <div style="font-size:13.5px;font-weight:600">${line.quantity && line.quantity !== 1 ? `${esc(line.quantity)}× ` : ''}${esc(line.product)}</div>
@@ -2198,7 +2479,10 @@ export class HuisAlbertHeijn extends BaseElement {
                 <button type="button" class="mini-btn" data-action="edit-cat" data-product="${esc(line.product)}" data-current="${esc(line.category ?? '')}">
                   <ha-icon icon="mdi:tag-edit-outline"></ha-icon>Categorie
                 </button>
-                ${line.product_id ? `<button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(line.product_id)}"><ha-icon icon="mdi:information-outline"></ha-icon>Product</button>` : ''}
+                <button type="button" class="mini-btn" data-action="link-product" data-product="${esc(line.product)}" data-product-id="${esc(line.product_id ?? '')}">
+                  <ha-icon icon="mdi:link-variant"></ha-icon>${line.product_id ? 'Koppeling' : 'Koppelen'}
+                </button>
+                ${line.product_id ? `<button type="button" class="mini-btn" data-action="open-product" data-product-id="${esc(line.product_id)}" data-receipt-product="${esc(line.product)}"><ha-icon icon="mdi:information-outline"></ha-icon>Product</button>` : ''}
               </div>
               ${isEditing ? `<div class="cat-edit">
                 <select class="select cat-select">
@@ -2466,6 +2750,7 @@ export class HuisAlbertHeijn extends BaseElement {
           <option value="price" ${this._habitSort === 'price' ? 'selected' : ''}>Sorteer: prijs</option>
           <option value="name" ${this._habitSort === 'name' ? 'selected' : ''}>Sorteer: naam</option>
         </select>
+        <button type="button" class="chip-btn" data-action="open-matches"><ha-icon icon="mdi:link-variant"></ha-icon> Opties & onbekend</button>
       </div>
       <div class="results"></div>
     </div>`;
@@ -2492,8 +2777,9 @@ export class HuisAlbertHeijn extends BaseElement {
     host.innerHTML = `<div class="wrap">
       <div class="muted">${list.length} van ${raw.length} herkende producten</div>
       <div class="item-grid">${list.map(h => {
-        const matchedProd = findMatchingProduct(h.product, h.category, knownProducts);
+        const matchedProd = h.product_id ? null : findMatchingProduct(h.product, h.category, knownProducts);
         const matchedOffer = h.image || matchedProd?.image ? null : findMatchingOffer(h.product, allOffers);
+        const resolvedId = h.product_id ?? matchedProd?.id ?? null;
         const img = safeUrl(h.image || matchedProd?.image || matchedOffer?.image);
         return `<div class="item-card clickable ${h.in_bonus ? 'bonus' : ''}" data-click-kind="habit" data-item="${esc(h.product)}">
           ${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="thumb-empty"><ha-icon icon="mdi:repeat"></ha-icon></div>'}
@@ -2511,6 +2797,9 @@ export class HuisAlbertHeijn extends BaseElement {
             <div class="item-actions">
               <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(h.product)}">
                 <ha-icon icon="${this._isOnTodoList(h.product) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(h.product) ? 'Op lijst' : '+ Boodschappenlijst'}
+              </button>
+              <button type="button" class="mini-btn" data-action="link-product" data-product="${esc(h.product)}" data-product-id="${esc(resolvedId ?? '')}">
+                <ha-icon icon="mdi:link-variant"></ha-icon>${resolvedId ? 'Koppeling' : 'Koppelen'}
               </button>
             </div>
           </div>
@@ -2727,14 +3016,116 @@ export class HuisAlbertHeijn extends BaseElement {
             ` : ''}
           </div>
         </div>
-        <div class="notice">Deze kassabon-afkorting is in de AH-integratie niet gekoppeld aan een AH-productnummer (de integratie haalt nu alleen eerder gekochte producten op die in de bonus staan), waardoor ingrediënten en voedingswaarden hier ontbreken.</div>
+        <div class="notice">Deze kassabonregel is nog niet gekoppeld aan een AH-productnummer. Koppel hem hieronder aan het juiste product om foto, ingrediënten en bonusstatus altijd zuiver te houden.</div>
         <div class="item-actions">
+          <button type="button" class="mini-btn" data-action="link-product" data-product="${esc(name)}">
+            <ha-icon icon="mdi:link-variant"></ha-icon>Koppel aan AH-product
+          </button>
           <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(name)}">
             <ha-icon icon="${this._isOnTodoList(name) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(name) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
           </button>
           ${offerUrl ? `<a class="mini-btn" href="${esc(offerUrl)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Bekijk aanbieding</a>` : ''}
           <a class="mini-btn" href="${esc(searchUrl)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:magnify"></ha-icon>Zoek op ah.nl</a>
         </div>`;
+    } else if (modal.kind === 'link') {
+      headerTitle = 'Product koppelen';
+      headerIcon = 'mdi:link-variant';
+      const info = modal.matchInfo;
+      const options = info?.options ?? [];
+      const currentId = info?.matched?.id ?? modal.currentProductId;
+      const combined = mergeSearchOptions(modal.searchResults?.matches, modal.searchResults?.products);
+      const fromMatches = modal.returnToMatches ? '1' : '0';
+      const renderPickRow = (prod, isOption = false) => {
+        const img = safeUrl(prod.image);
+        const isCurrent = currentId != null && Number(prod.id) === Number(currentId);
+        return `<div class="pick-row ${isCurrent ? 'active' : ''}">
+          ${img ? `<img class="line-thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="line-thumb-empty"><ha-icon icon="mdi:food-apple-outline" style="--mdc-icon-size:20px"></ha-icon></div>'}
+          <div style="min-width:0">
+            <div style="font-size:14px;font-weight:700">${esc(prod.title)}</div>
+            <div class="muted" style="font-size:12.5px">${esc([prod.brand, prod.unit_size, prod.category].filter(Boolean).join(' · '))}</div>
+            <div class="badges">
+              ${prod.price_now != null ? `<span class="badge blue">${formatEuro(prod.price_now)}</span>` : ''}
+              ${prod.bonus ? `<span class="badge bonus">${esc(prod.bonus)}</span>` : ''}
+              ${isOption || prod.fromCatalog ? '<span class="badge green">Eerder gekocht</span>' : ''}
+              ${isCurrent ? '<span class="badge green">Nu gekoppeld</span>' : ''}
+            </div>
+          </div>
+          <button type="button" class="mini-btn" data-action="pick-product" data-product="${esc(modal.productName)}" data-product-id="${esc(prod.id)}" data-from-matches="${fromMatches}">
+            <ha-icon icon="mdi:check"></ha-icon>${isCurrent ? 'Gekoppeld' : 'Kies deze'}
+          </button>
+        </div>`;
+      };
+      content = `
+        <div class="modal-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div>
+              <div style="font-size:17px;font-weight:700">${esc(modal.productName)}</div>
+              <div class="muted">${info ? `${esc(info.times_bought)}× gekocht${info.usual_price != null ? ` · meestal ${formatEuro(info.usual_price)}` : ''}` : 'Kies een passend AH-product of zoek hieronder zelf.'}</div>
+            </div>
+            ${info?.manual || currentId ? `<button type="button" class="mini-btn" data-action="reset-product" data-product="${esc(modal.productName)}" data-from-matches="${fromMatches}"><ha-icon icon="mdi:restore"></ha-icon>Automatisch</button>` : ''}
+          </div>
+          ${info?.matched ? `<div class="muted" style="font-size:13px">Huidige match: <b>${esc(info.matched.title)}</b> (#${esc(info.matched.id)})${info.manual ? ' · handmatig gekoppeld' : ''}</div>` : '<div class="muted" style="font-size:13px">Nog niet gekoppeld aan een AH-product.</div>'}
+        </div>
+        ${modal.loadingOptions ? '<div class="muted">Passende opties controleren…</div>' : options.length ? `
+          <div class="modal-section">
+            <b style="font-size:14px">Passende opties uit je eigen catalogus (${options.length})</b>
+            <div class="pick-list">${options.map(opt => renderPickRow(opt, true)).join('')}</div>
+          </div>` : ''}
+        <div class="modal-section">
+          <b style="font-size:14px">Zelf zoeken bij Albert Heijn</b>
+          <div class="link-bar">
+            <input class="input" type="search" placeholder="Zoekproduct (bijv. meester spekreepjes)…" value="${esc(modal.query)}" data-modal-input="link-query"/>
+            <button type="button" class="chip-btn ${modal.boughtOnly ? 'on' : ''}" data-action="toggle-link-bought">Alleen eerder gekocht</button>
+            <button type="button" class="refresh-btn" data-action="link-search" ${modal.loadingSearch ? 'disabled' : ''}>
+              <ha-icon icon="mdi:magnify"></ha-icon>${modal.loadingSearch ? 'Zoeken…' : 'Zoeken'}
+            </button>
+          </div>
+          ${modal.error ? `<div class="notice err">${esc(modal.error)}</div>` : ''}
+          ${modal.loadingSearch
+            ? '<div class="muted">Zoeken bij Albert Heijn…</div>'
+            : combined.length
+              ? `<div class="pick-list">${combined.map(prod => renderPickRow(prod, false)).join('')}</div>`
+              : '<div class="muted">Geen resultaten gevonden. Probeer een andere zoekterm (bijv. merk of volledig woord).</div>'}
+        </div>`;
+    } else if (modal.kind === 'matches') {
+      headerTitle = 'Productopties & onbekende regels';
+      headerIcon = 'mdi:link-variant';
+      if (modal.loading) {
+        content = '<div class="empty">Kassabonregels met meerdere opties of zonder match worden geladen…</div>';
+      } else if (modal.error) {
+        content = `<div class="notice err">${esc(modal.error)}</div>`;
+      } else if (!modal.items.length) {
+        content = '<div class="notice">Alle herkende producten op je kassabonnen hebben een duidelijke match.</div>';
+      } else {
+        content = `
+          <div class="muted">${modal.items.length} ${modal.items.length === 1 ? 'kassabonregel' : 'kassabonregels'} zonder match of met meerdere mogelijke producten. Kies direct een optie of zoek zelf.</div>
+          ${modal.items.map(it => `
+            <div class="modal-section">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                <div>
+                  <b style="font-size:15px">${esc(it.product)}</b>
+                  <div class="muted" style="font-size:12.5px">${esc(it.times_bought)}× gekocht${it.usual_price != null ? ` · meestal ${formatEuro(it.usual_price)}` : ''}${it.matched ? ` · nu: ${esc(it.matched.title)}` : ' · nog niet gekoppeld'}</div>
+                </div>
+                <button type="button" class="mini-btn" data-action="link-product" data-product="${esc(it.product)}" data-product-id="${esc(it.matched?.id ?? '')}" data-from-matches="1">
+                  <ha-icon icon="mdi:magnify"></ha-icon>Zelf zoeken
+                </button>
+              </div>
+              ${it.options?.length ? `<div class="pick-list">${it.options.map(opt => {
+                const img = safeUrl(opt.image);
+                const isCur = it.matched?.id === opt.id;
+                return `<div class="pick-row ${isCur ? 'active' : ''}">
+                  ${img ? `<img class="line-thumb" src="${esc(img)}" alt="" loading="lazy"/>` : '<div class="line-thumb-empty"><ha-icon icon="mdi:food-apple-outline" style="--mdc-icon-size:20px"></ha-icon></div>'}
+                  <div style="min-width:0">
+                    <div style="font-size:13.5px;font-weight:700">${esc(opt.title)}</div>
+                    <div class="muted" style="font-size:12px">${esc([opt.brand, opt.unit_size, opt.price_now != null ? formatEuro(opt.price_now) : null].filter(Boolean).join(' · '))}</div>
+                  </div>
+                  <button type="button" class="mini-btn" data-action="pick-product" data-product="${esc(it.product)}" data-product-id="${esc(opt.id)}" data-from-matches="1">
+                    <ha-icon icon="mdi:check"></ha-icon>${isCur ? 'Huidige' : 'Kies'}
+                  </button>
+                </div>`;
+              }).join('')}</div>` : ''}
+            </div>`).join('')}`;
+      }
     } else if (modal.loading) {
       content = '<div class="empty">Productgegevens worden opgehaald bij Albert Heijn…</div>';
     } else if (modal.error) {
@@ -2797,6 +3188,7 @@ export class HuisAlbertHeijn extends BaseElement {
           <button type="button" class="mini-btn" data-action="add-todo" data-item="${esc(p.title)}">
             <ha-icon icon="${this._isOnTodoList(p.title) ? 'mdi:check' : 'mdi:cart-plus'}"></ha-icon>${this._isOnTodoList(p.title) ? 'Op boodschappenlijst' : '+ Boodschappenlijst'}
           </button>
+          ${modal.receiptProduct ? `<button type="button" class="mini-btn" data-action="link-product" data-product="${esc(modal.receiptProduct)}" data-product-id="${esc(p.id)}"><ha-icon icon="mdi:link-variant"></ha-icon>Koppeling wijzigen</button>` : ''}
           ${url ? `<a class="mini-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:open-in-new"></ha-icon>Open op ah.nl</a>` : ''}
         </div>`;
     }
