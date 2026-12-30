@@ -3,7 +3,7 @@
 //   Overzicht, Bonus & Advies, Kassabonnen (+ categorie wijzigen), Koopgewoonten en Kaart/Zegels/Winkel/Berichten.
 //
 // Gebruik (zie de template albert_heijn_pagina in templates/03_huis_en_meldingen.yaml):
-//   import('/local/huis/albert-heijn.js?v=9'); en dan <huis-albert-heijn tab="..."></huis-albert-heijn>
+//   import('/local/huis/albert-heijn.js?v=10'); en dan <huis-albert-heijn tab="..."></huis-albert-heijn>
 // ?v= ophogen na een wijziging van dit bestand.
 
 const BLUE = '#00ade6';
@@ -1545,28 +1545,55 @@ export class HuisAlbertHeijn extends BaseElement {
     }
   }
 
+  async _waitForStateChange(beforeSig, timeoutMs = 1500) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (this._stateSig(this._hass) !== beforeSig) return true;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return false;
+  }
+
   async _saveProductLink(productName, productId = null, returnToMatches = false) {
     if (!productName || !this._hass) return;
+    const modal = this._productModal;
+    const beforeSig = this._stateSig(this._hass);
+    if (modal) {
+      modal.savingId = productId != null && productId !== '' ? String(productId) : '__reset__';
+      modal.error = null;
+      this._renderModal();
+    }
     try {
       const payload = { product: productName };
       if (productId != null && productId !== '') payload.product_id = Number(productId);
       await this._hass.callService('albert_heijn', 'set_product', payload);
       this._receiptCache.clear();
+      // Wacht kort tot HA de bijgewerkte sensoren via WebSocket naar de frontend heeft gestuurd
+      await this._waitForStateChange(beforeSig, 1500);
       this._setStatus(
         payload.product_id
           ? `"${productName}" gekoppeld aan product #${payload.product_id}.`
           : `Koppeling voor "${productName}" teruggezet naar automatisch.`
       );
-      if (this._selectedReceiptId) await this._loadReceiptDetail(this._selectedReceiptId);
+      if (this._tab === 'kassabonnen' && this._selectedReceiptId) {
+        await this._loadReceiptDetail(this._selectedReceiptId);
+      }
       if (returnToMatches) {
         await this._openMatchesModal();
       } else {
         this._productModal = null;
         this._renderModal();
       }
-      this._renderAll(false);
+      this._renderAll(true);
+      setTimeout(() => this._poll(), 350);
     } catch (err) {
-      this._setStatus(`Product koppelen mislukt: ${err?.message ?? 'onbekende fout'}`, true);
+      const msg = err?.message ?? 'onbekende fout';
+      if (modal && this._productModal === modal) {
+        modal.savingId = null;
+        modal.error = `Product koppelen mislukt: ${msg}`;
+        this._renderModal();
+      }
+      this._setStatus(`Product koppelen mislukt: ${msg}`, true);
     }
   }
 
@@ -3050,8 +3077,8 @@ export class HuisAlbertHeijn extends BaseElement {
               ${isCurrent ? '<span class="badge green">Nu gekoppeld</span>' : ''}
             </div>
           </div>
-          <button type="button" class="mini-btn" data-action="pick-product" data-product="${esc(modal.productName)}" data-product-id="${esc(prod.id)}" data-from-matches="${fromMatches}">
-            <ha-icon icon="mdi:check"></ha-icon>${isCurrent ? 'Gekoppeld' : 'Kies deze'}
+          <button type="button" class="mini-btn" data-action="pick-product" data-product="${esc(modal.productName)}" data-product-id="${esc(prod.id)}" data-from-matches="${fromMatches}" ${modal.savingId ? 'disabled' : ''}>
+            <ha-icon icon="mdi:check"></ha-icon>${modal.savingId === String(prod.id) ? 'Koppelen…' : isCurrent ? 'Gekoppeld' : 'Kies deze'}
           </button>
         </div>`;
       };
@@ -3062,7 +3089,7 @@ export class HuisAlbertHeijn extends BaseElement {
               <div style="font-size:17px;font-weight:700">${esc(modal.productName)}</div>
               <div class="muted">${info ? `${esc(info.times_bought)}× gekocht${info.usual_price != null ? ` · meestal ${formatEuro(info.usual_price)}` : ''}` : 'Kies een passend AH-product of zoek hieronder zelf.'}</div>
             </div>
-            ${info?.manual || currentId ? `<button type="button" class="mini-btn" data-action="reset-product" data-product="${esc(modal.productName)}" data-from-matches="${fromMatches}"><ha-icon icon="mdi:restore"></ha-icon>Automatisch</button>` : ''}
+            ${info?.manual || currentId ? `<button type="button" class="mini-btn" data-action="reset-product" data-product="${esc(modal.productName)}" data-from-matches="${fromMatches}" ${modal.savingId ? 'disabled' : ''}><ha-icon icon="mdi:restore"></ha-icon>${modal.savingId === '__reset__' ? 'Herstellen…' : 'Automatisch'}</button>` : ''}
           </div>
           ${info?.matched ? `<div class="muted" style="font-size:13px">Huidige match: <b>${esc(info.matched.title)}</b> (#${esc(info.matched.id)})${info.manual ? ' · handmatig gekoppeld' : ''}</div>` : '<div class="muted" style="font-size:13px">Nog niet gekoppeld aan een AH-product.</div>'}
         </div>
@@ -3119,8 +3146,8 @@ export class HuisAlbertHeijn extends BaseElement {
                     <div style="font-size:13.5px;font-weight:700">${esc(opt.title)}</div>
                     <div class="muted" style="font-size:12px">${esc([opt.brand, opt.unit_size, opt.price_now != null ? formatEuro(opt.price_now) : null].filter(Boolean).join(' · '))}</div>
                   </div>
-                  <button type="button" class="mini-btn" data-action="pick-product" data-product="${esc(it.product)}" data-product-id="${esc(opt.id)}" data-from-matches="1">
-                    <ha-icon icon="mdi:check"></ha-icon>${isCur ? 'Huidige' : 'Kies'}
+                  <button type="button" class="mini-btn" data-action="pick-product" data-product="${esc(it.product)}" data-product-id="${esc(opt.id)}" data-from-matches="1" ${modal.savingId ? 'disabled' : ''}>
+                    <ha-icon icon="mdi:check"></ha-icon>${modal.savingId === String(opt.id) ? 'Koppelen…' : isCur ? 'Huidige' : 'Kies'}
                   </button>
                 </div>`;
               }).join('')}</div>` : ''}
