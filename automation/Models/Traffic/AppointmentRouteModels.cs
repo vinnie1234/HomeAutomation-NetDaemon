@@ -48,12 +48,14 @@ public sealed record AppointmentAlertDecision(
     bool Pulse,
     bool ClearLatch);
 
-/// <summary>Persisted state of the active appointment routes and alert latches across NetDaemon restarts.</summary>
+/// <summary>Persisted state of the active appointment routes, alert latches, and pending statistics cleanup across NetDaemon restarts.</summary>
 public sealed class AppointmentRoutesStore
 {
     public Dictionary<string, string> ShownAlertKeys { get; set; } = [];
     public Dictionary<string, string> CreatedRouteSignatures { get; set; } = [];
     public Dictionary<string, string> RouteTypes { get; set; } = [];
+    public Dictionary<string, List<string>> RouteEntityIds { get; set; } = [];
+    public HashSet<string> PendingStatisticsCleanup { get; set; } = [];
 }
 
 // ---- WebSocket commands for ANWB File & 9292 OV ----
@@ -145,6 +147,18 @@ public record Delete9292RouteCommand : CommandMessage
 
     [JsonPropertyName("route_id")]
     public string RouteId { get; init; }
+}
+
+public record ClearStatisticsCommand : CommandMessage
+{
+    public ClearStatisticsCommand(IReadOnlyCollection<string> statisticIds)
+    {
+        Type = "recorder/clear_statistics";
+        StatisticIds = [.. statisticIds];
+    }
+
+    [JsonPropertyName("statistic_ids")]
+    public IReadOnlyList<string> StatisticIds { get; init; }
 }
 
 public sealed record TransitPlaceInput(

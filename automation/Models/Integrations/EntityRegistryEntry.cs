@@ -16,4 +16,10 @@ public record EntityRegistryEntry
     /// <summary>Who disabled the entity, or <c>null</c> when it is enabled.</summary>
     [JsonPropertyName("disabled_by")]
     public string? DisabledBy { get; init; }
+
+    [JsonPropertyName("unique_id")]
+    public string? UniqueId { get; init; }
+
+    [JsonPropertyName("platform")]
+    public string? Platform { get; init; }
 }

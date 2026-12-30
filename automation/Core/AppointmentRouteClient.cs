@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Text.Json;
 using Automation.Helpers;
 using Automation.Interfaces;
+using Automation.Models.Integrations;
 using Automation.Models.Traffic;
 using NetDaemon.Client;
 
@@ -82,7 +83,7 @@ public class AppointmentRouteClient(
         SendSaveAsync(new SaveAnwbRouteCommand(route), cancellationToken);
 
     public Task DeleteAnwbRouteAsync(string routeId, CancellationToken cancellationToken = default) =>
-        SendDeleteAsync(new DeleteAnwbRouteCommand(routeId), cancellationToken);
+        SendCommandAsync(new DeleteAnwbRouteCommand(routeId), cancellationToken);
 
     public Task<IReadOnlyList<TransitSavedRoute>> List9292RoutesAsync(CancellationToken cancellationToken = default) =>
         SendListAsync<List9292RoutesCommand, TransitSavedRoute>(new List9292RoutesCommand(), cancellationToken);
@@ -102,7 +103,16 @@ public class AppointmentRouteClient(
         SendSaveAsync(new Save9292RouteCommand(route), cancellationToken);
 
     public Task Delete9292RouteAsync(string routeId, CancellationToken cancellationToken = default) =>
-        SendDeleteAsync(new Delete9292RouteCommand(routeId), cancellationToken);
+        SendCommandAsync(new Delete9292RouteCommand(routeId), cancellationToken);
+
+    public Task<IReadOnlyList<EntityRegistryEntry>> ListEntityRegistryAsync(CancellationToken cancellationToken = default) =>
+        SendListAsync<GetEntityRegistryCommand, EntityRegistryEntry>(new GetEntityRegistryCommand(), cancellationToken);
+
+    public async Task ClearStatisticsAsync(IReadOnlyCollection<string> statisticIds, CancellationToken cancellationToken = default)
+    {
+        if (statisticIds.Count == 0) return;
+        await SendCommandAsync(new ClearStatisticsCommand(statisticIds), cancellationToken);
+    }
 
     private async Task<IReadOnlyList<TItem>> SendListAsync<TCommand, TItem>(TCommand command, CancellationToken cancellationToken)
         where TCommand : NetDaemon.Client.HomeAssistant.Model.CommandMessage
@@ -123,7 +133,7 @@ public class AppointmentRouteClient(
         await connection.SendCommandAndReturnResponseAsync<TCommand, SaveRouteResult>(command, cts.Token);
     }
 
-    private async Task SendDeleteAsync<TCommand>(TCommand command, CancellationToken cancellationToken)
+    private async Task SendCommandAsync<TCommand>(TCommand command, CancellationToken cancellationToken)
         where TCommand : NetDaemon.Client.HomeAssistant.Model.CommandMessage
     {
         if (runner.CurrentConnection is not { } connection)

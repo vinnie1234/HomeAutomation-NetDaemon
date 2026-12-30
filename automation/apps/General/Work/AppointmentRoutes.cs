@@ -4,6 +4,7 @@ using System.Text.Json;
 using Automation.Configuration;
 using Automation.Helpers;
 using Automation.Interfaces;
+using Automation.Models.Integrations;
 using Automation.Models.Traffic;
 using Microsoft.Extensions.Options;
 
@@ -33,6 +34,7 @@ public class AppointmentRoutes : BaseApp
     private static readonly TimeSpan ExtendedReturnAfter = TimeSpan.FromHours(2);
     private static readonly TimeSpan OnTheWayMinAway = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan StartupRetryDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan StatisticsCleanupDelay = TimeSpan.FromSeconds(10);
 
     private readonly IDataRepository _storage;
     private readonly IEntityManager _entityManager;
@@ -45,6 +47,7 @@ public class AppointmentRoutes : BaseApp
     private readonly Dictionary<string, string> _published = [];
     private AppointmentRoutesStore _store;
     private TransitPlaceInput? _cachedHomePlace;
+    private bool _statisticsCleanupScheduled;
 
     public AppointmentRoutes(
         IHaContext ha,
@@ -61,6 +64,11 @@ public class AppointmentRoutes : BaseApp
         _entityManager = entityManager;
         _client = client;
         _store = _storage.Get<AppointmentRoutesStore>(StoreKey) ?? new AppointmentRoutesStore();
+        _store.ShownAlertKeys ??= [];
+        _store.CreatedRouteSignatures ??= [];
+        _store.RouteTypes ??= [];
+        _store.RouteEntityIds ??= [];
+        _store.PendingStatisticsCleanup ??= [];
 
         SeedLeftHomeTimes();
         EnsureSensorsAsync().FireAndForget(Logger);
@@ -129,6 +137,7 @@ public class AppointmentRoutes : BaseApp
     private async Task EnsureRoutesIfMissingAsync()
     {
         bool needsSync;
+        bool hasPendingCleanup;
         lock (_alertLock)
         {
             var now = Scheduler.Now;
@@ -137,10 +146,13 @@ public class AppointmentRoutes : BaseApp
                 || (p.Transport == AppointmentTransport.Train && now > p.End + TimeSpan.FromMinutes(20)
                     && _store.CreatedRouteSignatures.GetValueOrDefault(p.ReturnRouteId) != ReturnSignature(p, liveNow: true))
                 || now >= p.End);
+            hasPendingCleanup = _store.PendingStatisticsCleanup.Count > 0 && !_statisticsCleanupScheduled;
         }
 
         if (needsSync)
             await SyncCalendarAndRoutesAsync();
+        else if (hasPendingCleanup)
+            await CleanupPendingStatisticsOnlyAsync();
     }
 
     private void UpdateActiveAppointments(List<AppointmentPlan> selected, DateTimeOffset now)
@@ -197,8 +209,14 @@ public class AppointmentRoutes : BaseApp
         var desiredTransitIds = new HashSet<string>(StringComparer.Ordinal);
         var anwbRoutes = await _client.ListAnwbRoutesAsync(cancellationToken);
         var transitRoutes = await _client.List9292RoutesAsync(cancellationToken);
+        var entityRegistry = await _client.ListEntityRegistryAsync(cancellationToken);
         var existingAnwbIds = anwbRoutes.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
         var existingTransitIds = transitRoutes.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+
+        TrackActiveAgendaRouteEntities(
+            anwbRoutes.Select(r => r.Id).Concat(transitRoutes.Select(r => r.Id))
+                .Where(id => id.StartsWith(AppointmentRoutePlanner.RouteIdPrefix, StringComparison.Ordinal)),
+            entityRegistry);
 
         foreach (var plan in active)
         {
@@ -218,19 +236,201 @@ public class AppointmentRoutes : BaseApp
             }
         }
 
-        foreach (var stale in anwbRoutes.Where(r => r.Id.StartsWith(AppointmentRoutePlanner.RouteIdPrefix, StringComparison.Ordinal) && !desiredAnwbIds.Contains(r.Id)))
+        await DeleteStaleRoutesAsync(
+            anwbRoutes.Where(r => IsStaleAgendaRoute(r.Id, desiredAnwbIds)).Select(r => (r.Id, r.Name)),
+            "ANWB",
+            entityRegistry,
+            _client.DeleteAnwbRouteAsync,
+            cancellationToken);
+
+        await DeleteStaleRoutesAsync(
+            transitRoutes.Where(r => IsStaleAgendaRoute(r.Id, desiredTransitIds)).Select(r => (r.Id, r.Name)),
+            "9292",
+            entityRegistry,
+            _client.Delete9292RouteAsync,
+            cancellationToken);
+
+        await CleanupPendingStatisticsAsync(entityRegistry, cancellationToken);
+    }
+
+    private static bool IsStaleAgendaRoute(string routeId, HashSet<string> desiredIds) =>
+        routeId.StartsWith(AppointmentRoutePlanner.RouteIdPrefix, StringComparison.Ordinal)
+        && !desiredIds.Contains(routeId);
+
+    private async Task DeleteStaleRoutesAsync(
+        IEnumerable<(string Id, string Name)> staleRoutes,
+        string typeLabel,
+        IReadOnlyList<EntityRegistryEntry> entityRegistry,
+        Func<string, CancellationToken, Task> deleteAsync,
+        CancellationToken cancellationToken)
+    {
+        foreach (var (routeId, routeName) in staleRoutes)
         {
-            await _client.DeleteAnwbRouteAsync(stale.Id, cancellationToken);
-            RemoveRouteFromStore(stale.Id);
-            Logger.LogInformation("Removed finished ANWB appointment route {RouteId} ({Name})", stale.Id, stale.Name);
+            var entityIds = CollectRouteEntityIds(routeId, entityRegistry);
+            await deleteAsync(routeId, cancellationToken);
+            QueueCleanupAndRemoveRouteFromStore(routeId, entityIds);
+            Logger.LogInformation("Removed finished {Type} appointment route {RouteId} ({Name})", typeLabel, routeId, routeName);
+        }
+    }
+
+    private async Task CleanupPendingStatisticsOnlyAsync(CancellationToken cancellationToken = default)
+    {
+        await _syncGate.WaitAsync(cancellationToken);
+        try
+        {
+            bool hasPending;
+            lock (_alertLock)
+                hasPending = _store.PendingStatisticsCleanup.Count > 0;
+            if (!hasPending) return;
+
+            var entityRegistry = await _client.ListEntityRegistryAsync(cancellationToken);
+            await CleanupPendingStatisticsAsync(entityRegistry, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not clean up orphaned appointment route statistics");
+        }
+        finally
+        {
+            _syncGate.Release();
+        }
+    }
+
+    private async Task CleanupPendingStatisticsAsync(IReadOnlyList<EntityRegistryEntry> entityRegistry, CancellationToken cancellationToken)
+    {
+        List<string> pending;
+        lock (_alertLock)
+        {
+            if (_store.PendingStatisticsCleanup.Count == 0) return;
+            pending = [.. _store.PendingStatisticsCleanup];
         }
 
-        foreach (var stale in transitRoutes.Where(r => r.Id.StartsWith(AppointmentRoutePlanner.RouteIdPrefix, StringComparison.Ordinal) && !desiredTransitIds.Contains(r.Id)))
+        var activeRegistryIds = entityRegistry.Select(e => e.EntityId).ToHashSet(StringComparer.Ordinal);
+        var readyToClear = pending
+            .Where(id => !activeRegistryIds.Contains(id) && HaContext.GetState(id) is null)
+            .ToList();
+
+        if (readyToClear.Count > 0)
         {
-            await _client.Delete9292RouteAsync(stale.Id, cancellationToken);
-            RemoveRouteFromStore(stale.Id);
-            Logger.LogInformation("Removed finished 9292 appointment route {RouteId} ({Name})", stale.Id, stale.Name);
+            await _client.ClearStatisticsAsync(readyToClear, cancellationToken);
+            lock (_alertLock)
+            {
+                var changed = false;
+                foreach (var id in readyToClear)
+                    changed |= _store.PendingStatisticsCleanup.Remove(id);
+                if (changed)
+                    _storage.Save(StoreKey, _store);
+            }
+            Logger.LogInformation("Cleared long-term statistics for {Count} removed appointment route entities: {Entities}",
+                readyToClear.Count, string.Join(", ", readyToClear));
         }
+
+        bool stillPending;
+        lock (_alertLock)
+            stillPending = _store.PendingStatisticsCleanup.Count > 0;
+        if (stillPending)
+            ScheduleStatisticsCleanup();
+    }
+
+    private void ScheduleStatisticsCleanup()
+    {
+        lock (_alertLock)
+        {
+            if (_statisticsCleanupScheduled) return;
+            _statisticsCleanupScheduled = true;
+        }
+
+        Scheduler.Schedule(StatisticsCleanupDelay, () =>
+        {
+            lock (_alertLock)
+                _statisticsCleanupScheduled = false;
+            CleanupPendingStatisticsOnlyAsync().FireAndForget(Logger);
+        });
+    }
+
+    private void TrackActiveAgendaRouteEntities(IEnumerable<string> routeIds, IReadOnlyList<EntityRegistryEntry> entityRegistry)
+    {
+        var ids = routeIds.Distinct(StringComparer.Ordinal).ToList();
+        if (ids.Count == 0) return;
+
+        var discovered = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var routeId in ids)
+        {
+            var found = FindRouteEntityIds(routeId, entityRegistry);
+            if (found.Count > 0)
+                discovered[routeId] = found;
+        }
+        if (discovered.Count == 0) return;
+
+        lock (_alertLock)
+        {
+            var changed = false;
+            foreach (var (routeId, found) in discovered)
+            {
+                if (!_store.RouteEntityIds.TryGetValue(routeId, out var existing))
+                {
+                    _store.RouteEntityIds[routeId] = found;
+                    changed = true;
+                }
+                else
+                {
+                    var merged = existing.Union(found, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+                    if (!merged.SequenceEqual(existing, StringComparer.Ordinal))
+                    {
+                        _store.RouteEntityIds[routeId] = merged;
+                        changed = true;
+                    }
+                }
+            }
+
+            if (changed)
+                _storage.Save(StoreKey, _store);
+        }
+    }
+
+    private List<string> CollectRouteEntityIds(string routeId, IReadOnlyList<EntityRegistryEntry> entityRegistry)
+    {
+        var ids = FindRouteEntityIds(routeId, entityRegistry).ToHashSet(StringComparer.Ordinal);
+        lock (_alertLock)
+        {
+            if (_store.RouteEntityIds.TryGetValue(routeId, out var stored))
+            {
+                foreach (var id in stored)
+                    ids.Add(id);
+            }
+        }
+        return [.. ids.Order(StringComparer.Ordinal)];
+    }
+
+    private List<string> FindRouteEntityIds(string routeId, IReadOnlyList<EntityRegistryEntry> entityRegistry)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var uniqueIdMarker = $"_route_{routeId}_";
+
+        foreach (var entry in entityRegistry)
+        {
+            if (entry.UniqueId is not null
+                && entry.UniqueId.Contains(uniqueIdMarker, StringComparison.Ordinal)
+                && entry.Platform is null or "anwb_file" or "ov_9292")
+            {
+                ids.Add(entry.EntityId);
+            }
+        }
+
+        foreach (var entity in HaContext.GetAllEntities())
+        {
+            if (!entity.EntityId.StartsWith("sensor.anwb_route_", StringComparison.Ordinal)
+                && !entity.EntityId.StartsWith("sensor.9292_", StringComparison.Ordinal))
+                continue;
+
+            if (entity.EntityState?.AttributesJson is { ValueKind: JsonValueKind.Object } attrs
+                && Text(attrs, "route_id") == routeId)
+            {
+                ids.Add(entity.EntityId);
+            }
+        }
+
+        return [.. ids.Order(StringComparer.Ordinal)];
     }
 
     private async Task EnsureAnwbRoutesAsync(AppointmentPlan plan, HashSet<string> existingIds, CancellationToken cancellationToken)
@@ -239,8 +439,13 @@ public class AppointmentRoutes : BaseApp
         var outSig = $"{plan.Address}|{plan.PersonEntity}|{plan.OutboundRouteName}";
         var retSig = $"{plan.Address}|{plan.PersonEntity}|{plan.ReturnRouteName}";
 
-        var needOut = !existingIds.Contains(plan.OutboundRouteId) || _store.CreatedRouteSignatures.GetValueOrDefault(plan.OutboundRouteId) != outSig;
-        var needRet = !existingIds.Contains(plan.ReturnRouteId) || _store.CreatedRouteSignatures.GetValueOrDefault(plan.ReturnRouteId) != retSig;
+        bool needOut;
+        bool needRet;
+        lock (_alertLock)
+        {
+            needOut = !existingIds.Contains(plan.OutboundRouteId) || _store.CreatedRouteSignatures.GetValueOrDefault(plan.OutboundRouteId) != outSig;
+            needRet = !existingIds.Contains(plan.ReturnRouteId) || _store.CreatedRouteSignatures.GetValueOrDefault(plan.ReturnRouteId) != retSig;
+        }
         if (!needOut && !needRet) return;
 
         var coords = await _client.GeocodeAddressAsync(plan.Address, cancellationToken);
@@ -279,8 +484,13 @@ public class AppointmentRoutes : BaseApp
         var outSig = $"{plan.DestinationLabel}|{plan.PersonEntity}|{plan.OutboundRouteName}";
         var retSig = ReturnSignature(plan, liveReturn);
 
-        var needOut = !existingIds.Contains(plan.OutboundRouteId) || _store.CreatedRouteSignatures.GetValueOrDefault(plan.OutboundRouteId) != outSig;
-        var needRet = !existingIds.Contains(plan.ReturnRouteId) || _store.CreatedRouteSignatures.GetValueOrDefault(plan.ReturnRouteId) != retSig;
+        bool needOut;
+        bool needRet;
+        lock (_alertLock)
+        {
+            needOut = !existingIds.Contains(plan.OutboundRouteId) || _store.CreatedRouteSignatures.GetValueOrDefault(plan.OutboundRouteId) != outSig;
+            needRet = !existingIds.Contains(plan.ReturnRouteId) || _store.CreatedRouteSignatures.GetValueOrDefault(plan.ReturnRouteId) != retSig;
+        }
         if (!needOut && !needRet) return;
 
         var homePlace = await ResolveHomeTransitPlaceAsync(transitRoutes, cancellationToken);
@@ -628,15 +838,27 @@ public class AppointmentRoutes : BaseApp
 
     private void SaveRouteSignature(string routeId, string signature, string type)
     {
-        _store.CreatedRouteSignatures[routeId] = signature;
-        _store.RouteTypes[routeId] = type;
-        _storage.Save(StoreKey, _store);
+        lock (_alertLock)
+        {
+            _store.CreatedRouteSignatures[routeId] = signature;
+            _store.RouteTypes[routeId] = type;
+            _storage.Save(StoreKey, _store);
+        }
     }
 
-    private void RemoveRouteFromStore(string routeId)
+    private void QueueCleanupAndRemoveRouteFromStore(string routeId, IReadOnlyCollection<string> entityIds)
     {
-        var removed = _store.CreatedRouteSignatures.Remove(routeId) | _store.RouteTypes.Remove(routeId);
-        if (removed) _storage.Save(StoreKey, _store);
+        lock (_alertLock)
+        {
+            var changed = _store.CreatedRouteSignatures.Remove(routeId)
+                          | _store.RouteTypes.Remove(routeId)
+                          | _store.RouteEntityIds.Remove(routeId);
+
+            foreach (var entityId in entityIds)
+                changed |= _store.PendingStatisticsCleanup.Add(entityId);
+
+            if (changed) _storage.Save(StoreKey, _store);
+        }
     }
 
     private static string? Text(JsonElement attributes, string name) =>

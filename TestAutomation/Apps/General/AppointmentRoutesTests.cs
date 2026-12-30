@@ -3,6 +3,7 @@ using Automation.apps.General.Work;
 using Automation.Configuration;
 using Automation.Helpers;
 using Automation.Interfaces;
+using Automation.Models.Integrations;
 using Automation.Models.Traffic;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
@@ -231,5 +232,114 @@ public class AppointmentRoutesTests
         _ctx.AdvanceTimeBy(TimeSpan.FromSeconds(15).Ticks);
         app.RefreshAlerts();
         _sensorOutputs["sensor.afspraak_vertrek_samen"].State.Should().Be("geen");
+    }
+
+    [Fact]
+    public async Task DeletedAgendaRoutes_WaitUntilEntitiesAreGone_ThenClearLongTermStatistics()
+    {
+        Events();
+        _client.ListAnwbRoutesAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<AnwbSavedRoute>>([
+            new AnwbSavedRoute { Id = "manual_work", Name = "Huis => Werk" },
+            new AnwbSavedRoute { Id = "agenda_vincent_heen_deadbeef", Name = "Thuis -> Oud" }
+        ]));
+        _client.List9292RoutesAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<TransitSavedRoute>>([
+            new TransitSavedRoute { Id = "manual_9292", Name = "Thuis -> Werk" },
+            new TransitSavedRoute { Id = "agenda_samen_terug_deadbeef", Name = "Ziggo -> Thuis" }
+        ]));
+
+        var manualAnwb = new EntityRegistryEntry { EntityId = "sensor.anwb_route_huis_werk_reistijd", Platform = "anwb_file", UniqueId = "entry1_route_manual_work_duration" };
+        var manualTransit = new EntityRegistryEntry { EntityId = "sensor.9292_thuis_werk_reistijd", Platform = "ov_9292", UniqueId = "entry2_route_manual_9292_duration" };
+        var agendaAnwbDuration = new EntityRegistryEntry { EntityId = "sensor.anwb_route_oud_reistijd", Platform = "anwb_file", UniqueId = "entry1_route_agenda_vincent_heen_deadbeef_duration" };
+        var agendaAnwbDelay = new EntityRegistryEntry { EntityId = "sensor.anwb_route_oud_vertraging", Platform = "anwb_file", UniqueId = "entry1_route_agenda_vincent_heen_deadbeef_delay" };
+        var agendaTransitDuration = new EntityRegistryEntry { EntityId = "sensor.9292_ziggo_thuis_reistijd", Platform = "ov_9292", UniqueId = "entry2_route_agenda_samen_terug_deadbeef_duration" };
+
+        _client.ListEntityRegistryAsync(Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<EntityRegistryEntry>>([manualAnwb, manualTransit, agendaAnwbDuration, agendaAnwbDelay, agendaTransitDuration]));
+        SetState("sensor.anwb_route_oud_reistijd", "25", new { route_id = "agenda_vincent_heen_deadbeef" });
+
+        var app = StartAt(23, 30);
+        await app.SyncCalendarAndRoutesAsync();
+
+        await _client.Received(1).DeleteAnwbRouteAsync("agenda_vincent_heen_deadbeef", Arg.Any<CancellationToken>());
+        await _client.Received(1).Delete9292RouteAsync("agenda_samen_terug_deadbeef", Arg.Any<CancellationToken>());
+        // Entities are still present right after delete_route queues reload -> do not clear prematurely
+        await _client.DidNotReceive().ClearStatisticsAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>());
+
+        // Simulate HA finishing the integration reload and removing the route entities
+        _client.ListAnwbRoutesAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<AnwbSavedRoute>>([
+            new AnwbSavedRoute { Id = "manual_work", Name = "Huis => Werk" }
+        ]));
+        _client.List9292RoutesAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<TransitSavedRoute>>([
+            new TransitSavedRoute { Id = "manual_9292", Name = "Thuis -> Werk" }
+        ]));
+        _client.ListEntityRegistryAsync(Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<EntityRegistryEntry>>([manualAnwb, manualTransit]));
+        _ctx.HaContext.GetState("sensor.anwb_route_oud_reistijd").Returns((EntityState?)null);
+        _entities.RemoveAll(e => e.EntityId == "sensor.anwb_route_oud_reistijd");
+
+        _ctx.AdvanceTimeBy(TimeSpan.FromSeconds(10).Ticks);
+
+        await _client.Received(1).ClearStatisticsAsync(
+            Arg.Is<IReadOnlyCollection<string>>(ids =>
+                ids.Count == 3
+                && ids.Contains("sensor.anwb_route_oud_reistijd")
+                && ids.Contains("sensor.anwb_route_oud_vertraging")
+                && ids.Contains("sensor.9292_ziggo_thuis_reistijd")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ActiveAgendaRouteEntities_AreRememberedAndClearedEvenIfAttributesDisappearBeforeDeletion()
+    {
+        Events(("V: Tandarts", "2026-12-21T18:00:00+01:00", "2026-12-21T19:00:00+01:00", "Stationsplein 1, Utrecht"));
+        var outId = AppointmentRoutePlanner.ParseAppointments([
+            JsonSerializer.SerializeToElement(new { summary = "V: Tandarts", start = "2026-12-21T18:00:00+01:00", end = "2026-12-21T19:00:00+01:00", location = "Stationsplein 1, Utrecht" })
+        ]).Single().OutboundRouteId;
+
+        IReadOnlyList<AnwbSavedRoute> routes = [new AnwbSavedRoute { Id = outId, Name = "Thuis -> Tandarts" }];
+        _client.ListAnwbRoutesAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(routes));
+        _client.When(c => c.DeleteAnwbRouteAsync(outId, Arg.Any<CancellationToken>()))
+            .Do(_ => routes = []);
+        _client.GeocodeAddressAsync("Stationsplein 1, Utrecht", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<(double Lat, double Lon)?>((52.089, 5.110)));
+        SetState("sensor.anwb_route_thuis_tandarts_reistijd", "28", new { route_id = outId });
+
+        var app = StartAt(16, 00);
+        await app.SyncCalendarAndRoutesAsync();
+
+        // Appointment ends and sensors already went unavailable/missing attributes before deletion runs
+        Events();
+        _ctx.HaContext.GetState("sensor.anwb_route_thuis_tandarts_reistijd").Returns((EntityState?)null);
+        _entities.RemoveAll(e => e.EntityId == "sensor.anwb_route_thuis_tandarts_reistijd");
+        _ctx.SetCurrentTime(new DateTime(2026, 12, 21, 18, 30, 0, DateTimeKind.Utc));
+
+        await app.SyncCalendarAndRoutesAsync();
+
+        await _client.Received(1).DeleteAnwbRouteAsync(outId, Arg.Any<CancellationToken>());
+        await _client.Received(1).ClearStatisticsAsync(
+            Arg.Is<IReadOnlyCollection<string>>(ids => ids.Single() == "sensor.anwb_route_thuis_tandarts_reistijd"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PendingStatisticsCleanup_PersistedAcrossRestarts_ClearsOnlyEntitiesGoneFromHa()
+    {
+        var persisted = new AppointmentRoutesStore
+        {
+            PendingStatisticsCleanup = ["sensor.anwb_route_oud_reistijd", "sensor.9292_oud_reistijd"]
+        };
+        _storage.Get<AppointmentRoutesStore>("AppointmentRoutes").Returns(persisted);
+        Events();
+        _client.ListEntityRegistryAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<EntityRegistryEntry>>([
+            new EntityRegistryEntry { EntityId = "sensor.9292_oud_reistijd", Platform = "ov_9292" }
+        ]));
+
+        var app = StartAt(23, 30);
+        await app.SyncCalendarAndRoutesAsync();
+
+        await _client.Received(1).ClearStatisticsAsync(
+            Arg.Is<IReadOnlyCollection<string>>(ids => ids.Single() == "sensor.anwb_route_oud_reistijd"),
+            Arg.Any<CancellationToken>());
+        persisted.PendingStatisticsCleanup.Should().Equal("sensor.9292_oud_reistijd");
     }
 }
