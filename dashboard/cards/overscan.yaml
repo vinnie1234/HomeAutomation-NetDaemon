@@ -1,0 +1,93 @@
+# Bediening en status van Overscan (Hue-lichtsync rechtstreeks op de Samsung Tizen TV).
+# Gebruikt op Media en Media → TV.
+type: vertical-stack
+grid_options:
+  columns: full
+cards:
+  - type: custom:bubble-card
+    card_type: button
+    button_type: switch
+    entity: switch.woonkamer_overscan_sync
+    name: Lichtsync
+    icon: mdi:television-ambient-light
+    show_state: true
+  - type: custom:button-card
+    template: glass
+    entity: sensor.woonkamer_overscan_state
+    triggers_update:
+      - sensor.woonkamer_overscan_state
+      - sensor.woonkamer_overscan_screen
+      - binary_sensor.woonkamer_overscan_receiving_picture
+      - binary_sensor.woonkamer_overscan_resume_on_wake
+    icon: mdi:television-shimmer
+    show_label: true
+    tap_action:
+      action: more-info
+    name: |
+      [[[
+        const map = {
+          setup: 'Instellen', off: 'Uit', standby: 'Stand-by', waiting: 'Wacht op beeld',
+          connecting: 'Verbinden…', streaming: 'Actief', restoring: 'Herstellen',
+          retrying: 'Opnieuw proberen', stopped: 'Gestopt', error: 'Fout'
+        };
+        return `Status · ${map[entity?.state] ?? entity?.state ?? 'Onbekend'}`;
+      ]]]
+    label: |
+      [[[
+        const screenMap = { on: 'aan', dim: 'gedimd', off: 'uit' };
+        const screen = states['sensor.woonkamer_overscan_screen']?.state;
+        const pic = states['binary_sensor.woonkamer_overscan_receiving_picture']?.state === 'on';
+        const wake = states['binary_sensor.woonkamer_overscan_resume_on_wake']?.state === 'on';
+        const parts = [];
+        if (screen && screen !== 'unknown' && screen !== 'unavailable') parts.push(`Scherm ${screenMap[screen] ?? screen}`);
+        parts.push(pic ? 'Beeld ontvangen' : 'Geen beeld');
+        if (wake) parts.push('Hervat bij ontwaken');
+        return parts.join(' · ');
+      ]]]
+    styles:
+      grid:
+        - grid-template-areas: '"i n" "i l"'
+        - grid-template-columns: auto 1fr
+        - column-gap: 12px
+      card:
+        - '--c': |
+            [[[
+              const s = entity?.state;
+              return s === 'streaming' ? '#4ade80' : s === 'error' ? '#ff6b6b' : ['waiting', 'connecting', 'retrying', 'restoring'].includes(s) ? '#ffb060' : '#22d3ee';
+            ]]]
+      img_cell:
+        - width: 38px
+        - height: 38px
+      icon:
+        - width: 20px
+      label:
+        - white-space: normal
+        - text-align: left
+  - type: tile
+    entity: select.woonkamer_overscan_room
+    name: Entertainmentgebied
+    icon: mdi:television-ambient-light
+    features_position: bottom
+    features:
+      - type: select-options
+  - type: tile
+    entity: select.woonkamer_overscan_brightness
+    name: Helderheid
+    icon: mdi:brightness-6
+    features_position: bottom
+    features:
+      - type: select-options
+  - type: tile
+    entity: select.woonkamer_overscan_color
+    name: Kleur
+    icon: mdi:palette-outline
+    features_position: bottom
+    features:
+      - type: select-options
+  - type: tile
+    entity: select.woonkamer_overscan_response
+    name: Reactie
+    icon: mdi:speedometer
+    features_position: bottom
+    features:
+      - type: select-options

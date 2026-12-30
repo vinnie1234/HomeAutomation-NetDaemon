@@ -132,6 +132,10 @@ sections:
         icon: mdi:lightning-bolt-outline
       - !include ../cards/bron_google_tv.yaml
       - !include ../cards/bron_alles_uit.yaml
+      - type: custom:button-card
+        template: overscan_button
+        grid_options:
+          columns: 4
 
       # Wat er nu speelt (alleen zichtbaar als er iets aan staat)
       - !include ../cards/muziek_nu.yaml
@@ -150,3 +154,9 @@ sections:
           name: Samsung TV
           icon: mdi:television
           cover_background: true
+
+      - type: heading
+        heading: Overscan
+        heading_style: subtitle
+        icon: mdi:television-ambient-light
+      - !include ../cards/overscan.yaml

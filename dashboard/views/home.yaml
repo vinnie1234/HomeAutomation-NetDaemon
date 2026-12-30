@@ -1132,6 +1132,22 @@ sections:
             text: Alle lampen in huis uitzetten?
         grid_options:
           columns: 6
+      # Overscan lichtsync aan/uit: alleen zichtbaar zolang de Samsung TV aan staat
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: media_player.woonkamer_samsung_tv_qe65q95tctxxh
+            state_not:
+              - "off"
+              - unavailable
+              - unknown
+        card:
+          type: custom:button-card
+          template: overscan_button
+          grid_options:
+            columns: 6
+        grid_options:
+          columns: 6
       - type: custom:button-card
         template: vomit_button
 

@@ -814,6 +814,26 @@ top2000_stemmen:
       body:
         - width: 100%
 
+# Snelle aan/uit-knop voor Overscan (Hue-lichtsync op de Samsung TV).
+# Tik schakelt lichtsync aan of uit, lang drukken opent Media → TV voor alle instellingen.
+overscan_button:
+  template: action
+  entity: switch.woonkamer_overscan_sync
+  name: Overscan
+  icon: mdi:television-ambient-light
+  tap_action:
+    action: toggle
+  hold_action:
+    action: navigate
+    navigation_path: /dashboard-huis/media-tv
+  state:
+    - value: "on"
+      styles:
+        card:
+          - background: rgba(34, 211, 238, 0.25)
+        icon:
+          - color: "#22d3ee"
+
 # Verwachting per uur als strook die je horizontaal doorschuift: tijd, icoon, temperatuurlijn, regen (mm en kans).
 # Bron: sensor.weer_verwachting_per_uur (template-sensor met het attribuut forecast, zie README).
 forecast_strip:
