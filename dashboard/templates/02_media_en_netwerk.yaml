@@ -224,6 +224,43 @@ media_tile:
       - text-overflow: ellipsis
       - max-width: 100%
 
+# Snel een app op de Google TV Streamer openen (variables.app_id: Android-pakketnaam, variables.color: accent-RGB).
+# Staat de tv of soundbar nog uit, dan gaan die eerst aan. Brandt op zodra die app actief is.
+google_tv_app:
+  template: action
+  triggers_update:
+    - media_player.google_tv_streamer
+    - sensor.google_tv_streamer_current_app
+  variables:
+    app_id: ""
+    color: 122, 162, 255
+  tap_action:
+    action: javascript
+    javascript: |
+      [[[
+        const live = document.querySelector('home-assistant')?.hass ?? hass;
+        const tvOn = !['off', 'unavailable', 'unknown', undefined].includes(live.states['media_player.woonkamer_samsung_tv_qe65q95tctxxh']?.state);
+        const sbOn = !['off', 'unavailable', 'unknown', undefined].includes(live.states['media_player.woonkamer_samsung_soundbar_hw_q950a']?.state);
+        if (!sbOn) live.callService('media_player', 'turn_on', { entity_id: 'media_player.woonkamer_samsung_soundbar_hw_q950a' });
+        if (!tvOn) live.callService('remote', 'turn_on', { entity_id: 'remote.tv_in_woonkamer' });
+        live.callService('media_player', 'play_media', {
+          entity_id: 'media_player.google_tv_streamer',
+          media_content_type: 'app',
+          media_content_id: variables.app_id
+        });
+      ]]]
+  styles:
+    card:
+      - height: 76px
+      - background: |
+          [[[
+            const gtv = states['media_player.google_tv_streamer'];
+            const active = gtv && !['off', 'unavailable', 'unknown'].includes(gtv.state) && gtv.attributes?.app_id === variables.app_id;
+            return active ? `rgba(${variables.color}, 0.28)` : null;
+          ]]]
+    icon:
+      - color: '[[[ return `rgb(${variables.color})`; ]]]'
+
 # Snel een playlist starten. Speelt op de speaker waar de muziek nu al speelt, anders in de kamer met de laatste
 # beweging, anders in de woonkamer. variables.playlist: Spotify-URL.
 playlist:

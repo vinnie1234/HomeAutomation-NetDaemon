@@ -144,6 +144,7 @@ public class SleepManager : BaseApp
             TurnAllLightsOut();
             SendBatteryWarning();
             Entities.MediaPlayer.LivingRoomTv.TurnOff();
+            Entities.MediaPlayer.GoogleTvStreamer.StopIfPlaying();
             DehumidifierToSleepMode();
             // Entities.Cover.Rollerblind0003.SetCoverPosition(0); // rollerblind not moved for now
             var now = Scheduler.NowNl();

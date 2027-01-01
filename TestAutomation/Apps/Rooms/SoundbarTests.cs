@@ -302,4 +302,17 @@ public class SoundbarTests
         ctx.VerifyNotCallService("media_player.volume_set");
         ctx.VerifyNotCallService("media_player.turn_on");
     }
+
+    [Fact]
+    public void GoogleTvStreamerStartsPlaying_SelectsExternalInput()
+    {
+        var ctx = Setup(soundbar: "off", soundbarSource: null);
+        SoundbarTurnsOn(ctx, "optical");
+
+        Emit(ctx, "media_player.google_tv_streamer",
+            State("media_player.google_tv_streamer", "idle"),
+            State("media_player.google_tv_streamer", "playing"));
+
+        VerifySelected(ctx, Soundbar.ExternalInput);
+    }
 }

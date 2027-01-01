@@ -236,4 +236,18 @@ public class PresenceManagerTests
         off.Should().NotContain("light.stekker_bureau");
         off.Should().NotContain("light.bureau");
     }
+
+    [Fact]
+    public void BothAway_StopsGoogleTvStreamer_WhenPlaying()
+    {
+        var ctx = Arrange(awayVincent: "off", awayCarleen: "on", away: "off");
+        ctx.HaContext.GetState("media_player.google_tv_streamer").Returns(
+            new NetDaemon.HassModel.Entities.EntityState { EntityId = "media_player.google_tv_streamer", State = "playing" });
+        ctx.HaContext.GetAllEntities().Returns(new List<NetDaemon.HassModel.Entities.Entity>());
+
+        ctx.ChangeStateFor("input_boolean.away").FromState("off").ToState("on");
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        ctx.VerifyCallService("media_player", "turn_off", "google_tv_streamer", times: 1);
+    }
 }

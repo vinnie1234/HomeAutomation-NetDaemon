@@ -603,6 +603,7 @@ weather_hero:
     - sensor.flightradar24_current_in_area
     - media_player.spotify_vincent_maarschalkerweerd
     - media_player.woonkamer_samsung_tv_qe65q95tctxxh
+    - media_player.google_tv_streamer
     - media_player.woonkamer
     - media_player.keuken_speaker_cast
     - media_player.badkamer_speaker_cast
@@ -867,7 +868,7 @@ weather_hero:
             'input_boolean.away', 'input_boolean.laundryhangingoutside', 'input_boolean.pixelskipnextautofeed',
             'sensor.afval_vandaag', 'sensor.afval_morgen', 'sensor.afval_buiten_zetten', 'input_datetime.pixelfeedfirsttime', 'input_datetime.pixelfeedsecondtime',
             'input_datetime.pixelfeedthirdtime', 'input_datetime.pixelfeedfourthtime', 'media_player.spotify_vincent_maarschalkerweerd',
-            'media_player.woonkamer_samsung_tv_qe65q95tctxxh', 'media_player.woonkamer', 'media_player.keuken_speaker_cast', 'media_player.badkamer_speaker_cast', 'media_player.friends_speakers', 'media_player.hub_vincent', 'media_player.hele_huis', 'media_player.gang_speaker_1_cast', 'media_player.gang_speaker_2_cast', 'media_player.av_soundbar'].map(id => states[id]?.state)
+            'media_player.woonkamer_samsung_tv_qe65q95tctxxh', 'media_player.google_tv_streamer', 'media_player.woonkamer', 'media_player.keuken_speaker_cast', 'media_player.badkamer_speaker_cast', 'media_player.friends_speakers', 'media_player.hub_vincent', 'media_player.hele_huis', 'media_player.gang_speaker_1_cast', 'media_player.gang_speaker_2_cast', 'media_player.av_soundbar'].map(id => states[id]?.state)
         ]);
         if (this._heroSky?.signature === skySignature) return this._heroSky.html;
 
@@ -1384,7 +1385,8 @@ weather_hero:
         const spotifyNow = states['media_player.spotify_vincent_maarschalkerweerd'];
         const musicOn = homeSpeakers.some(id => states[id]?.state === 'playing')
           || (spotifyNow?.state === 'playing' && homeSpeakers.some(id => (states[id]?.attributes.friendly_name ?? '').toLowerCase() === String(spotifyNow.attributes.source ?? '').toLowerCase()));
-        const tvOn = !['off', 'unavailable', 'unknown', undefined].includes(states['media_player.woonkamer_samsung_tv_qe65q95tctxxh']?.state);
+        const tvOn = !['off', 'unavailable', 'unknown', undefined].includes(states['media_player.woonkamer_samsung_tv_qe65q95tctxxh']?.state)
+          || ['playing', 'paused'].includes(states['media_player.google_tv_streamer']?.state);
         let scene = '';
         if (theme === 'kerst') {
           [[8, 30], [16, 22], [94, 24]].forEach(([x, s]) => { scene += tree(x, s); });

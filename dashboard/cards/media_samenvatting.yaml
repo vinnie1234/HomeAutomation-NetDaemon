@@ -6,11 +6,15 @@ name: |
   [[[
     const music = variables.now;
     const tv = states['media_player.woonkamer_samsung_tv_qe65q95tctxxh'];
-    const tvOn = tv && !['off', 'unavailable', 'unknown'].includes(tv.state);
+    const gtv = states['media_player.google_tv_streamer'];
+    const gtvActive = gtv && ['playing', 'paused'].includes(gtv.state) && gtv.attributes?.app_id !== 'com.spotify.tv.android';
+    const tvOn = (tv && !['off', 'unavailable', 'unknown'].includes(tv.state)) || gtvActive;
     const ps5 = !['standby', 'off', 'unavailable', 'unknown'].includes(states['media_player.playstation_5']?.state ?? 'off');
-    const google = states['remote.tv_in_woonkamer']?.state === 'on';
+    const google = gtvActive || states['remote.tv_in_woonkamer']?.state === 'on' || states['remote.google_tv_streamer_remote']?.state === 'on';
+    const app = gtv?.attributes?.app_name || states['sensor.google_tv_streamer_current_app']?.state;
+    const appLabel = app && !['unknown', 'unavailable', ''].includes(app) ? ` (${app})` : '';
     const parts = [];
-    if (tvOn) parts.push(`TV aan · ${ps5 ? 'PlayStation' : google ? 'Google TV' : tv.attributes.source ?? 'Samsung TV'}`);
+    if (tvOn) parts.push(`TV aan · ${ps5 ? 'PlayStation' : google ? `Google TV${appLabel}` : tv?.attributes?.source ?? 'Samsung TV'}`);
     if (music) parts.push(`Muziek${music.room ? ' in ' + music.room : ''}`);
     return parts.length ? parts.join(' · ') : 'Alles staat uit';
   ]]]
@@ -18,7 +22,13 @@ label: |
   [[[
     const music = variables.now;
     const ps = states['media_player.playstation_5'];
+    const gtv = states['media_player.google_tv_streamer'];
     const parts = [];
+    if (gtv && ['playing', 'paused'].includes(gtv.state) && gtv.attributes?.app_id !== 'com.spotify.tv.android') {
+      const icon = gtv.state === 'playing' ? '▶' : '⏸';
+      const show = [gtv.attributes?.media_series_title, gtv.attributes?.media_title].filter(Boolean).join(' – ');
+      if (show) parts.push(`${icon} ${show}`);
+    }
     if (music) parts.push([music.title, music.artist].filter(Boolean).join(' – '));
     if (ps && !['off', 'standby', 'unavailable', 'unknown'].includes(ps.state)) parts.push(`Speelt ${ps.attributes.media_title ?? 'op de PS5'}`);
     return parts.join(' · ') || 'Kies hieronder TV, Muziek, Gaming of Series';

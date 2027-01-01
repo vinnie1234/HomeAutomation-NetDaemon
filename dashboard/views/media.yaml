@@ -34,10 +34,19 @@ sections:
         label: |
           [[[
             const tv = states['media_player.woonkamer_samsung_tv_qe65q95tctxxh'];
-            if (!tv || ['off', 'unavailable', 'unknown'].includes(tv.state)) return 'Uit · afstandsbediening en ambilight';
+            const gtv = states['media_player.google_tv_streamer'];
+            const gtvActive = gtv && ['playing', 'paused'].includes(gtv.state) && gtv.attributes?.app_id !== 'com.spotify.tv.android';
+            if ((!tv || ['off', 'unavailable', 'unknown'].includes(tv.state)) && !gtvActive) return 'Uit · afstandsbediening en ambilight';
             const ps5 = !['standby', 'off', 'unavailable', 'unknown'].includes(states['media_player.playstation_5']?.state ?? 'off');
-            const google = states['remote.tv_in_woonkamer']?.state === 'on';
-            return `Aan · ${ps5 ? 'PlayStation' : google ? 'Google TV' : tv.attributes.source ?? 'Samsung TV'}`;
+            const google = gtvActive || states['remote.tv_in_woonkamer']?.state === 'on' || states['remote.google_tv_streamer_remote']?.state === 'on';
+            const app = gtv?.attributes?.app_name || states['sensor.google_tv_streamer_current_app']?.state;
+            const validApp = app && !['unknown', 'unavailable', ''].includes(app) ? app : null;
+            if (ps5) return 'Aan · PlayStation';
+            if (gtvActive) {
+              const title = [gtv.attributes?.media_series_title, gtv.attributes?.media_title].filter(Boolean).join(' – ');
+              return `Aan · ${validApp ?? 'Google TV'}${title ? ' · ' + title : ''}`;
+            }
+            return `Aan · ${google ? `Google TV${validApp ? ' (' + validApp + ')' : ''}` : tv?.attributes?.source ?? 'Samsung TV'}`;
           ]]]
         tap_action:
           action: navigate
@@ -142,11 +151,31 @@ sections:
       - type: conditional
         conditions:
           - condition: state
+            entity: media_player.google_tv_streamer
+            state:
+              - playing
+              - paused
+        card:
+          type: custom:bubble-card
+          card_type: media-player
+          entity: media_player.google_tv_streamer
+          name: Google TV
+          icon: mdi:television-play
+          cover_background: true
+      - type: conditional
+        conditions:
+          - condition: state
             entity: media_player.woonkamer_samsung_tv_qe65q95tctxxh
             state_not:
               - "off"
               - unavailable
               - unknown
+          - condition: state
+            entity: media_player.google_tv_streamer
+            state_not: playing
+          - condition: state
+            entity: media_player.google_tv_streamer
+            state_not: paused
         card:
           type: custom:bubble-card
           card_type: media-player

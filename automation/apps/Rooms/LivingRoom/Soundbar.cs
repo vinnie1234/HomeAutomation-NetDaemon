@@ -90,6 +90,9 @@ public class Soundbar : BaseApp
                     .Where(x => x.Entity.EntityId == Entities.MediaPlayer.TvInWoonkamer2.EntityId)
                     .Where(x => ChangedInput(x.Old, x.New))
                     .Select(x => x.Old?.State != "on" && x.New?.State == "on"),
+                Entities.MediaPlayer.GoogleTvStreamer.StateChanges()
+                    .Where(x => x.Old?.State != "playing" && x.New?.State == "playing")
+                    .Select(_ => true),
                 Entities.DeviceTracker.Playstation5Lan.StateChanges()
                     .Where(x => x.Old?.State == "not_home" && x.New?.State == "home")
                     .Select(_ => true))
@@ -110,6 +113,8 @@ public class Soundbar : BaseApp
         string? input = null;
         if (!string.IsNullOrEmpty(tvSource))
             input = tvSource.StartsWith("hdmi", StringComparison.OrdinalIgnoreCase) ? ExternalInput : TvInput;
+        else if (Entities.MediaPlayer.GoogleTvStreamer.State is "playing" or "paused")
+            input = ExternalInput;
         else if (Entities.DeviceTracker.Playstation5Lan.State == "home")
             input = ExternalInput;
 

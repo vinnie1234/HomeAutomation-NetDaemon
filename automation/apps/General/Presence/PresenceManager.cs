@@ -204,6 +204,7 @@ public class PresenceManager : BaseApp
     {
         Entities.Light.TurnAllOff(null, LightsThatStayOn());
         Entities.MediaPlayer.LivingRoomTv.TurnOff();
+        Entities.MediaPlayer.GoogleTvStreamer.StopIfPlaying();
         Entities.MediaPlayer.AvSoundbar.TurnOff();
         Entities.MediaPlayer.HeleHuis.StopIfPlaying();
         Entities.MediaPlayer.KeukenSpeakerCast.StopIfPlaying();

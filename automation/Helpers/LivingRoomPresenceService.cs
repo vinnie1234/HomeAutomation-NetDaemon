@@ -30,6 +30,12 @@ public class LivingRoomPresenceService : ILivingRoomPresenceService, IDisposable
     /// </summary>
     private static readonly string[] ActiveTvStates = ["on", "playing", "paused", "buffering"];
 
+    /// <summary>
+    /// Media player states that mean somebody is actively watching on the Google TV Streamer.
+    /// "idle" is excluded because the bridge keeps reporting idle while nobody watches.
+    /// </summary>
+    private static readonly string[] ActiveStreamerStates = ["playing", "paused"];
+
     private readonly Entities _entities;
     private readonly ILogger<LivingRoomPresenceService> _logger;
     private readonly BehaviorSubject<bool> _isOccupiedSubject;
@@ -62,6 +68,7 @@ public class LivingRoomPresenceService : ILivingRoomPresenceService, IDisposable
 
         var anchorChanges = _entities.BinarySensor.WoonkamerMotion.StateChanges().Select(_ => Unit.Default)
                 .Merge(_entities.MediaPlayer.LivingRoomTv.StateChanges().Select(_ => Unit.Default))
+                .Merge(_entities.MediaPlayer.GoogleTvStreamer.StateChanges().Select(_ => Unit.Default))
             .Select(_ => HasActiveAnchor())
             .DistinctUntilChanged();
 
@@ -121,8 +128,10 @@ public class LivingRoomPresenceService : ILivingRoomPresenceService, IDisposable
     private bool IsMotionDetected() => _entities.BinarySensor.WoonkamerMotion.IsOn();
 
     private bool IsTvActive() =>
-        _entities.MediaPlayer.LivingRoomTv.State is { } state
-        && ActiveTvStates.Contains(state, StringComparer.OrdinalIgnoreCase);
+        (_entities.MediaPlayer.LivingRoomTv.State is { } state
+         && ActiveTvStates.Contains(state, StringComparer.OrdinalIgnoreCase))
+        || (_entities.MediaPlayer.GoogleTvStreamer.State is { } streamerState
+            && ActiveStreamerStates.Contains(streamerState, StringComparer.OrdinalIgnoreCase));
 
     public void Dispose()
     {

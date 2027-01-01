@@ -759,5 +759,17 @@ public class SleepManagerTests
         ctx.VerifyCallService("input_boolean", "turn_off", "sleepingvincent", times: 1);
         ctx.VerifyCallService("input_boolean", "turn_off", "sleepingcarleen", times: 0);
     }
+
+    [Fact]
+    public void VincentSleeping_StopsGoogleTvStreamer_WhenPlayingOrPaused()
+    {
+        var ctx = SetupContext();
+        ctx.HaContext.GetState("media_player.google_tv_streamer").Returns(new EntityState { State = "paused" });
+        ctx.InitApp<SleepManager>();
+
+        ctx.ChangeStateFor("input_boolean.sleepingvincent").FromState("off").ToState("on");
+
+        ctx.VerifyCallService("media_player", "turn_off", "google_tv_streamer", times: 1);
+    }
 }
 

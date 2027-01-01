@@ -26,6 +26,20 @@ sections:
         icon: mdi:television
       - !include ../cards/bron_google_tv.yaml
       - !include ../cards/bron_alles_uit.yaml
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: media_player.google_tv_streamer
+            state:
+              - playing
+              - paused
+        card:
+          type: custom:bubble-card
+          card_type: media-player
+          entity: media_player.google_tv_streamer
+          name: Google TV
+          icon: mdi:television-play
+          cover_background: true
       # Alleen als de tv aan staat: de aan-knop van deze kaart werkt niet (de Samsung kan niet aan via Home Assistant)
       - type: conditional
         conditions:
@@ -51,7 +65,7 @@ sections:
               type: custom:universal-remote-card
               platform: Android TV
               remote_id: remote.tv_in_woonkamer
-              media_player_id: media_player.tv_in_woonkamer_2
+              media_player_id: media_player.google_tv_streamer
               rows:
                 - - power
                   - back
@@ -76,6 +90,70 @@ sections:
                 - - volume_buttons
                 - - channel_down
                   - channel_up
+      - type: heading
+        heading: Apps op Google TV
+        heading_style: subtitle
+        icon: mdi:apps
+      - type: custom:button-card
+        template: google_tv_app
+        name: Netflix
+        icon: mdi:netflix
+        variables:
+          app_id: com.netflix.ninja
+          accent: "#e50914"
+          color: 229, 9, 20
+        grid_options:
+          columns: 4
+      - type: custom:button-card
+        template: google_tv_app
+        name: YouTube
+        icon: mdi:youtube
+        variables:
+          app_id: com.google.android.youtube.tv
+          accent: "#ff4444"
+          color: 255, 68, 68
+        grid_options:
+          columns: 4
+      - type: custom:button-card
+        template: google_tv_app
+        name: Disney+
+        icon: mdi:movie-open-star
+        variables:
+          app_id: com.disney.disneyplus
+          accent: "#38bdf8"
+          color: 56, 189, 248
+        grid_options:
+          columns: 4
+      - type: custom:button-card
+        template: google_tv_app
+        name: Jellyfin
+        icon: mdi:filmstrip-box-multiple
+        variables:
+          app_id: org.jellyfin.androidtv
+          accent: "#a78bfa"
+          color: 167, 139, 250
+        grid_options:
+          columns: 4
+      - type: custom:button-card
+        template: google_tv_app
+        name: HBO Max
+        icon: mdi:television-shimmer
+        variables:
+          app_id: com.wbd.hbomax
+          accent: "#8b5cf6"
+          color: 139, 92, 246
+        grid_options:
+          columns: 4
+      - type: custom:button-card
+        template: google_tv_app
+        name: NLZIET
+        icon: mdi:television-classic
+        variables:
+          app_id: nl.nlziet
+          accent: "#fb923c"
+          color: 251, 146, 60
+        grid_options:
+          columns: 4
 
   # Ambilight (Overscan)
   - type: grid

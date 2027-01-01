@@ -168,4 +168,35 @@ public class LivingRoomPresenceServiceTests
         service.IsOccupied.Should().BeTrue();
         changes.Should().BeEmpty("replaying the startup state would switch lights right after a restart");
     }
+
+    [Fact]
+    public void Room_StaysOccupied_WhenMotionStops_ButGoogleTvStreamerIsPlayingOrPaused()
+    {
+        using var ctx = Arrange(motionState: "on", tvState: "off");
+        ctx.WithEntityState("media_player.google_tv_streamer", "playing");
+        var service = ctx.LivingRoomPresenceService;
+        var changes = Record(service);
+
+        ChangeState(ctx, Motion, "on", "off");
+        AdvanceMinutes(ctx, GracePeriod.TotalMinutes * 2);
+
+        service.IsOccupied.Should().BeTrue("the Google TV Streamer is still active");
+        changes.Should().BeEmpty();
+
+        ChangeState(ctx, "media_player.google_tv_streamer", "playing", "paused");
+        AdvanceMinutes(ctx, GracePeriod.TotalMinutes * 2);
+
+        service.IsOccupied.Should().BeTrue("pausing a film still keeps the living room occupied");
+    }
+
+    [Fact]
+    public void Room_IsNotOccupied_WhenGoogleTvStreamerIsMerelyIdle()
+    {
+        using var ctx = Arrange(motionState: "off", tvState: "off");
+        var service = ctx.LivingRoomPresenceService;
+
+        ChangeState(ctx, "media_player.google_tv_streamer", "off", "idle");
+
+        service.IsOccupied.Should().BeFalse("an idle Google TV Streamer means nobody is watching");
+    }
 }
