@@ -53,9 +53,9 @@ sections:
             // Hoogste pollensoort uit alle plantensensoren (en gras/onkruid als die er zijn)
             const names = { gras: 'gras', onkruid: 'onkruid', grassen: 'grassen', berk: 'berk', els: 'els', es: 'es', eik: 'eik',
               hazelaar: 'hazelaar', olijfboom: 'olijfboom', pijnboom: 'pijnboom', cottonwood: 'populier', ambrosia: 'ambrosia', bijvoet: 'bijvoet' };
-            const pollen = Object.entries(states)
-              .filter(([id]) => /^sensor\.thuis_(planten|pollentypen)_52_035_53_/.test(id))
-              .map(([id, st]) => [names[id.split('_').pop()], Math.round(parseFloat(st.state))])
+            const pollen = Object.keys(states)
+              .filter(id => /^sensor\.thuis_(planten|pollentypen)_52_035_53_/.test(id))
+              .map(id => [names[id.split('_').pop()], Math.round(parseFloat(states[id].state))])
               .filter(([n, v]) => n && v >= 2).sort((a, b) => b[1] - a[1])[0];
             if (pollen) parts.push(`pollen: ${levels[pollen[1]]} ${pollen[0]}`);
             const uv = num('sensor.current_uv_index');

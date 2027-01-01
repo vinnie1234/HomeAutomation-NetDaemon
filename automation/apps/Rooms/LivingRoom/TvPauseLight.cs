@@ -7,10 +7,11 @@ using Microsoft.Extensions.Options;
 namespace Automation.apps.Rooms.LivingRoom;
 
 /// <summary>
-/// Pausing a film on the living room TV puts the pendant lamp on, playing it again puts the lamp out. This works for Jellyfin (the player of
-/// every Jellyfin user that plays on "Tv in Woonkamer", whoever is logged in) and for other apps that report playing and paused on the
-/// TV itself (the Cast entity of the TV). A pause is only counted after <see cref="PauseDelay"/>: skipping and buffering pause for a moment.
-/// Playing always puts the lamp out.
+/// Pausing a film or video on the living room TV puts the pendant lamp on, playing it again puts the lamp out. This works for:
+/// - Jellyfin (every Jellyfin user playing on "Tv in Woonkamer", whoever is logged in)
+/// - Google Cast on the living room TV (<see cref="CastEntity"/>)
+/// - Google TV playback entities on the living room TV (e.g. Android TV HA Bridge / ADB reporting playing and paused for Netflix, Disney+, YouTube, etc.)
+/// A pause is only counted after <see cref="PauseDelay"/>: skipping and buffering pause for a moment. Playing always puts the lamp out.
 /// </summary>
 [NetDaemonApp(Id = nameof(TvPauseLight))]
 public class TvPauseLight : BaseApp
@@ -18,7 +19,11 @@ public class TvPauseLight : BaseApp
     /// <summary>The name Jellyfin gives the TV in the living room.</summary>
     public const string JellyfinDevice = "Tv in Woonkamer";
 
-    public const string CastEntity = "media_player.tv_in_woonkamer_2";
+    /// <summary>The Google Cast entity of the living room Google TV Streamer.</summary>
+    public const string CastEntity = "media_player.tv_in_woonkamer";
+
+    /// <summary>The Android TV Remote entity of the living room Google TV Streamer.</summary>
+    public const string RemoteEntity = "media_player.tv_in_woonkamer_2";
 
     /// <summary>The Jellyfin players of the users (JellyHA).</summary>
     public static readonly string[] JellyfinPlayers =
@@ -50,13 +55,58 @@ public class TvPauseLight : BaseApp
                 .Where(x => OnTheLivingRoomTv(x.New?.AttributesJson))
                 .Subscribe(x => Changed(x.New?.State));
 
-        new Entity(HaContext, CastEntity).StateChanges().Subscribe(x => Changed(x.New?.State));
+        HaContext.StateAllChanges()
+            .Where(x => x.Old?.State != x.New?.State && IsLivingRoomGoogleTvPlayback(x.Entity.EntityId, x.New))
+            .Subscribe(x => Changed(x.New?.State));
     }
 
     private static bool OnTheLivingRoomTv(JsonElement? attributes) =>
         attributes is { ValueKind: JsonValueKind.Object } a &&
         a.TryGetProperty("device_name", out var name) && name.ValueKind == JsonValueKind.String &&
         string.Equals(name.GetString(), JellyfinDevice, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsLivingRoomGoogleTvPlayback(string entityId, EntityState? state)
+    {
+        if (!entityId.StartsWith("media_player.", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (entityId.EndsWith("_spotcast", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var isTarget = entityId.Equals(CastEntity, StringComparison.OrdinalIgnoreCase)
+            || entityId.Equals(RemoteEntity, StringComparison.OrdinalIgnoreCase)
+            || entityId.StartsWith("media_player.tv_in_woonkamer", StringComparison.OrdinalIgnoreCase)
+            || entityId.StartsWith("media_player.google_tv", StringComparison.OrdinalIgnoreCase)
+            || entityId.StartsWith("media_player.android_tv", StringComparison.OrdinalIgnoreCase);
+
+        if (!isTarget) return false;
+        return !IsAudioOnlyPlayback(state?.AttributesJson);
+    }
+
+    private static bool IsAudioOnlyPlayback(JsonElement? attributes)
+    {
+        if (attributes is not { ValueKind: JsonValueKind.Object } a)
+            return false;
+
+        if (a.TryGetProperty("mass_player_type", out _))
+            return true;
+        if (a.TryGetProperty("media_content_type", out var contentType) && contentType.ValueKind == JsonValueKind.String &&
+            string.Equals(contentType.GetString(), "music", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        foreach (var prop in new[] { "app_id", "app_name" })
+        {
+            if (a.TryGetProperty(prop, out var val) && val.ValueKind == JsonValueKind.String)
+            {
+                var text = val.GetString();
+                if (!string.IsNullOrEmpty(text) &&
+                    (text.Contains("spotify", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(text, "music_assistant", StringComparison.OrdinalIgnoreCase)))
+                    return true;
+            }
+        }
+
+        return false;
+    }
 
     private void Changed(string? state)
     {

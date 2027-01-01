@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Automation.apps.Rooms.LivingRoom;
 using NetDaemon.HassModel.Entities;
 using NSubstitute;
@@ -86,5 +87,77 @@ public class TvPauseLightTests
         Wait();
 
         _ctx.VerifyCallService("light", "turn_on", "hanglamp", times: 0);
+    }
+
+    private void ChangeWithAttributes(string entityId, string from, string to, object attributes)
+    {
+        var attrs = JsonSerializer.SerializeToElement(attributes);
+        _ctx.ChangeStateFor(entityId)
+            .FromHassState(new EntityState { EntityId = entityId, State = from, AttributesJson = attrs })
+            .ToHassState(new EntityState { EntityId = entityId, State = to, AttributesJson = attrs });
+        _ctx.HaContextMock.ProcessPendingOperations();
+    }
+
+    [Theory]
+    [InlineData("media_player.tv_in_woonkamer_3", "com.netflix.ninja", "Netflix")]
+    [InlineData("media_player.google_tv_streamer", "com.disney.disneyplus", "Disney+")]
+    [InlineData("media_player.android_tv_woonkamer", "com.google.android.youtube.tv", "YouTube")]
+    public void WhenGoogleTvStreamingAppPausesAndPlays_ThePendantLampSwitches(string entityId, string appId, string appName)
+    {
+        Start();
+
+        ChangeWithAttributes(entityId, "playing", "paused", new { app_id = appId, app_name = appName });
+        Wait();
+
+        _ctx.VerifyCallService("light", "turn_on", "hanglamp", times: 1);
+
+        ChangeWithAttributes(entityId, "paused", "playing", new { app_id = appId, app_name = appName });
+
+        _ctx.VerifyCallService("light", "turn_off", "hanglamp", times: 1);
+    }
+
+    [Fact]
+    public void WhenSpotifyOrMusicPlaysOnGoogleTv_NothingHappens()
+    {
+        Start();
+
+        ChangeWithAttributes(
+            TvPauseLight.CastEntity,
+            "playing",
+            "paused",
+            new { app_id = "com.spotify.tv.android", app_name = "Spotify", media_content_type = "music" });
+        Wait();
+
+        _ctx.VerifyCallService("light", "turn_on", "hanglamp", times: 0);
+    }
+
+    [Fact]
+    public void WhenSpotcastOrMusicAssistantPauses_NothingHappens()
+    {
+        Start();
+
+        _ctx.ChangeStateFor("media_player.tv_in_woonkamer_1111083559_spotcast").FromState("playing").ToState("paused");
+        ChangeWithAttributes(
+            "media_player.woonkamer_tv_in_woonkamer_2",
+            "playing",
+            "paused",
+            new { mass_player_type = "player", app_id = "music_assistant" });
+        Wait();
+
+        _ctx.VerifyCallService("light", "turn_on", "hanglamp", times: 0);
+    }
+
+    [Fact]
+    public void WhenOnlyPlaybackPositionUpdates_LampIsNotTurnedOffAgain()
+    {
+        Start();
+
+        ChangeWithAttributes(
+            "media_player.tv_in_woonkamer_3",
+            "playing",
+            "playing",
+            new { app_id = "com.netflix.ninja", media_position = 42 });
+
+        _ctx.VerifyCallService("light", "turn_off", "hanglamp", times: 0);
     }
 }

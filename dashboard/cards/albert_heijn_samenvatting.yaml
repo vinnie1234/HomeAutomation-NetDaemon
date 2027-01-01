@@ -5,18 +5,18 @@ icon: mdi:cart-outline
 variables:
   level: |
     [[[
-      const urgent = Object.entries(states)
-        .filter(([id]) => /^sensor\.albert_heijn_.+_ongelezen_berichten$/.test(id))
-        .reduce((sum, [, s]) => sum + (parseInt(s?.attributes?.urgent) || 0), 0);
+      const urgent = Object.keys(states)
+        .filter(id => /^sensor\.albert_heijn_.+_ongelezen_berichten$/.test(id))
+        .reduce((sum, id) => sum + (parseInt(states[id]?.attributes?.urgent) || 0), 0);
       return urgent > 0 ? 'warn' : 'ok';
     ]]]
 name: |
   [[[
     const week = states['sensor.albert_heijn_huishouden_bonusweek']?.state;
     const advice = parseInt(states['sensor.albert_heijn_huishouden_boodschappenadvies']?.state) || 0;
-    const urgent = Object.entries(states)
-      .filter(([id]) => /^sensor\.albert_heijn_.+_ongelezen_berichten$/.test(id))
-      .reduce((sum, [, s]) => sum + (parseInt(s?.attributes?.urgent) || 0), 0);
+    const urgent = Object.keys(states)
+      .filter(id => /^sensor\.albert_heijn_.+_ongelezen_berichten$/.test(id))
+      .reduce((sum, id) => sum + (parseInt(states[id]?.attributes?.urgent) || 0), 0);
     const parts = [];
     if (week && !['unknown', 'unavailable'].includes(week)) parts.push(`Bonusweek ${week}`);
     if (urgent > 0) parts.push(`${urgent} urgent ${urgent === 1 ? 'bericht' : 'berichten'}`);
@@ -35,10 +35,10 @@ label: |
     const saved = euro(states['sensor.albert_heijn_huishouden_bespaard_deze_maand']?.state);
     if (spent) parts.push(`deze maand ${spent} uitgegeven`);
     if (saved) parts.push(`${saved} bespaard`);
-    const openEntry = Object.entries(states).find(([id]) => /^binary_sensor\.albert_heijn_.+_favoriete_winkel_open$/.test(id));
-    if (openEntry) parts.push(openEntry[1]?.state === 'on' ? 'favoriete winkel open' : 'favoriete winkel dicht');
-    const stampsEntry = Object.entries(states).find(([id]) => /^sensor\.albert_heijn_.+_koopzegels$/.test(id));
-    const stamps = parseInt(stampsEntry?.[1]?.state);
+    const openId = Object.keys(states).find(id => /^binary_sensor\.albert_heijn_.+_favoriete_winkel_open$/.test(id));
+    if (openId) parts.push(states[openId]?.state === 'on' ? 'favoriete winkel open' : 'favoriete winkel dicht');
+    const stampsId = Object.keys(states).find(id => /^sensor\.albert_heijn_.+_koopzegels$/.test(id));
+    const stamps = parseInt(stampsId ? states[stampsId]?.state : undefined);
     if (!isNaN(stamps)) parts.push(`${stamps} koopzegels`);
     return parts.join(' · ');
   ]]]

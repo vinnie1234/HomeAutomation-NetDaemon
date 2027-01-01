@@ -204,18 +204,21 @@
   const AANKOMST_TRAINING = 10;
   const NA_UREN = 17;            // vanaf dit uur de avond ervoor laten we de wedstrijd van morgen zien
 
+  const keys = states => Object.keys(states);
+  const byPrefix = (states, prefix, pred) => keys(states).filter(id => id.startsWith(prefix)).map(id => states[id]).filter(pred);
+
   // De ANWB-route van huis naar de hockey van een persoon: sensor.anwb_route_thuis_hockey_<persoon>_*. Zonder eigen route de eerste die er is.
   const route = (states, slug) => {
     const eigen = states[`sensor.anwb_route_thuis_hockey_${slug}_reistijd`];
-    const bron = eigen ?? Object.values(states).find(x => /^sensor\.anwb_route_thuis_hockey_.*_reistijd$/.test(x.entity_id));
+    const matchId = eigen ? null : keys(states).find(id => /^sensor\.anwb_route_thuis_hockey_.*_reistijd$/.test(id));
+    const bron = eigen ?? (matchId ? states[matchId] : null);
     const min = parseFloat(bron?.state);
     if (isNaN(min)) return null;
     return { reis: min, normaal: parseFloat(bron.attributes.normal_duration_min) || min };
   };
 
   // De teams van een persoon: de sensoren van de integratie waar deze persoon aan gekoppeld is
-  const teamsVan = (states, persoonId) => Object.values(states)
-    .filter(x => x.entity_id.startsWith('sensor.union_') && x.attributes.team_id && x.attributes.person === persoonId);
+  const teamsVan = (states, persoonId) => byPrefix(states, 'sensor.union_', x => x.attributes.team_id && x.attributes.person === persoonId);
 
   // De omstandigheden van nu bij Union: de luchtvochtigheid en de KNMI-code (none, geel, oranje, rood)
   const omstandigheden = states => ({
@@ -226,7 +229,7 @@
   // opties: { persoon: 'carleen', proef: false }. proef = test: de eerstvolgende dingen van het team, ook als het niet vandaag is.
   const persoon = (states, { persoon: slug, proef = false, nu = new Date() }) => {
     let teams = teamsVan(states, `person.${slug}`);
-    if (!teams.length && proef) teams = Object.values(states).filter(x => x.entity_id.startsWith('sensor.union_') && x.attributes.team_id).slice(0, 1);
+    if (!teams.length && proef) teams = byPrefix(states, 'sensor.union_', x => x.attributes.team_id).slice(0, 1);
     if (!teams.length) return { teams: [], items: [], afgelast: [] };
     const dagStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const vandaag = dagStart(nu), morgen = vandaag + 86400000;

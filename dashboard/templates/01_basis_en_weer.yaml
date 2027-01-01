@@ -12,7 +12,7 @@ glass:
       - '--c': |
           [[[
             // De paneelachtergrond van de secties (www/stijl.js) hoort bij elke pagina met kaarten; ?v= ophogen na een wijziging van dat bestand
-            if (!window.huisStijl) { window.huisStijl = import('/local/huis/stijl.js?v=28').catch(() => null); }
+            if (!window.huisStijl) { window.huisStijl = import('/local/huis/stijl.js?v=29').catch(() => null); }
             if (variables && variables.accent) return variables.accent;
             // Date night: alles in warme roze en paarse tinten
             if (states['input_boolean.datenight']?.state === 'on') {
@@ -36,7 +36,7 @@ glass:
       - background: linear-gradient(160deg, color-mix(in srgb, var(--c) 9%, var(--huis-kaart-basis, rgba(10, 14, 32, 0.88))), var(--huis-kaart-basis, rgba(10, 14, 32, 0.88)))
       - border: 1.5px solid color-mix(in srgb, var(--c) 42%, transparent)
       - box-shadow: var(--huis-gloed, none)
-      - transition: all 0.4s ease
+      - transition: background-color 0.25s ease, border-color 0.25s ease
     img_cell:
       - border-radius: 10px
       - background: color-mix(in srgb, var(--c) 20%, transparent)
@@ -840,7 +840,7 @@ weather_hero:
         // Testen: het scenario Hockey toont de eerstvolgende van haar team, ook als het niet vandaag is.
         if (!window.huisHockey && !window.huisHockeyLaden) {
           const kaart = this;
-          window.huisHockeyLaden = import('/local/huis/hockey.js?v=17').then(() => { this._heroSky = null; kaart?.requestUpdate?.(); }).catch(() => { window.huisHockeyLaden = null; });
+          window.huisHockeyLaden = import('/local/huis/hockey.js?v=18').then(() => { this._heroSky = null; kaart?.requestUpdate?.(); }).catch(() => { window.huisHockeyLaden = null; });
         }
         const hockey = window.huisHockey ? window.huisHockey.persoon(states, { persoon: 'carleen', proef: scenario === 'hockey' }).items[0] ?? null : null;
         const sunNow = states['sun.sun'];
@@ -938,11 +938,12 @@ weather_hero:
 
         // Nacht: sterren en de maan in de juiste fase (alleen bij weinig bewolking)
         if (!day && cover < 75 && !rain && !storm) {
-          for (let i = 0; i < 80; i++) {
-            const size = 0.6 + rnd() * rnd() * 2.4;
+          for (let i = 0; i < 45; i++) {
+            const size = 0.8 + rnd() * rnd() * 2.4;
+            const op = (1 - t) * (0.45 + rnd() * 0.55);
+            const twinkle = i % 5 < 2 ? `animation:hero-twinkle ${2.2 + rnd() * 4.5}s ease-in-out ${-rnd() * 6}s infinite;` : '';
             out += `<div style="position:absolute;left:${rnd() * 100}%;top:${rnd() * 70}%;width:${size}px;height:${size}px;border-radius:50%;
-              background:#fff;opacity:${(1 - t) * (0.4 + rnd() * 0.6)};box-shadow:0 0 ${size * 2}px rgba(255,255,255,0.8);
-              animation:hero-twinkle ${2 + rnd() * 5}s ease-in-out ${-rnd() * 6}s infinite"></div>`;
+              background:#fff;opacity:${op};${twinkle}"></div>`;
           }
           const phase = states['sensor.moon_phase']?.state ?? 'full_moon';
           const lit = { new_moon: 0, waxing_crescent: 0.25, first_quarter: 0.5, waxing_gibbous: 0.75, full_moon: 1,
@@ -977,8 +978,8 @@ weather_hero:
           const sunX = Math.max(8, Math.min(92, (azimuth - 90) / 180 * 100));
           const bowLeft = sunX > 50 ? 6 : 44;
           const colors = ['#ff5a5a', '#ff9f43', '#ffd93d', '#6bd66b', '#4da3ff', '#6b5bff', '#b36bff'];
-          out += `<svg viewBox="0 0 200 110" preserveAspectRatio="none" style="position:absolute;left:${bowLeft}%;bottom:12%;width:50%;height:62%;opacity:${(0.5 * (1 - t * 0.5)).toFixed(2)};
-              filter:blur(0.6px);pointer-events:none">${colors.map((c, i) => `<path d="M${6 + i * 3.4} 110 A ${94 - i * 3.4} ${94 - i * 3.4} 0 0 1 ${194 - i * 3.4} 110" stroke="${c}" stroke-width="3.6" fill="none"/>`).join('')}</svg>`;
+          out += `<svg viewBox="0 0 200 110" preserveAspectRatio="none" style="position:absolute;left:${bowLeft}%;bottom:12%;width:50%;height:62%;opacity:${(0.45 * (1 - t * 0.5)).toFixed(2)};
+              pointer-events:none">${colors.map((c, i) => `<path d="M${6 + i * 3.4} 110 A ${94 - i * 3.4} ${94 - i * 3.4} 0 0 1 ${194 - i * 3.4} 110" stroke="${c}" stroke-width="4" fill="none"/>`).join('')}</svg>`;
         }
 
         // Wolken: echte wolkenafbeeldingen (www/clouds, gemaakt met tools/generate_clouds.py), getint per weer.
@@ -997,30 +998,32 @@ weather_hero:
         // oude 404 in de browsercache (HA laat /local 31 dagen bewaren, ook als het bestand er toen nog niet was); ophogen bij nieuwe plaatjes
         const retry = `this.style.visibility='hidden';const n=+(this.dataset.tries||0);if(n<20){this.dataset.tries=n+1;`
           + `setTimeout(()=>{this.src=this.src.split('?')[0]+'?r='+Date.now()},15000)}`;
-        const sprite = (file, x, y, width, opacity, blur, duration) =>
+        const sprite = (file, x, y, width, opacity, duration) =>
           `<img src="/local/huis/clouds/${file}.webp?v=2" onerror="${retry}" onload="this.style.visibility=''" style="position:absolute;left:${x}%;top:${y}%;width:${width}px;
-            opacity:${opacity};filter:${tint || 'none'}${blur ? ` blur(${blur}px)` : ''};pointer-events:none;
+            opacity:${opacity};pointer-events:none;will-change:transform;backface-visibility:hidden;
             animation:hero-drift ${duration}s ease-in-out ${clockDelay(rnd(), duration)}s infinite alternate">`;
+        out += `<div style="position:absolute;inset:0;pointer-events:none;${tint ? `filter:${tint};` : ''}">`;
         if (t > 0.55) {
           const deck = Math.min(1, (t - 0.45) * 1.8);
           for (let i = 0; i < 3; i++) {
-            out += sprite(`stratus_${(i % 2) + 1}`, -35 + i * 42, -28 + rnd() * 22, 1200, (deck * 0.95).toFixed(2), 0, speed * 2.5);
+            out += sprite(`stratus_${(i % 2) + 1}`, -35 + i * 42, -28 + rnd() * 22, 1200, (deck * 0.95).toFixed(2), speed * 2.5);
           }
         }
         const count = Math.min(9, Math.round(cover / 11));
         const layers = [
-          { share: 0.4, width: 300, opacity: day ? 0.8 : 0.7, blur: 1.2, top: [-2, 28], speed: speed * 1.6 },
-          { share: 0.35, width: 470, opacity: 0.92, blur: 0.4, top: [-12, 30], speed: speed * 1.25 },
-          { share: 0.25, width: 680, opacity: 1, blur: 0, top: [-22, 22], speed }
+          { share: 0.4, width: 300, opacity: day ? 0.8 : 0.7, top: [-2, 28], speed: speed * 1.6 },
+          { share: 0.35, width: 470, opacity: 0.92, top: [-12, 30], speed: speed * 1.25 },
+          { share: 0.25, width: 680, opacity: 1, top: [-22, 22], speed }
         ];
         for (const layer of layers) {
           const n = Math.round(count * layer.share);
           for (let i = 0; i < n; i++) {
             const x = -20 + (i + rnd() * 0.8) / Math.max(1, n) * 100;
             const y = layer.top[0] + rnd() * (layer.top[1] - layer.top[0]);
-            out += sprite(`cumulus_${1 + Math.floor(rnd() * 5)}`, x, y, layer.width * (0.85 + rnd() * 0.3), layer.opacity, layer.blur, layer.speed + rnd() * 20);
+            out += sprite(`cumulus_${1 + Math.floor(rnd() * 5)}`, x, y, layer.width * (0.85 + rnd() * 0.3), layer.opacity, layer.speed + rnd() * 20);
           }
         }
+        out += `</div>`;
 
         // Vliegtuigen in de buurt (Flightradar24, sensor.flightradar24_current_in_area): ze vliegen over in hun richting,
         // hoe hoger hoe kleiner en hoger in de lucht, met het vluchtnummer en waar ze vandaan komen en heen gaan
@@ -1033,10 +1036,9 @@ weather_hero:
           const duration = 30 + i * 7;
           const route = [f.airport_origin_city, f.airport_destination_city].filter(Boolean).join(' → ');
           const label = [f.flight_number || f.callsign, route].filter(Boolean).join(' · ');
-          out += `<div style="position:absolute;top:${top}%;left:-18%;pointer-events:none;z-index:1;
+          out += `<div style="position:absolute;top:${top}%;left:-18%;pointer-events:none;z-index:1;will-change:transform;backface-visibility:hidden;
               animation:hero-plane ${duration}s linear ${clockDelay(i * 0.37, duration / 2)}s infinite${eastward ? '' : ' reverse'}">
-              <svg viewBox="0 0 64 22" style="width:${size}px;height:${size * 0.34}px;overflow:visible;${eastward ? '' : 'transform:scaleX(-1);'}
-                  filter:drop-shadow(0 1px 2px rgba(0,0,0,0.3))">
+              <svg viewBox="0 0 64 22" style="width:${size}px;height:${size * 0.34}px;overflow:visible;${eastward ? '' : 'transform:scaleX(-1);'}">
                 ${day ? '<path d="M-60 11 L4 11" stroke="url(#hero-trail)" stroke-width="2.4" stroke-linecap="round"/>' : ''}
                 <defs><linearGradient id="hero-trail"><stop offset="0" stop-color="rgba(255,255,255,0)"/><stop offset="1" stop-color="rgba(255,255,255,0.75)"/></linearGradient></defs>
                 <path d="M6 9 L2 1 L8 1 L16 9 Z" fill="#1d4ed8"/>
@@ -1053,28 +1055,31 @@ weather_hero:
         // Gouden uur: warm licht van de kant waar de zon staat valt over de wolken
         if (golden > 0 && day) {
           const sx = Math.max(5, Math.min(95, (azimuth - 90) / 180 * 100));
-          out += `<div style="position:absolute;inset:0;mix-blend-mode:soft-light;
-            background:radial-gradient(ellipse 70% 90% at ${sx}% 100%, rgba(255,150,80,${(0.75 * golden).toFixed(2)}) 0%, rgba(255,120,150,${(0.35 * golden).toFixed(2)}) 45%, transparent 75%)"></div>`;
+          out += `<div style="position:absolute;inset:0;
+            background:radial-gradient(ellipse 70% 90% at ${sx}% 100%, rgba(255,150,80,${(0.42 * golden).toFixed(2)}) 0%, rgba(255,120,150,${(0.20 * golden).toFixed(2)}) 45%, transparent 75%)"></div>`;
         }
 
         // Regen: twee lagen, schuin met de wind
         if (rain) {
           const tilt = Math.min(25, windSpeed * 2);
-          const drops = w === 'pouring' ? 160 : 90;
+          const drops = w === 'pouring' ? 85 : 50;
           out += `<div style="position:absolute;inset:-20%;transform:rotate(${tilt}deg)">`;
           for (let i = 0; i < drops; i++) {
             const front = rnd() > 0.6;
             out += `<div style="position:absolute;left:${rnd() * 100}%;top:-40px;width:${front ? 1.6 : 1}px;height:${front ? 22 + rnd() * 10 : 12 + rnd() * 8}px;
-              background:linear-gradient(transparent, rgba(210,225,255,${front ? 0.7 : 0.35}));
+              background:linear-gradient(transparent, rgba(210,225,255,${front ? 0.72 : 0.38}));
               animation:hero-rain ${(front ? 0.45 : 0.75) + rnd() * 0.3}s linear ${-rnd() * 2}s infinite"></div>`;
           }
           out += `</div>`;
         }
         if (snow) {
-          for (let i = 0; i < 70; i++) {
+          for (let i = 0; i < 42; i++) {
             const size = 2 + rnd() * 5;
+            const bg = size > 5
+              ? 'radial-gradient(circle, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.4) 55%, transparent 100%)'
+              : 'rgba(255,255,255,0.9)';
             out += `<div style="position:absolute;left:${rnd() * 100}%;top:-20px;width:${size}px;height:${size}px;border-radius:50%;
-              background:rgba(255,255,255,0.9);filter:blur(${size > 5 ? 1.5 : 0}px);
+              background:${bg};
               animation:hero-snow ${5 + rnd() * 6}s linear ${-rnd() * 10}s infinite"></div>`;
           }
         }
@@ -1082,16 +1087,19 @@ weather_hero:
         if (mist > 0.15) {
           const banks = Math.round(2 + mist * 4);
           for (let i = 0; i < banks; i++) {
-            out += `<div style="position:absolute;left:-20%;width:140%;top:${34 + i * (40 / banks)}%;height:${60 + mist * 50}px;border-radius:50px;
-              background:rgba(${day ? '232,236,242' : '120,130,150'},${(0.1 + mist * 0.28).toFixed(2)});filter:blur(${16 + mist * 8}px);animation:hero-fog ${16 + i * 5}s ease-in-out infinite alternate"></div>`;
+            const col = day ? '232,236,242' : '120,130,150';
+            const a = (0.12 + mist * 0.3).toFixed(2);
+            out += `<div style="position:absolute;left:-20%;width:140%;top:${32 + i * (40 / banks)}%;height:${80 + mist * 60}px;border-radius:50%;
+              background:radial-gradient(ellipse 60% 48% at 50% 50%, rgba(${col},${a}) 0%, rgba(${col},${(a * 0.55).toFixed(2)}) 55%, transparent 100%);
+              will-change:transform;animation:hero-fog ${16 + i * 5}s ease-in-out infinite alternate"></div>`;
           }
         }
         // Hagel: witte ijskorrels die snel en schuin vallen
         if (hail) {
-          for (let i = 0; i < 70; i++) {
-            const size = 2 + rnd() * 3;
+          for (let i = 0; i < 42; i++) {
+            const size = 2.2 + rnd() * 3;
             out += `<div style="position:absolute;left:${rnd() * 110}%;top:-30px;width:${size}px;height:${size}px;border-radius:50%;background:#f4f9ff;
-              box-shadow:0 0 3px rgba(255,255,255,0.8);animation:hero-hail ${0.45 + rnd() * 0.3}s linear ${-rnd() * 2}s infinite"></div>`;
+              animation:hero-hail ${0.45 + rnd() * 0.3}s linear ${-rnd() * 2}s infinite"></div>`;
           }
         }
         // Harde wind: lange strepen die er snel doorheen waaien
@@ -1104,25 +1112,26 @@ weather_hero:
         }
         // Vorst: het gras glinstert
         if (frosty && day !== undefined) {
-          for (let i = 0; i < 46; i++) {
-            const size = 1 + rnd() * 2.2;
+          for (let i = 0; i < 32; i++) {
+            const size = 1.2 + rnd() * 2.2;
             out += `<div style="position:absolute;left:${rnd() * 100}%;top:${50 + rnd() * 30}%;width:${size}px;height:${size}px;border-radius:50%;background:#e8f4ff;
-              box-shadow:0 0 ${size * 2.5}px rgba(210,235,255,0.9);animation:hero-twinkle ${1.2 + rnd() * 2.5}s ease-in-out ${-rnd() * 4}s infinite"></div>`;
+              animation:hero-twinkle ${1.2 + rnd() * 2.5}s ease-in-out ${-rnd() * 4}s infinite"></div>`;
           }
         }
         // Hitte: een warme gloed en trillende lucht boven de grond
         if (hotDay && day) {
           out += `<div style="position:absolute;inset:0;background:linear-gradient(0deg, rgba(255,160,70,0.28) 0%, rgba(255,190,110,0.1) 45%, transparent 70%);pointer-events:none"></div>`;
           for (let i = 0; i < 3; i++) {
-            out += `<div style="position:absolute;left:0;right:0;bottom:${20 + i * 5}%;height:14px;background:linear-gradient(90deg, transparent, rgba(255,230,190,0.35), transparent);
-              filter:blur(5px);animation:hero-shimmer ${1.6 + i * 0.5}s ease-in-out ${-i * 0.4}s infinite"></div>`;
+            out += `<div style="position:absolute;left:0;right:0;bottom:${19 + i * 5}%;height:18px;background:radial-gradient(ellipse at center, rgba(255,230,190,0.34) 0%, transparent 72%);
+              animation:hero-shimmer ${1.6 + i * 0.5}s ease-in-out ${-i * 0.4}s infinite"></div>`;
           }
         }
         if (storm) {
           out += `<div style="position:absolute;inset:0;background:#e8eeff;animation:hero-flash 8s linear infinite"></div>
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;left:58%;top:10%;width:56px;height:62%;
-              animation:hero-flash 8s linear infinite;filter:drop-shadow(0 0 8px #cfe0ff)">
-              <polyline points="50,0 38,38 55,40 35,100" fill="none" stroke="#f4f8ff" stroke-width="3"/>
+              animation:hero-flash 8s linear infinite">
+              <polyline points="50,0 38,38 55,40 35,100" fill="none" stroke="rgba(207,224,255,0.45)" stroke-width="7" stroke-linejoin="round"/>
+              <polyline points="50,0 38,38 55,40 35,100" fill="none" stroke="#f4f8ff" stroke-width="2.8" stroke-linejoin="round"/>
             </svg>`;
         }
 
@@ -1291,8 +1300,8 @@ weather_hero:
           let notes = '';
           if (music || vacuum) (vacuum && !music ? ['✦', '✧', '✦', '✧'] : ['♪', '♫', '♪', '♬']).forEach((n, i) => {
             notes += `<text x="${4 + (i % 2) * 2.5}" y="10" font-size="${4.8 + (i % 2) * 0.8}" font-weight="700" fill="${['#ffe08a', '#a7f3d0', '#c4b5fd', '#fda4af'][i]}"
-                style="transform-box:fill-box;transform-origin:center;animation:hero-note 3.2s ease-out ${(-i * 0.8).toFixed(1)}s infinite;
-                filter:drop-shadow(0 0 0.6px rgba(0,0,0,0.8)) drop-shadow(0 0 2px rgba(0,0,0,0.35))">${n}</text>`;
+                stroke="rgba(0,0,0,0.55)" stroke-width="0.35" paint-order="stroke"
+                style="transform-box:fill-box;transform-origin:center;animation:hero-note 3.2s ease-out ${(-i * 0.8).toFixed(1)}s infinite">${n}</text>`;
           });
           // ---- Stroom: zonnepanelen op het dak, elektriciteitspalen met de draad naar het huis, en waar de stroom nu vandaan komt ----
           // Net: sensor van de P1-meter (plus = van het net, min = terug naar het net). Zon: de meter van de zonnepanelen (sensor.zonnepanelen_meter_vermogen, geeft min bij opwek).
@@ -1317,7 +1326,7 @@ weather_hero:
           const dotSeconds = Math.max(5, 14 - Math.abs(gridW || 0) / 300).toFixed(1);
           let dots = '';
           if (importing || exporting) for (let i = 0; i < dotCount; i++)
-            dots += `<circle r="0.55" fill="${flowColor}" style="filter:drop-shadow(0 0 0.7px ${flowColor})"><animateMotion dur="${dotSeconds}s" begin="${(-i * dotSeconds / dotCount).toFixed(2)}s"
+            dots += `<circle r="0.65" fill="${flowColor}"><animateMotion dur="${dotSeconds}s" begin="${(-i * dotSeconds / dotCount).toFixed(2)}s"
               repeatCount="indefinite" keyPoints="${importing ? '0;1' : '1;0'}" keyTimes="0;1" calcMode="linear"><mpath href="#hero-stroomdraad"/></animateMotion></circle>`;
           const label = (lx, ly, text, color) => `<text x="${lx}" y="${ly}" font-size="3.3" font-weight="700" text-anchor="middle" fill="${color}"
               stroke="rgba(10,14,24,0.7)" stroke-width="0.55" paint-order="stroke" stroke-linejoin="round">${text}</text>`;
@@ -1336,19 +1345,18 @@ weather_hero:
                     <path d="M2 11 L12 3 L22 11 Z" fill="${night('rgb(120,48,40)')}"/>${panels}
                     ${wintry ? `<path d="M2 11 L12 3 L22 11 L20.5 11 L12 4.6 L3.5 11 Z" fill="${snowCap}"/>` : ''}
                     <rect x="4" y="11" width="16" height="11" fill="${night('rgb(168,140,112)')}"/>
-                    <rect x="7" y="14" width="4" height="4" fill="${glow}" style="${day || !lit ? '' : 'filter:drop-shadow(0 0 3px #ffcf73)'}"/>
+                    <rect x="7" y="14" width="4" height="4" fill="${glow}"/>
                     ${vacuum ? `<clipPath id="jaap-window"><rect x="7" y="14" width="4" height="4"/></clipPath>
                       <g clip-path="url(#jaap-window)"><g style="animation:hero-jaap 2.6s ease-in-out infinite alternate"><ellipse cx="8.5" cy="17.3" rx="1" ry="0.45" fill="#2b2d35"/>
                       <ellipse cx="8.5" cy="17.15" rx="0.75" ry="0.25" fill="none" stroke="#7ee787" stroke-width="0.16" style="animation:hero-twinkle 1s ease-in-out infinite"/></g></g>
                       <rect x="7" y="14" width="4" height="4" fill="none" stroke="#7ee787" stroke-width="0.25" style="animation:hero-twinkle 1.6s ease-in-out infinite"/>` : ''}
-                    ${tv ? `<rect x="7" y="14" width="4" height="4" style="animation:hero-tv 2.6s steps(6) infinite;opacity:${day ? 0.75 : 0.95};
-                      filter:drop-shadow(0 0 ${day ? 1.5 : 3}px #6fa8ff)"/>` : ''}
+                    ${tv ? `<rect x="7" y="14" width="4" height="4" style="animation:hero-tv 2.6s steps(6) infinite;opacity:${day ? 0.75 : 0.95}"/>` : ''}
                     ${tree ? `<clipPath id="tree-window"><rect x="7" y="14" width="4" height="4"/></clipPath>
                       <g clip-path="url(#tree-window)"><rect x="8.8" y="17.5" width="0.4" height="0.6" fill="${night('rgb(96,64,46)')}"/>
                       ${['9,14.2 8,15.8 10,15.8', '9,15 7.7,16.9 10.3,16.9', '9,15.9 7.4,17.9 10.6,17.9'].map(points => `<polygon points="${points}" fill="${night('rgb(34,100,66)')}"/>`).join('')}
-                      ${tree === 'on' ? `<circle cx="9" cy="14.3" r="0.35" fill="#ffd166" style="filter:drop-shadow(0 0 0.6px #ffd166)"/>
-                        ${[[8.6, 15.4], [9.5, 15.6], [8.2, 16.5], [9, 16.4], [9.9, 16.7], [7.9, 17.5], [8.7, 17.4], [9.6, 17.5], [10.3, 17.6]].map(([lx, ly], i) => `<circle cx="${lx}" cy="${ly}" r="0.26"
-                          fill="${['#ff5a5a', '#ffd166', '#7ee787', '#7aa2ff'][i % 4]}" style="animation:hero-twinkle ${1.2 + (i % 3) * 0.4}s ease-in-out ${-i * 0.3}s infinite;filter:drop-shadow(0 0 0.5px currentColor)"/>`).join('')}` : ''}</g>` : ''}
+                      ${tree === 'on' ? `<circle cx="9" cy="14.3" r="0.42" fill="#ffd166"/>
+                        ${[[8.6, 15.4], [9.5, 15.6], [8.2, 16.5], [9, 16.4], [9.9, 16.7], [7.9, 17.5], [8.7, 17.4], [9.6, 17.5], [10.3, 17.6]].map(([lx, ly], i) => `<circle cx="${lx}" cy="${ly}" r="0.32"
+                          fill="${['#ff5a5a', '#ffd166', '#7ee787', '#7aa2ff'][i % 4]}" style="animation:hero-twinkle ${1.2 + (i % 3) * 0.4}s ease-in-out ${-i * 0.3}s infinite"/>`).join('')}` : ''}</g>` : ''}
                     ${airing ? `<path d="M7.2 14 Q4.4 15.4 5.2 18.6 Q6.6 17.6 8.2 18.2 Q7.8 16.2 9.6 14 Z" fill="rgba(255,255,255,0.92)"
                       style="transform-box:view-box;transform-origin:8px 14px;animation:hero-curtain 2.2s ease-in-out infinite"/>` : ''}
                     ${curtains ? `<path d="M7 14 H9.1 Q8.6 16 9 18 H7 Z" fill="${night('rgb(150,60,70)')}"/><path d="M11 14 H8.9 Q9.4 16 9 18 H11 Z" fill="${night('rgb(130,50,62)')}"/>
@@ -1489,10 +1497,13 @@ weather_hero:
             </svg>${bulbs}${bows}`;
           // Zachte sneeuwval (behalve bij regen)
           if (!rain && !storm) {
-            for (let i = 0; i < 45; i++) {
-              const size = 2 + rnd() * 3.5;
+            for (let i = 0; i < 28; i++) {
+              const size = 2.2 + rnd() * 3.5;
+              const bg = size > 4.5
+                ? 'radial-gradient(circle, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.4) 55%, transparent 100%)'
+                : 'rgba(255,255,255,0.92)';
               festive += `<div style="position:absolute;left:${rnd() * 100}%;top:-20px;width:${size}px;height:${size}px;border-radius:50%;
-                background:rgba(255,255,255,0.9);filter:blur(${size > 4.5 ? 1 : 0}px);animation:hero-snow ${8 + rnd() * 7}s linear ${-rnd() * 14}s infinite"></div>`;
+                background:${bg};animation:hero-snow ${8 + rnd() * 7}s linear ${-rnd() * 14}s infinite"></div>`;
             }
           }
           // 's Nachts: de arreslee voor de maan langs, naar rechts: de rendieren voorop (de voorste met een rode neus) en kijkend naar voren,
@@ -1505,7 +1516,7 @@ weather_hero:
                 <path d="M18.2 5.6 Q20.4 9 19.2 12.6" stroke="#c1121f" stroke-width="1.3" stroke-linecap="round" fill="none"/><circle cx="19.5" cy="11.4" r="1" fill="#ffd166"/>
                 ${lead ? '<circle cx="28.2" cy="5.1" r="2.6" fill="rgba(255,77,77,0.35)"/><circle cx="28.2" cy="5.1" r="1.15" fill="#ff4d4d"/>' : ''}
               </g></g>`;
-            festive += `<svg viewBox="-16 -9 194 40" style="position:absolute;top:12%;left:-30%;width:270px;height:56px;animation:hero-sleigh 28s linear -6s infinite">
+            festive += `<svg viewBox="-16 -9 194 40" style="position:absolute;top:12%;left:-30%;width:270px;height:56px;will-change:transform;animation:hero-sleigh 28s linear -6s infinite">
                 <circle cx="-3" cy="14" r="1.3" fill="#ffd166" opacity="0.9"/><circle cx="-8" cy="11" r="1" fill="#ffd166" opacity="0.6"/><circle cx="-13" cy="15" r="0.8" fill="#ffd166" opacity="0.35"/><circle cx="-6" cy="18" r="0.7" fill="#ffd166" opacity="0.5"/>
                 <g transform="translate(0 3)">
                   <path d="M1 26 Q32 29.5 54 26 Q64 24 64 16.5 Q64 13.5 61.5 14.2 M16 21 L17 25.4 M36 21 L36.5 27 M50 21 L52 25.6" stroke="#e9b44c" stroke-width="1.6" stroke-linecap="round" fill="none"/>
@@ -1666,8 +1677,7 @@ weather_hero:
           festive += svgAt(fx, groundBottom(fx) - 1, 40, 70, '0 0 34 60', `
               <path d="M4 60 V2" stroke="${dim('rgb(226,232,240)')}" stroke-width="1.6"/><circle cx="4" cy="2" r="1.4" fill="#facc15"/>
               ${day ? `<g style="transform-box:view-box;transform-origin:4px ${fy}px;animation:hero-flag ${Math.max(1, 3 - windSpeed / 15).toFixed(1)}s ease-in-out infinite">
-                ${dutch ? netherlands : renswoude}</g>` : ''}`,
-            'filter:drop-shadow(0 2px 2px rgba(0,0,0,0.25))');
+                ${dutch ? netherlands : renswoude}</g>` : ''}`);
         }
 
         // Feest- en gedenkdagen: ballonnen bij de deur, vlaggetjes en confetti; hartjes bij liefde; de vlag uit bij Koningsdag
@@ -1680,7 +1690,7 @@ weather_hero:
           if (kind === 'remembrance' && !day) {
             festive += svgAt(nearHouse(4.4), groundBottom(nearHouse(4.4)) - 1.5, 14, 22, '0 0 14 22', `
                 <rect x="3" y="9" width="8" height="12" rx="1" fill="#f1f5f9"/>
-                <path d="M7 2 Q9.5 5.5 7 8.6 Q4.5 5.5 7 2 Z" fill="#ffd166" style="animation:hero-flicker 1.2s ease-in-out infinite;filter:drop-shadow(0 0 4px #ffb703)"/>`);
+                <path d="M7 2 Q9.5 5.5 7 8.6 Q4.5 5.5 7 2 Z" fill="#ffd166" style="animation:hero-flicker 1.2s ease-in-out infinite"/>`);
           }
           if (kind !== 'remembrance') {
             let balloons = '';
@@ -1693,11 +1703,11 @@ weather_hero:
                     : `<ellipse cx="${x}" cy="${y + 5}" rx="5.4" ry="6.6" fill="${c}"/><path d="M${x - 1} ${y + 11.5} L${x + 1} ${y + 11.5} L${x} ${y + 12.6} Z" fill="${c}"/>`}
                   <ellipse cx="${x - 2}" cy="${y + 3}" rx="1.4" ry="2.2" fill="rgba(255,255,255,0.45)"/></g>`;
             });
-            festive += svgAt(bx, groundBottom(bx) - 1, 70, 82, '0 0 40 47', balloons, 'filter:drop-shadow(0 2px 3px rgba(0,0,0,0.25))');
+            festive += svgAt(bx, groundBottom(bx) - 1, 70, 82, '0 0 40 47', balloons);
             if (!['kerst', 'sinterklaas', 'pasen'].includes(theme)) festive += bunting(colors);
             if (kind === 'love') for (let i = 0; i < 6; i++) {
               festive += `<div style="position:absolute;left:${homeX - 1 + (i % 3) * 1.6}%;bottom:${groundBottom(homeX) + 20}%;font-size:${12 + (i % 3) * 3}px;
-                  color:${colors[i % 3]};animation:hero-heart 4s ease-out ${-i * 0.7}s infinite;filter:drop-shadow(0 0 3px rgba(255,80,120,0.6))">♥</div>`;
+                  color:${colors[i % 3]};animation:hero-heart 4s ease-out ${-i * 0.7}s infinite">♥</div>`;
             }
             // Pixel is jarig: een taartje met een visje bij de voordeur
             if (celebration.name === 'Pixel') {
@@ -1706,8 +1716,7 @@ weather_hero:
                   <path d="M5 18 q2.5 3 5 0 q2.5 3 5 0 q2.5 3 5 0 q2.5 3 5 0" stroke="#f9a8d4" stroke-width="1.2" fill="none"/>
                   <path d="M9 12 Q14 8 19 12 Q14 16 9 12 Z M19 12 L23 9 L23 15 Z" fill="#60a5fa"/><circle cx="11.5" cy="11.4" r="0.7" fill="#1e293b"/>
                   <rect x="14.2" y="3" width="1.6" height="6" fill="#facc15"/>
-                  <path d="M15 -1 Q16.6 1.4 15 3 Q13.4 1.4 15 -1 Z" fill="#fb923c" style="animation:hero-flicker 1s ease-in-out infinite"/>`,
-                'filter:drop-shadow(0 2px 2px rgba(0,0,0,0.25))');
+                  <path d="M15 -1 Q16.6 1.4 15 3 Q13.4 1.4 15 -1 Z" fill="#fb923c" style="animation:hero-flicker 1s ease-in-out infinite"/>`);
             }
             // Confetti die naar beneden dwarrelt
             for (let i = 0; i < 26; i++) {
@@ -1721,10 +1730,9 @@ weather_hero:
           festive += svgAt(nearHouse(-10), groundBottom(nearHouse(-10)) - 1.5, 50, 34, '0 0 50 34', `
               <rect x="23.5" y="14" width="3" height="20" fill="${dim('rgb(120,84,52)')}"/>
               <rect x="2" y="2" width="46" height="14" rx="2" fill="${dim('rgb(196,150,96)')}" stroke="${dim('rgb(140,100,60)')}" stroke-width="1"/>
-              <text x="25" y="11.6" text-anchor="middle" font-size="7.4" font-weight="700" font-family="sans-serif" fill="${dim('rgb(70,40,20)')}">${sitterHome ? 'Oppas is er' : 'Op vakantie'}</text>`,
-            'filter:drop-shadow(0 2px 2px rgba(0,0,0,0.3))');
-          festive += `<div style="position:absolute;top:9%;left:-40%;pointer-events:none;animation:hero-plane 34s linear ${clockDelay(0.2, 17)}s infinite">
-              <svg viewBox="0 0 190 30" style="width:210px;height:33px;overflow:visible;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.25))">
+              <text x="25" y="11.6" text-anchor="middle" font-size="7.4" font-weight="700" font-family="sans-serif" fill="${dim('rgb(70,40,20)')}">${sitterHome ? 'Oppas is er' : 'Op vakantie'}</text>`);
+          festive += `<div style="position:absolute;top:9%;left:-40%;pointer-events:none;will-change:transform;animation:hero-plane 34s linear ${clockDelay(0.2, 17)}s infinite">
+              <svg viewBox="0 0 190 30" style="width:210px;height:33px;overflow:visible">
                 <!-- Spandoek en tekst wapperen samen -->
                 <g style="transform-box:view-box;transform-origin:120px 16px;animation:hero-flag 1.6s ease-in-out infinite">
                   <path d="M2 6 Q60 10 120 6 L120 26 Q60 22 2 26 Z" fill="#fff7ed" stroke="#fdba74" stroke-width="1"/>
@@ -1759,8 +1767,7 @@ weather_hero:
               <path d="M1 7 Q1 3 5 3 L13 3 Q17 3 17 7 L17 13 L1 13 Z" fill="${dim('rgb(30,96,64)')}"/>
               <rect x="4" y="5.6" width="10" height="1.4" rx="0.7" fill="${dim('rgb(14,54,36)')}"/>
               ${letters ? `<path d="M17 9 L17 1 L22 1 L22 4 L17 4" fill="#dc2626" stroke="#991b1b" stroke-width="0.4"/>`
-                : `<path d="M17 10 L23 10 L23 12.6 L17 12.6" fill="${dim('rgb(150,40,40)')}"/>`}`,
-            'filter:drop-shadow(0 2px 2px rgba(0,0,0,0.3))');
+                : `<path d="M17 10 L23 10 L23 12.6 L17 12.6" fill="${dim('rgb(150,40,40)')}"/>`}`);
         }
         // ---------- De fiets (Bosch eBike, Sparta): staat bij het huis zolang hij thuis is, met een groen lampje als hij laadt ----------
         if (states['device_tracker.bfe_ah1336572_location']?.state === 'home') {
@@ -1998,10 +2005,10 @@ weather_hero:
                 @keyframes ${id}-spin { ${spin} }
                 ${hazard ? `@keyframes ${id}-hazard { ${hazard} }` : ''}
               </style>
-              <div style="position:absolute;bottom:1%;left:-30%;width:0;height:0;z-index:2;pointer-events:none;
+              <div style="position:absolute;bottom:1%;left:-30%;width:0;height:0;z-index:2;pointer-events:none;will-change:transform;
                   animation:${id} ${total.toFixed(1)}s linear ${delay.toFixed(1)}s 1 both">
                 <div style="position:absolute;bottom:0;left:0;transform:translateX(-50%);width:${mobile ? 84 : 104}px;height:${mobile ? 40 : 50}px">
-                  <svg viewBox="0 0 84 40" style="width:100%;height:100%;overflow:visible;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,0.4))">
+                  <svg viewBox="0 0 84 40" style="width:100%;height:100%;overflow:visible">
                     <ellipse cx="42" cy="38.4" rx="39" ry="1.8" fill="rgba(0,0,0,0.3)"/>
                     <path d="M3 6.5 Q3 4 5.5 4 L52 4 L52 31 L3 31 Z" fill="${tone(s.body)}"/>
                     <rect x="3" y="25.5" width="49" height="3.2" fill="${tone(s.band)}"/>
@@ -2010,7 +2017,7 @@ weather_hero:
                     <path d="M56 11.2 L65.4 11.2 Q67.8 11.2 69.2 13.8 L74.6 22 L56 22 Z" fill="${tone('#a5c8e8')}"/>
                     <path d="M56 11.2 L65.4 11.2 L58.6 22 L56 22 Z" fill="rgba(255,255,255,0.28)"/>
                     <rect x="52" y="25.5" width="30" height="2.4" fill="${tone(s.band)}"/>
-                    <rect x="79" y="25.6" width="3.2" height="2.8" rx="0.6" fill="${day ? '#fde68a' : '#fff7c2'}" style="${day ? '' : 'filter:drop-shadow(0 0 3px #fff3a3)'}"/>
+                    <rect x="79" y="25.6" width="3.2" height="2.8" rx="0.6" fill="${day ? '#fde68a' : '#fff7c2'}"/>
                     <rect x="1.5" y="29" width="5" height="3" rx="1" fill="${tone('#2a2a32')}"/><rect x="79" y="29.4" width="4.5" height="2.6" rx="1" fill="${tone('#2a2a32')}"/>
                     ${wheel(17)}${wheel(66)}
                     ${hazard ? `<g style="animation:${id}-hazard ${total.toFixed(1)}s steps(1) ${delay.toFixed(1)}s 1 both">
@@ -2035,7 +2042,7 @@ weather_hero:
           }
           missed.slice(0, 3).forEach((c, i) => {
             out += `<svg viewBox="0 0 20 28" style="position:absolute;left:calc(${homeX}% + ${6 + i * 11}px);bottom:calc(${groundBottom(homeX)}% + 5px);width:15px;height:21px;
-                overflow:visible;pointer-events:none;z-index:2;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.4))">
+                overflow:visible;pointer-events:none;z-index:2">
               <g style="transform-origin:10px 0;transform-box:view-box;--swing:9deg;animation:hero-sway ${(3 + i * 0.7).toFixed(1)}s ease-in-out infinite">
                 <path d="M10 -1 L10 4" stroke="${dim('rgb(150,150,160)')}" stroke-width="1.2"/>
                 <rect x="1" y="3" width="18" height="24" rx="2" fill="${dim('rgb(255,247,237)')}" stroke="${dim('rgb(253,186,116)')}" stroke-width="1"/>
@@ -2050,7 +2057,7 @@ weather_hero:
                 <rect x="11" y="16" width="2.2" height="23" fill="${dim('rgb(120,126,138)')}"/>
                 <rect x="1" y="1" width="22" height="17" rx="2.4" fill="${dim('rgb(14,165,233)')}" stroke="${dim('rgb(255,255,255)')}" stroke-width="1"/>
                 <rect x="5.5" y="4.6" width="13" height="9.6" rx="1" fill="${box}"/><rect x="11" y="4.6" width="2" height="9.6" fill="${dim('rgb(255,255,255)')}" opacity="0.75"/>`,
-              'pointer-events:none;z-index:2;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.35))');
+              'pointer-events:none;z-index:2');
           });
         }
 
@@ -2075,8 +2082,7 @@ weather_hero:
           // Op de voorgrond (de stoep) onderaan de kaart: bomen en huizen staan hoger, op de heuvelrand, dus daar staat nooit iets voor.
           // Aan het eind van het tuinpad langs de weg.
           out += `<svg viewBox="0 0 32 40" style="position:absolute;left:calc(max(${homeX + 15}%, 250px) + ${i * 28}px);bottom:${roadH + 1.5}%;
-              width:30px;height:38px;transform:translateX(-50%);overflow:visible;pointer-events:none;opacity:${when === 'vanavond' ? 0.75 : 1};
-              filter:drop-shadow(0 2px 3px rgba(0,0,0,0.3))">${body}
+              width:30px;height:38px;transform:translateX(-50%);overflow:visible;pointer-events:none;opacity:${when === 'vanavond' ? 0.75 : 1}">${body}
               <text x="16" y="39.5" text-anchor="middle" font-size="5.5" font-family="sans-serif" fill="rgba(255,255,255,0.8)">${when}</text></svg>`;
         });
 
@@ -2227,10 +2233,9 @@ weather_hero:
               @keyframes hero-cat-walking { ${walking} }
               @keyframes hero-cat-standing { ${standing} }
             </style>
-            <div style="position:absolute;bottom:${roadH + 1}%;left:50%;width:68px;height:42px;margin-left:-34px;pointer-events:none;z-index:1;
+            <div style="position:absolute;bottom:${roadH + 1}%;left:50%;width:68px;height:42px;margin-left:-34px;pointer-events:none;z-index:1;will-change:transform;
                 animation:hero-cat-move ${total}s linear ${catDelay}s infinite${feedWindow ? `, hero-cat-hide ${(feedWindow.end - feedWindow.start).toFixed(0)}s linear ${feedWindow.start.toFixed(0)}s 1` : ''}${zoomies ? `, hero-cat-hide ${zoomiesLeftS.toFixed(0)}s linear 0s 1` : ''}">
-              <svg viewBox="0 -4 104 64" style="width:100%;height:100%;overflow:visible;animation:hero-cat-face ${total}s linear ${catDelay}s infinite;
-                  filter:drop-shadow(0 2px 2px rgba(0,0,0,0.35))${day ? '' : ' drop-shadow(0 0 3px rgba(255,255,255,0.15))'}">
+              <svg viewBox="0 -4 104 64" style="width:100%;height:100%;overflow:visible;animation:hero-cat-face ${total}s linear ${catDelay}s infinite">
                 <ellipse cx="50" cy="58.6" rx="30" ry="2.2" fill="rgba(0,0,0,0.25)"/>
                 <!-- Verre pootjes: lopen of stilstaan -->
                 <g style="animation:hero-cat-walking ${total}s linear ${catDelay}s infinite">${farLegs(false)}</g>
@@ -2266,8 +2271,7 @@ weather_hero:
             out += `<div style="position:absolute;left:${sitX}%;bottom:${groundBottom(sitX) - 1.5}%;width:30px;height:36px;margin-left:-15px;
                 pointer-events:none;z-index:1;opacity:0;
                 animation:hero-cat-show ${(feedWindow.end - feedWindow.start).toFixed(0)}s linear ${feedWindow.start.toFixed(0)}s 1">
-              <svg viewBox="0 0 40 48" style="width:100%;height:100%;overflow:visible;
-                  filter:drop-shadow(0 2px 2px rgba(0,0,0,0.35))${day ? '' : ' drop-shadow(0 0 3px rgba(255,255,255,0.15))'}">
+              <svg viewBox="0 0 40 48" style="width:100%;height:100%;overflow:visible">
                 <ellipse cx="20" cy="47" rx="14" ry="1.8" fill="rgba(0,0,0,0.25)"/>
                 <path d="M29 45 C36 45 38 39 35 33" stroke="${fur}" stroke-width="3.6" fill="none" stroke-linecap="round"
                   style="transform-origin:29px 45px;transform-box:view-box;animation:hero-cat-wag 0.6s ease-in-out infinite alternate"/>
@@ -2293,9 +2297,9 @@ weather_hero:
           const fur = day ? '#24242d' : '#1d1d26';
           out += `<div style="position:absolute;left:0;right:0;bottom:${roadH + 1}%;height:44px;pointer-events:none;z-index:2;opacity:0;
               animation:hero-cat-show ${zoomiesLeftS.toFixed(0)}s linear 0s 1">
-            <div style="position:absolute;left:0;bottom:0;width:62px;height:34px;margin-left:-31px;animation:hero-zoom 1.7s cubic-bezier(0.45,0,0.55,1) infinite alternate">
+            <div style="position:absolute;left:0;bottom:0;width:62px;height:34px;margin-left:-31px;will-change:transform;animation:hero-zoom 1.7s cubic-bezier(0.45,0,0.55,1) infinite alternate">
               <div style="width:100%;height:100%;animation:hero-zoom-hop 0.42s ease-in-out infinite">
-                <svg viewBox="0 0 80 40" style="width:100%;height:100%;overflow:visible;animation:hero-zoom-flip 3.4s steps(1) infinite;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.35))">
+                <svg viewBox="0 0 80 40" style="width:100%;height:100%;overflow:visible;animation:hero-zoom-flip 3.4s steps(1) infinite">
                   <path d="M-12 14 H-2 M-16 22 H-4 M-10 30 H0" stroke="rgba(255,255,255,0.55)" stroke-width="1.6" stroke-linecap="round"/>
                   ${[0, 1, 2].map(i => `<circle cx="${6 - i * 6}" cy="${33 - i}" r="${3 + i}" fill="rgba(235,230,220,0.7)"
                     style="transform-box:fill-box;transform-origin:center;animation:hero-zoom-puff 0.55s ease-out ${(-i * 0.18).toFixed(2)}s infinite"/>`).join('')}
@@ -2337,8 +2341,7 @@ weather_hero:
           }
           // Tussen de klok (links) en de temperatuur (rechts): meeschalend, zodat hij ook op de telefoon vrij staat
           out += `<svg viewBox="0 0 110 44" style="position:absolute;left:max(44%, 255px);bottom:${groundBottom(44) - 3}%;
-              width:clamp(120px, 16%, 200px);transform:translateX(-50%);overflow:visible;pointer-events:none;
-              filter:drop-shadow(0 3px 4px rgba(0,0,0,0.25))">` + `
+              width:clamp(120px, 16%, 200px);transform:translateX(-50%);overflow:visible;pointer-events:none">` + `
               <path d="M8 44 L8 6 M102 44 L102 6" stroke="${dim('rgb(120,90,60)')}" stroke-width="1.6" stroke-linecap="round"/>
               <path d="M8 8 Q55 13 102 8" stroke="${dim('rgb(230,230,230)')}" stroke-width="0.5" fill="none"/>
               ${piece(24, shirt(24), 0)}${piece(45, pants(45), 0.4)}${piece(64, towel(64), 0.8)}${piece(82, socks(82), 1.1)}${drips}</svg>`;
@@ -2359,14 +2362,14 @@ weather_hero:
               <path d="M15.6 25.5 Q24 24.4 32.4 25.5" stroke="rgba(255,255,255,0.22)" stroke-width="0.8" fill="none"/>`;
           out += svgAt(nearHouse(3.9), groundBottom(nearHouse(3.9)) - 2.2, 34, 40, '0 0 36 38',
             `<ellipse cx="18" cy="35.6" rx="16.5" ry="1.6" fill="rgba(0,0,0,0.22)"/>${stick(3.5, 7.5, 'rgb(255,122,156)', false)}${stick(7.2, 11, 'rgb(56,189,248)', true)}${stick(10.8, 14.4, 'rgb(250,204,21)', false)}${bag}`,
-            'pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.3))');
+            'pointer-events:none');
         }
 
         // ---------- Heerlijk weer (25° of warmer en zon): een opblaasbadje met badeend, een parasol en een strandbal ----------
         if (day && temperature >= 25 && ['sunny', 'partlycloudy'].includes(w) && cover <= 40) {
           const px = homeX + 26;
           out += `<svg viewBox="0 0 90 46" style="position:absolute;left:${px}%;bottom:${Math.max(1, groundBottom(px) - 16)}%;width:96px;height:49px;
-              transform:translateX(-50%);overflow:visible;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.25))">
+              transform:translateX(-50%);overflow:visible;pointer-events:none">
               <ellipse cx="38" cy="42" rx="34" ry="4" fill="rgba(0,0,0,0.18)"/>
               <!-- Parasol achter het badje -->
               <path d="M70 41 L66 6" stroke="#e5e7eb" stroke-width="1.6" stroke-linecap="round"/>
@@ -2472,7 +2475,7 @@ weather_hero:
         // werkte alleen met de muis. De afstand erbij zodat vegen over de kaart het niet opent.
         const labelBadge = `<div onpointerdown="this._x = event.clientX; this._y = event.clientY"
             onpointerup="if (Math.hypot(event.clientX - this._x, event.clientY - this._y) < 10) { history.pushState(null, '', '#thema'); window.dispatchEvent(new CustomEvent('location-changed')); }"
-            style="display:inline-block;padding:4px 10px;border-radius:12px;background:rgba(0,0,0,0.28);backdrop-filter:blur(6px);
+            style="display:inline-block;padding:4px 10px;border-radius:12px;background:rgba(8,12,24,0.48);
             font-size:12px;color:#fff;white-space:nowrap;cursor:pointer;pointer-events:auto">${labels[theme]}</div>`;
         let badges = '';
         if (celebration) {
@@ -2646,15 +2649,15 @@ weather_hero:
           olijfboom: 'Olijfboom', pijnboom: 'Pijnboom', cottonwood: 'Populier', ambrosia: 'Ambrosia', bijvoet: 'Bijvoet'
         };
         const pollenIcon = key => ['gras', 'grassen'].includes(key) ? 'mdi:grass' : ['onkruid', 'ambrosia', 'bijvoet'].includes(key) ? 'mdi:sprout-outline' : 'mdi:tree-outline';
-        const present = Object.entries(states)
-          .filter(([id]) => /^sensor\.thuis_(planten|pollentypen)_52_035_53_/.test(id))
-          .map(([id, st]) => ({ key: id.split('_').pop(), level: Math.round(parseFloat(st.state)) }))
+        const present = Object.keys(states)
+          .filter(id => /^sensor\.thuis_(planten|pollentypen)_52_035_53_/.test(id))
+          .map(id => ({ key: id.split('_').pop(), level: Math.round(parseFloat(states[id].state)) }))
           .filter(p => pollenNames[p.key] && p.level >= 2)  // vanaf 'Laag'; 'Zeer laag' is niet de moeite
           .map(p => ({ label: pollenNames[p.key], icon: pollenIcon(p.key), level: p.level }))
           .sort((a, b) => b.level - a.level)
           .slice(0, 3);
         const pill = p => `<div style="display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:12px;
-              background:rgba(0,0,0,0.3);backdrop-filter:blur(8px);font-size:12px;text-shadow:none">
+              background:rgba(8,12,24,0.52);font-size:12px;text-shadow:none">
               <ha-icon icon="${p.icon}" style="--mdc-icon-size:15px;color:${colors[p.level - 1]}"></ha-icon>
               <span>${p.label} · ${levels[p.level]}</span>
               <span style="display:inline-flex;gap:2px">${colors.map((c, i) =>
@@ -2740,6 +2743,7 @@ weather_hero:
         - inset: 0
         - overflow: hidden
         - pointer-events: none
+        - contain: layout style paint
       # Klok en temperatuur hangen op een breed scherm (tablet, pc) aan de bovenkant, onder het themalabel en de pillen van Vincent en Carleen:
       # onderaan botsten ze met de weg. Op een telefoon (smal) blijven ze onderaan, want daar staan de banners bovenaan.
       clock:

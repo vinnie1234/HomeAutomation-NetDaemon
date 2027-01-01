@@ -116,10 +116,11 @@ cards:
               const name = choice.replace(/\s*\([^()]*\)\s*$/, '');
               if (!name || name === 'Standaard account') return 'Geen account gekozen: Spotcast speelt op zijn standaardaccount';
               const lower = name.toLowerCase();
-              const all = Object.values(states);
-              const spotcast = all.some(s => /^sensor\.spotcast_[^_]+_spotify_profile$/.test(s.entity_id) && (s.attributes.display_name ?? '').toLowerCase() === lower);
-              const spotify = all.some(s => s.entity_id.startsWith('media_player.spotify_') && (s.attributes.friendly_name ?? '').toLowerCase() === `spotify ${lower}`);
-              const plus = all.some(s => s.entity_id.startsWith('media_player.spotifyplus_') && (s.attributes.friendly_name ?? '').toLowerCase() === `spotifyplus ${lower}`);
+              const spIds = Object.keys(states).filter(id => /^sensor\.spotcast_[^_]+_spotify_profile$/.test(id));
+              const mpIds = Object.keys(states).filter(id => /^media_player\.spotify(plus)?_/.test(id));
+              const spotcast = spIds.some(id => (states[id]?.attributes?.display_name ?? '').toLowerCase() === lower);
+              const spotify = mpIds.some(id => id.startsWith('media_player.spotify_') && (states[id]?.attributes?.friendly_name ?? '').toLowerCase() === `spotify ${lower}`);
+              const plus = mpIds.some(id => id.startsWith('media_player.spotifyplus_') && (states[id]?.attributes?.friendly_name ?? '').toLowerCase() === `spotifyplus ${lower}`);
               const mark = (ok, label) => `${label} ${ok ? '✓' : '✗'}`;
               return `${mark(spotcast, 'Spotcast')} · ${mark(spotify, 'Spotify')} · ${mark(plus, 'SpotifyPlus')}${spotcast ? '' : ' · speelt nog niet: koppel Spotcast'}`;
             ]]]
@@ -128,7 +129,7 @@ cards:
               - color: |
                   [[[
                     const name = (states['input_select.spotify_account_vincent']?.state ?? '').replace(/\s*\([^()]*\)\s*$/, '').toLowerCase();
-                    const ok = name && Object.values(states).some(s => /^sensor\.spotcast_[^_]+_spotify_profile$/.test(s.entity_id) && (s.attributes.display_name ?? '').toLowerCase() === name);
+                    const ok = name && Object.keys(states).some(id => /^sensor\.spotcast_[^_]+_spotify_profile$/.test(id) && (states[id]?.attributes?.display_name ?? '').toLowerCase() === name);
                     return ok ? '#1db954' : '#ffb060';
                   ]]]
           tap_action:

@@ -53,10 +53,16 @@ routes:
           ].filter(Boolean).join('|');
           if (!reasons) return false;
           if (window.location.pathname === '/dashboard-huis/huishouden') {
-            localStorage.setItem('huis-badge-gezien', reasons);
+            if (window._huisBadgeGezien !== reasons) {
+              window._huisBadgeGezien = reasons;
+              localStorage.setItem('huis-badge-gezien', reasons);
+            }
             return false;
           }
-          return localStorage.getItem('huis-badge-gezien') !== reasons;
+          if (window._huisBadgeGezien === undefined) {
+            window._huisBadgeGezien = localStorage.getItem('huis-badge-gezien');
+          }
+          return window._huisBadgeGezien !== reasons;
         ]]]
       color: "#ffb060"
   - url: /dashboard-huis/weer

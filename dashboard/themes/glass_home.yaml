@@ -25,18 +25,19 @@ Glass Home:
   rgb-primary-color: "122, 162, 255"
 
   # Kaarten (glas)
-  card-background-color: "rgba(12, 17, 38, 0.82)"
-  ha-card-background: "linear-gradient(160deg, rgba(34, 46, 92, 0.55), rgba(10, 14, 32, 0.88))"
+  card-background-color: "rgba(12, 17, 38, 0.88)"
+  ha-card-background: "linear-gradient(160deg, rgba(34, 46, 92, 0.60), rgba(10, 14, 32, 0.90))"
   ha-card-border-radius: "20px"
   ha-card-border-width: "1.5px"
   ha-card-border-color: "rgba(122, 162, 255, 0.28)"
   ha-card-box-shadow: "0 8px 32px rgba(0, 0, 0, 0.25)"
   ha-dialog-border-radius: "28px"
 
-  # Bubble Card
-  bubble-main-background-color: "rgba(14, 20, 44, 0.85)"
+  # Bubble Card (geen dure backdrop-filter op tablet WebView; pop-ups staan op een dichte achtergrond)
+  bubble-main-background-color: "rgba(14, 20, 44, 0.88)"
   bubble-secondary-background-color: "rgba(255, 255, 255, 0.10)"
-  bubble-pop-up-background-color: "rgba(14, 18, 30, 0.88)"
+  bubble-pop-up-background-color: "rgba(14, 18, 30, 0.94)"
+  bubble-backdrop-filter: "none"
   bubble-accent-color: "#ffb060"
   bubble-border-radius: "24px"
   bubble-button-border-radius: "20px"
@@ -50,14 +51,6 @@ Glass Home:
   chip-icon-size: "18px"
   chip-spacing: "8px"
 
-  # card-mod
-  card-mod-theme: Glass Home
-  card-mod-card: |
-    ha-card {
-      backdrop-filter: blur(20px) saturate(140%);
-      -webkit-backdrop-filter: blur(20px) saturate(140%);
-      transition: background 0.4s ease, box-shadow 0.4s ease;
-    }
   # Kolommen van een sections-pagina smaller en dichter op elkaar (standaard 320 en 32 pixels), zodat er op de tablet
   # (Galaxy Tab S6, liggend) drie naast elkaar passen in plaats van twee. Gewone themavariabelen en geen card-mod-root:
   # dit thema hangt aan de view, en card-mod-root werkt alleen voor het thema dat de gebruiker zelf gekozen heeft.

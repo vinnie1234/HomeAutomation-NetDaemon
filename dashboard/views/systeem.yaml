@@ -20,7 +20,7 @@ sections:
           level: |
             [[[
               if (states['binary_sensor.rt_ax88u_internet']?.state === 'off') return 'bad';
-              const updates = Object.entries(states).filter(([id, s]) => id.startsWith('update.') && s.state === 'on').length;
+              const updates = Object.keys(states).filter(id => id.startsWith('update.') && states[id].state === 'on').length;
               return parseInt(states['sensor.active_issues']?.state) > 0 || updates ? 'warn' : 'ok';
             ]]]
         name: |
@@ -29,7 +29,7 @@ sections:
             if (states['binary_sensor.rt_ax88u_internet']?.state === 'off') issues.push('geen internet');
             const problems = parseInt(states['sensor.active_issues']?.state) || 0;
             if (problems) issues.push(`${problems} ${problems === 1 ? 'probleem' : 'problemen'}`);
-            const updates = Object.entries(states).filter(([id, s]) => id.startsWith('update.') && s.state === 'on').length;
+            const updates = Object.keys(states).filter(id => id.startsWith('update.') && states[id].state === 'on').length;
             if (updates) issues.push(`${updates} ${updates === 1 ? 'update' : 'updates'}`);
             return issues.length ? `Aandacht nodig: ${issues.join(', ')}` : 'Alles draait goed';
           ]]]
@@ -101,19 +101,19 @@ sections:
         icon: mdi:update
         name: |
           [[[
-            const list = Object.entries(states).filter(([id, s]) => id.startsWith('update.') && s.state === 'on');
+            const list = Object.keys(states).filter(id => id.startsWith('update.') && states[id].state === 'on');
             return list.length ? `${list.length} ${list.length === 1 ? 'update' : 'updates'} beschikbaar` : 'Alles is bijgewerkt';
           ]]]
         label: |
           [[[
-            const list = Object.entries(states).filter(([id, s]) => id.startsWith('update.') && s.state === 'on').map(([id, s]) => s.attributes.title ?? s.attributes.friendly_name ?? id);
+            const list = Object.keys(states).filter(id => id.startsWith('update.') && states[id].state === 'on').map(id => { const s = states[id]; return s.attributes.title ?? s.attributes.friendly_name ?? id; });
             return list.length ? `${list.slice(0, 3).join(', ')}${list.length > 3 ? ` en ${list.length - 3} meer` : ''} · tik voor de lijst` : '';
           ]]]
         styles:
           icon:
             - color: |
                 [[[
-                  return Object.entries(states).filter(([id, s]) => id.startsWith('update.') && s.state === 'on').length ? '#ffb060' : '#4ade80';
+                  return Object.keys(states).some(id => id.startsWith('update.') && states[id].state === 'on') ? '#ffb060' : '#4ade80';
                 ]]]
         tap_action:
           action: navigate
@@ -315,7 +315,7 @@ sections:
           ]]]
         label: |
           [[[
-            const apps = Object.entries(states).filter(([id]) => id.startsWith('input_boolean.netdaemon_'));
+            const apps = Object.keys(states).filter(id => id.startsWith('input_boolean.netdaemon_')).map(id => [id, states[id]]);
             const on = apps.filter(([, s]) => s.state === 'on').length;
             const beat = new Date(states['sensor.netdaemon_mqtt_heartbeat']?.state);
             const ago = isNaN(beat) ? null : Math.max(0, Math.round((Date.now() - beat) / 60000));
@@ -339,14 +339,14 @@ sections:
         icon: mdi:lightbulb-group-outline
         name: |
           [[[
-            const all = Object.values(states).filter(s => s.entity_id.startsWith('light.') && s.attributes.dynamics !== undefined);
+            const all = Object.keys(states).filter(id => id.startsWith('light.')).map(id => states[id]).filter(s => s.attributes.dynamics !== undefined);
             const bad = all.filter(s => s.state === 'unavailable').length;
             if (all.length && bad === all.length) return 'Hue Bridge reageert niet';
             return bad ? `${bad} Hue-lampen niet bereikbaar` : 'Hue';
           ]]]
         label: |
           [[[
-            const all = Object.values(states).filter(s => s.entity_id.startsWith('light.') && s.attributes.dynamics !== undefined);
+            const all = Object.keys(states).filter(id => id.startsWith('light.')).map(id => states[id]).filter(s => s.attributes.dynamics !== undefined);
             const bad = all.filter(s => s.state === 'unavailable').length;
             return all.length ? `${all.length - bad} van ${all.length} lampen bereikbaar` : 'Geen Hue-lampen gevonden';
           ]]]
@@ -354,7 +354,7 @@ sections:
           icon:
             - color: |
                 [[[
-                  const all = Object.values(states).filter(s => s.entity_id.startsWith('light.') && s.attributes.dynamics !== undefined);
+                  const all = Object.keys(states).filter(id => id.startsWith('light.')).map(id => states[id]).filter(s => s.attributes.dynamics !== undefined);
                   const bad = all.filter(s => s.state === 'unavailable').length;
                   return all.length && bad === all.length ? '#ff6b6b' : bad ? '#ffb060' : '#4ade80';
                 ]]]
@@ -612,8 +612,10 @@ sections:
             name: Apparaten in het netwerk
             label: |
               [[[
-                const devices = Object.values(states)
-                  .filter(s => s.entity_id.startsWith('device_tracker.') && s.attributes.ip);
+                const devices = Object.keys(states)
+                  .filter(id => id.startsWith('device_tracker.'))
+                  .map(id => states[id])
+                  .filter(s => s.attributes.ip);
                 const online = devices.filter(s => s.state === 'home').length;
                 return `${online} verbonden · ${devices.length - online} offline`;
               ]]]

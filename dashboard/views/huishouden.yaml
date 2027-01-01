@@ -594,8 +594,8 @@ sections:
           ]]]
         label: |
           [[[
-            const low = Object.entries(states)
-              .filter(([id, st]) => st.attributes?.device_class === 'battery' && parseFloat(st.state) < 30).length;
+            const low = Object.keys(states)
+              .filter(id => id.startsWith('sensor.') && states[id].attributes?.device_class === 'battery' && parseFloat(states[id].state) < 30).length;
             return low ? `${low} onder 30%` : '';
           ]]]
         styles:

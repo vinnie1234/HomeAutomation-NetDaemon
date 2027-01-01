@@ -22,7 +22,11 @@
     window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
   };
 
-  const restart = () => {
+  let lastRestart = 0;
+  const restart = (throttled = false) => {
+    const now = Date.now();
+    if (throttled && now - lastRestart < 500) return;
+    lastRestart = now;
     clearTimeout(timer);
     timer = setTimeout(goHome, idleMs());
   };
@@ -44,8 +48,11 @@
   };
   applyNav();
 
-  for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'])
+  const throttledRestart = () => restart(true);
+  for (const type of ['pointerdown', 'keydown', 'touchstart'])
     window.addEventListener(type, restart, { passive: true, capture: true });
+  for (const type of ['pointermove', 'wheel', 'scroll'])
+    window.addEventListener(type, throttledRestart, { passive: true, capture: true });
   window.addEventListener('location-changed', restart);
   window.addEventListener('popstate', restart);
   restart();

@@ -10,6 +10,7 @@ const CSS = `
   .huis-achtergrond {
     position: absolute; z-index: 0; pointer-events: none; box-sizing: border-box;
     border-radius: 24px;
+    contain: strict;
     background: var(--huis-paneel-bg, radial-gradient(120% 90% at 50% 15%, rgba(30, 41, 82, 0.50), rgba(8, 12, 28, 0.50)));
     border: 1px solid var(--huis-paneel-rand, rgba(255, 255, 255, 0.08));
   }
@@ -36,11 +37,47 @@ const POPUP_CSS = `
   }
 `;
 
-function stylePopups() {
+const styledPopups = new WeakSet();
+const observedNodes = new WeakSet();
+const observedViews = new WeakSet();
+const watchedCards = new WeakSet();
+const datenightViews = new WeakSet();
+const pendingLayouts = new WeakSet();
+
+function lovelaceRoot() {
+  const ha = document.querySelector('home-assistant');
+  const main = ha?.shadowRoot?.querySelector('home-assistant-main');
+  const lovelace = main?.shadowRoot?.querySelector('ha-panel-lovelace');
+  return lovelace?.shadowRoot?.querySelector('hui-root') ?? null;
+}
+
+function* activeSectionsViews() {
+  const huiRoot = lovelaceRoot();
+  const root = huiRoot?.shadowRoot;
+  if (root) {
+    for (const v of root.querySelectorAll('hui-sections-view')) yield v;
+    for (const hv of root.querySelectorAll('hui-view')) {
+      if (hv.shadowRoot) {
+        for (const v of hv.shadowRoot.querySelectorAll('hui-sections-view')) yield v;
+      }
+    }
+    return;
+  }
   const stack = [document];
   while (stack.length) {
     const node = stack.pop();
-    if (node.localName === 'bubble-card' && node.shadowRoot) {
+    if (node.localName === 'hui-sections-view') yield node;
+    if (node.shadowRoot) stack.push(node.shadowRoot);
+    for (const child of node.children || []) stack.push(child);
+  }
+}
+
+function stylePopupsIn(scope) {
+  if (!scope) return;
+  const stack = [scope];
+  while (stack.length) {
+    const node = stack.pop();
+    if (node.localName === 'bubble-card' && node.shadowRoot && !styledPopups.has(node)) {
       const root = node.shadowRoot;
       if (root.querySelector('.bubble-pop-up') && !root.querySelector('style[data-huis-popup]')) {
         const style = document.createElement('style');
@@ -48,17 +85,8 @@ function stylePopups() {
         style.textContent = POPUP_CSS;
         root.appendChild(style);
       }
+      styledPopups.add(node);
     }
-    if (node.shadowRoot) stack.push(node.shadowRoot);
-    for (const child of node.children || []) stack.push(child);
-  }
-}
-
-function* views(root) {
-  const stack = [root];
-  while (stack.length) {
-    const node = stack.pop();
-    if (node.localName === 'hui-sections-view') yield node;
     if (node.shadowRoot) stack.push(node.shadowRoot);
     for (const child of node.children || []) stack.push(child);
   }
@@ -73,26 +101,54 @@ function layout(view) {
     style.textContent = CSS;
     root.appendChild(style);
   }
-  // De eerste sectie is de kop; een sectie zonder zichtbare kaart (alleen pop-ups) hoort er niet bij
-  const sections = [...root.querySelectorAll('hui-section')].slice(1).filter((s) => s.getBoundingClientRect().height > 40);
-  const container = sections[0]?.parentElement;
+  // Lees eerst alle afmetingen in één batch voordat iets geschreven wordt (voorkomt layout thrashing)
+  const allSections = [...root.querySelectorAll('hui-section')];
+  const visible = [];
+  for (let i = 1; i < allSections.length; i++) {
+    const rect = allSections[i].getBoundingClientRect();
+    if (rect.height > 40) visible.push({ section: allSections[i], rect });
+  }
+  const container = visible[0]?.section.parentElement;
   let back = root.querySelector('.huis-achtergrond');
-  if (!container || !sections.length) { back?.remove(); return; }
+  if (!container || !visible.length) { back?.remove(); return; }
+  const c = container.getBoundingClientRect();
+  const containerStatic = !container.dataset.huisPos && getComputedStyle(container).position === 'static';
+
   if (!back || back.parentElement !== container) {
     back?.remove();
     back = document.createElement('div');
     back.className = 'huis-achtergrond';
     container.insertBefore(back, container.firstChild);
-    if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
   }
-  const c = container.getBoundingClientRect();
-  const rects = sections.map((s) => s.getBoundingClientRect());
-  const left = Math.min(...rects.map((r) => r.left)), top = Math.min(...rects.map((r) => r.top));
-  const right = Math.max(...rects.map((r) => r.right)), bottom = Math.max(...rects.map((r) => r.bottom));
-  back.style.left = `${left - c.left - PAD}px`;
-  back.style.top = `${top - c.top - PAD}px`;
-  back.style.width = `${right - left + 2 * PAD}px`;
-  back.style.height = `${bottom - top + 2 * PAD}px`;
+  if (containerStatic) {
+    container.style.position = 'relative';
+    container.dataset.huisPos = '1';
+  }
+  const left = Math.min(...visible.map((v) => v.rect.left));
+  const top = Math.min(...visible.map((v) => v.rect.top));
+  const right = Math.max(...visible.map((v) => v.rect.right));
+  const bottom = Math.max(...visible.map((v) => v.rect.bottom));
+  const l = Math.round(left - c.left - PAD);
+  const t = Math.round(top - c.top - PAD);
+  const w = Math.round(right - left + 2 * PAD);
+  const h = Math.round(bottom - top + 2 * PAD);
+  const prev = back._huisRect;
+  if (!prev || prev.l !== l || prev.t !== t || prev.w !== w || prev.h !== h) {
+    back._huisRect = { l, t, w, h };
+    back.style.left = `${l}px`;
+    back.style.top = `${t}px`;
+    back.style.width = `${w}px`;
+    back.style.height = `${h}px`;
+  }
+}
+
+function scheduleLayout(view) {
+  if (!view || pendingLayouts.has(view)) return;
+  pendingLayouts.add(view);
+  requestAnimationFrame(() => {
+    pendingLayouts.delete(view);
+    if (view.isConnected) layout(view);
+  });
 }
 
 const waker = new WeakMap();
@@ -190,57 +246,72 @@ function toonVraag() {
 // Elke pagina heeft het thema (theme: Glass Home) op zichzelf staan: de waarden op <html> verliezen het daar van. Dus zetten we ze ook op de pagina-elementen.
 function* themaDoelen() {
   yield document.documentElement;
-  const stack = [document];
-  while (stack.length) {
-    const node = stack.pop();
-    if (['hui-view', 'hui-sections-view', 'hui-root', 'ha-panel-lovelace', 'hui-view-background', 'ha-sidebar', 'home-assistant-main'].includes(node.localName)) yield node;
-    if (node.shadowRoot) stack.push(node.shadowRoot);
-    for (const child of node.children || []) stack.push(child);
+  const ha = document.querySelector('home-assistant');
+  if (!ha?.shadowRoot) return;
+  const main = ha.shadowRoot.querySelector('home-assistant-main');
+  if (!main) return;
+  yield main;
+  const sidebar = main.shadowRoot?.querySelector('ha-sidebar');
+  if (sidebar) yield sidebar;
+  const lovelace = main.shadowRoot?.querySelector('ha-panel-lovelace');
+  if (!lovelace) return;
+  yield lovelace;
+  const huiRoot = lovelace.shadowRoot?.querySelector('hui-root');
+  if (!huiRoot) return;
+  yield huiRoot;
+  const bg = huiRoot.shadowRoot?.querySelector('hui-view-background');
+  if (bg) yield bg;
+  for (const el of huiRoot.shadowRoot?.querySelectorAll('hui-view, hui-sections-view') ?? []) {
+    yield el;
+    for (const s of el.shadowRoot?.querySelectorAll('hui-sections-view') ?? []) yield s;
   }
 }
 
 function zetThema(vars, aan) {
-  for (const el of themaDoelen())
+  for (const el of themaDoelen()) {
     for (const [naam, waarde] of Object.entries(vars)) {
       if (aan) { if (el.style.getPropertyValue(naam) !== waarde) el.style.setProperty(naam, waarde); }
       else el.style.removeProperty(naam);
     }
+  }
 }
 
-function applyDatenight() {
+function applyDatenight(force = false) {
   const on = datenightOn();
-  const root = document.documentElement;
-  if (on !== datenightWas) {
+  const changed = on !== datenightWas;
+  if (changed) {
     // Alleen als het net aangezet wordt, niet als de pagina opent terwijl date night al aan staat
     if (on && datenightWas === false) toonVraag();
     if (!on) sluitVraag();
     datenightWas = on;
-    if (!on) {
-      zetThema(DATE_VARS, false);
-    }
+    zetThema(DATE_VARS, on);
   }
+  if (!on && !changed && !force) return;
   if (on) zetThema(DATE_VARS, true);
+
   const home = location.pathname.endsWith('/home');
-  for (const view of views(document)) {
+  for (const view of activeSectionsViews()) {
+    if (!changed && !force && !on && datenightViews.has(view)) continue;
+    datenightViews.add(view);
     const shadow = view.shadowRoot;
     if (!shadow) continue;
-    // Op Home alleen de eerste sectie (de kop); op de andere pagina's blijft alles staan, maar zonder chips
-    // Op Home gaan de andere secties (met hun omhulsel) weg
     // Blijven staan: de kop (0), de kamers om de lampen te bedienen (1), wat er nu speelt om de muziek te bedienen (5) en de pop-ups van de kamers (6)
     const HOME_BLIJFT = [0, 1, 5, 6];
-    [...shadow.querySelectorAll('hui-section')].forEach((section, i) => {
+    const sections = shadow.querySelectorAll('hui-section');
+    sections.forEach((section, i) => {
       if (HOME_BLIJFT.includes(i)) return;
       const wrapper = section.parentElement?.classList.contains('section-container') ? section.parentElement : section;
-      wrapper.style.display = on && home ? 'none' : '';
+      const nextDisplay = on && home ? 'none' : '';
+      if (wrapper.style.display !== nextDisplay) wrapper.style.display = nextDisplay;
     });
-  }
-  // De chips (pakketten, taken, prijs, ...) staan in de schaduw van de kaarten en zijn alleen zo te bereiken
-  const stack = [document];
-  while (stack.length) {
-    const node = stack.pop();
-    if (node.localName === 'mushroom-chips-card') node.style.display = on ? 'none' : '';
-    if (node.shadowRoot) stack.push(node.shadowRoot);
-    for (const child of node.children || []) stack.push(child);
+    const chips = shadow.querySelectorAll('hui-card');
+    for (const card of chips) {
+      const chipEl = card.shadowRoot?.querySelector('mushroom-chips-card') ?? card.querySelector('mushroom-chips-card');
+      if (chipEl) {
+        const nextDisplay = on ? 'none' : '';
+        if (chipEl.style.display !== nextDisplay) chipEl.style.display = nextDisplay;
+      }
+    }
   }
 }
 
@@ -257,42 +328,105 @@ function* kaarten(start) {
 
 // Een button-card die zichzelf verbergt (display: none, zoals de meldingen op Home) laat zijn plek in het raster van de sectie staan:
 // een lege rij met 8px tussenruimte erboven. Zes verborgen meldingen zijn een gat van ruim 50px onder de weerkaart. Daarom gaat het
-// omhulsel van zo'n kaart ook weg, en komt terug zodra de kaart weer iets toont (binnen een paar seconden, zie apply).
+// omhulsel van zo'n kaart ook weg, en komt terug zodra de kaart weer iets toont.
+function syncCardVisibility(plek, binnen, view) {
+  const inline = binnen.style.display;
+  const leeg = inline ? inline === 'none' : getComputedStyle(binnen).display === 'none';
+  if (leeg && plek.dataset.huisLeeg !== '1') {
+    plek.dataset.huisLeeg = '1';
+    plek.style.display = 'none';
+    scheduleLayout(view);
+  } else if (!leeg && plek.dataset.huisLeeg === '1') {
+    delete plek.dataset.huisLeeg;
+    plek.style.display = '';
+    scheduleLayout(view);
+  }
+}
+
 function klapLegeKaartenIn(view) {
   if (!view.shadowRoot) return;
+  const pending = [];
   for (const kaart of kaarten(view.shadowRoot)) {
     const plek = kaart.parentElement;
-    if (!plek?.parentElement || getComputedStyle(plek.parentElement).display !== 'grid') continue;
+    if (!plek?.parentElement) continue;
+    if (!plek.dataset.huisGrid) {
+      plek.dataset.huisGrid = getComputedStyle(plek.parentElement).display === 'grid' ? '1' : '0';
+    }
+    if (plek.dataset.huisGrid !== '1') continue;
     // Alleen een button-card die zelf de kaart is (geen stapel met meer kaarten erin)
     const knop = [...(kaart.shadowRoot ?? kaart).children].find((k) => k.localName === 'button-card');
     const binnen = knop?.shadowRoot?.querySelector('ha-card');
     if (!binnen) continue;
-    const leeg = getComputedStyle(binnen).display === 'none';
+    if (!watchedCards.has(binnen)) {
+      watchedCards.add(binnen);
+      new MutationObserver(() => syncCardVisibility(plek, binnen, view))
+        .observe(binnen, { attributes: true, attributeFilter: ['style'] });
+    }
+    const inline = binnen.style.display;
+    const leeg = inline ? inline === 'none' : getComputedStyle(binnen).display === 'none';
+    pending.push({ plek, leeg });
+  }
+  // Pas alle schrijfacties na de leesacties toe
+  for (const { plek, leeg } of pending) {
     if (leeg && plek.dataset.huisLeeg !== '1') { plek.dataset.huisLeeg = '1'; plek.style.display = 'none'; }
     else if (!leeg && plek.dataset.huisLeeg === '1') { delete plek.dataset.huisLeeg; plek.style.display = ''; }
   }
 }
 
+function setupView(view) {
+  const root = view.shadowRoot;
+  if (!root) return;
+  stylePopupsIn(root);
+  klapLegeKaartenIn(view);
+  layout(view);
+  let ro = waker.get(view);
+  if (!ro) {
+    ro = new ResizeObserver(() => scheduleLayout(view));
+    waker.set(view, ro);
+  }
+  if (!observedNodes.has(view)) {
+    observedNodes.add(view);
+    ro.observe(view);
+  }
+  for (const section of root.querySelectorAll('hui-section')) {
+    if (!observedNodes.has(section)) {
+      observedNodes.add(section);
+      ro.observe(section);
+    }
+  }
+  if (!observedViews.has(view)) {
+    observedViews.add(view);
+    new MutationObserver(() => schedule()).observe(root, { childList: true, subtree: false });
+  }
+}
+
 function apply() {
-  stylePopups();
   applyDatenight();
-  for (const view of views(document)) {
-    klapLegeKaartenIn(view);
-    layout(view);
-    // Kaarten laden later en worden daarna hoger of lager: elke sectie meten, niet alleen de pagina zelf
-    let ro = waker.get(view);
-    if (!ro) { ro = new ResizeObserver(() => layout(view)); waker.set(view, ro); ro.observe(view); }
-    const root = view.shadowRoot;
-    if (root) for (const section of root.querySelectorAll('hui-section')) ro.observe(section);
+  for (const view of activeSectionsViews()) {
+    setupView(view);
   }
 }
 
 let timer = null;
-const schedule = () => { clearTimeout(timer); timer = setTimeout(apply, 200); };
-new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+const schedule = () => { clearTimeout(timer); timer = setTimeout(apply, 150); };
+
+// Alleen reageren op wisselingen van de Lovelace-weergave of actieve root (niet op elke mutatie in de hele body)
+function observeRoot() {
+  const huiRoot = lovelaceRoot();
+  if (huiRoot?.shadowRoot && !observedNodes.has(huiRoot)) {
+    observedNodes.add(huiRoot);
+    new MutationObserver(schedule).observe(huiRoot.shadowRoot, { childList: true, subtree: true });
+  }
+}
+
 window.addEventListener('resize', schedule);
-window.addEventListener('location-changed', schedule);
+window.addEventListener('location-changed', () => { observeRoot(); schedule(); applyDatenight(true); });
 window.addEventListener('hashchange', apply);
+observeRoot();
 schedule();
-// Vangnet voor inhoud die zonder meetbare wijziging van een sectie verschuift
-setInterval(apply, 3000);
+// Alleen lichtgewicht O(1)-check of date night aan/uit ging (zonder DOM-wandeling)
+setInterval(() => {
+  if (datenightOn() !== datenightWas) applyDatenight(true);
+  if (!lovelaceRoot()) return;
+  observeRoot();
+}, 1500);
