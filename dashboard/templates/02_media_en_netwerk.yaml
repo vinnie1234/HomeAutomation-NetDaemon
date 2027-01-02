@@ -1006,7 +1006,7 @@ commute_card:
       - overflow: visible
       - display: |
           [[[
-            window.huisCommuteCompute = window.huisCommuteCompute ?? ((states, variables) => {
+            window.huisCommuteCompute2 = window.huisCommuteCompute2 ?? ((states, variables) => {
               const directionOf = s => {
                 const name = String(s.attributes.friendly_name ?? s.entity_id);
                 // Alleen een naam met werk (kantoor) én thuis (huis) is een route tussen die twee
@@ -1086,9 +1086,9 @@ commute_card:
                     rows.push({ entity_id: '', attributes: { person }, dir, kind: 'missing' });
                 }
               }
-              return { rows, allRoutes, nowDate, hourNow, asked, directionOf, targetOf, personKey, autoAppointmentFor, flagged };
+              return { rows, allRoutes, nowDate, hourNow, todayText, asked, directionOf, targetOf, personKey, autoAppointmentFor, flagged };
             });
-            this._huisCommute = window.huisCommuteCompute(states, variables);
+            this._huisCommute = window.huisCommuteCompute2(states, variables);
             return this._huisCommute.rows.length ? 'block' : 'none';
           ]]]
     grid:
@@ -1100,9 +1100,9 @@ commute_card:
   custom_fields:
     traffic: |
       [[[
-        const _c = this._huisCommute ?? window.huisCommuteCompute(states, variables);
+        const _c = this._huisCommute ?? window.huisCommuteCompute2(states, variables);
         this._huisCommute = null;
-        const { rows, allRoutes, nowDate, hourNow, asked, directionOf, targetOf, personKey, autoAppointmentFor, flagged } = _c;
+        const { rows, allRoutes, nowDate, hourNow, todayText, asked, directionOf, targetOf, personKey, autoAppointmentFor, flagged } = _c;
 
         const clock = t => t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
         const margin = 0.03;
