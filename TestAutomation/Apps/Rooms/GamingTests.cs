@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Automation.apps.Rooms.LivingRoom;
+using HomeAssistantGenerated;
 using NetDaemon.HassModel.Entities;
 using NSubstitute;
 using TestAutomation.Helpers;
@@ -155,6 +157,121 @@ public class GamingTests
         ctx.VerifyCallService("light", "turn_off", "plafond_woonkamer_links", times: 1);
         ctx.VerifyCallService("light", "turn_off", "plafond_slaapkamer", times: 0);
         ctx.VerifyCallService("light", "turn_off", "nachtkastje", times: 0);
+    }
+
+    [Theory]
+    [InlineData("playing", "off", "PlayStation 5")]
+    [InlineData("playing", "standby", "PlayStation 5")]
+    [InlineData("on", "off", null)]
+    [InlineData("on", "standby", "PlayStation 5")]
+    public void SwitchTvToGoogleTv_SelectsGoogleSource_WhenPs5TurnsOffAndTvIsOn(string oldState, string newState, string? tvSource)
+    {
+        // Arrange
+        var ctx = AppTestContext.NewWithScheduler();
+        SetupDefaultStates(ctx, oldState);
+        ctx.HaContext.GetState("media_player.woonkamer_samsung_tv_qe65q95tctxxh").Returns(new EntityState
+        {
+            EntityId = "media_player.woonkamer_samsung_tv_qe65q95tctxxh",
+            State = "on",
+            AttributesJson = tvSource is null ? null : JsonSerializer.SerializeToElement(new { source = tvSource })
+        });
+        ctx.InitApp<Gaming>();
+
+        // Act
+        ctx.ChangeStateFor("media_player.playstation_5").FromState(oldState).ToState(newState);
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        // Assert
+        ctx.VerifyCallServiceWithData("media_player", "select_source", "woonkamer_samsung_tv_qe65q95tctxxh", new MediaPlayerSelectSourceParameters { Source = Gaming.GoogleTvSource });
+    }
+
+    [Fact]
+    public void SwitchTvToGoogleTv_DoesNothing_WhenTvIsOff()
+    {
+        // Arrange
+        var ctx = AppTestContext.NewWithScheduler();
+        SetupDefaultStates(ctx, "playing");
+        ctx.HaContext.GetState("media_player.woonkamer_samsung_tv_qe65q95tctxxh").Returns(new EntityState
+        {
+            EntityId = "media_player.woonkamer_samsung_tv_qe65q95tctxxh",
+            State = "off"
+        });
+        ctx.InitApp<Gaming>();
+
+        // Act
+        ctx.ChangeStateFor("media_player.playstation_5").FromState("playing").ToState("off");
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        // Assert
+        ctx.VerifyNotCallService("media_player.select_source");
+    }
+
+    [Fact]
+    public void SwitchTvToGoogleTv_DoesNothing_WhenTvIsAlreadyOnGoogle()
+    {
+        // Arrange
+        var ctx = AppTestContext.NewWithScheduler();
+        SetupDefaultStates(ctx, "playing");
+        ctx.HaContext.GetState("media_player.woonkamer_samsung_tv_qe65q95tctxxh").Returns(new EntityState
+        {
+            EntityId = "media_player.woonkamer_samsung_tv_qe65q95tctxxh",
+            State = "on",
+            AttributesJson = JsonSerializer.SerializeToElement(new { source = "Google" })
+        });
+        ctx.InitApp<Gaming>();
+
+        // Act
+        ctx.ChangeStateFor("media_player.playstation_5").FromState("playing").ToState("off");
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        // Assert
+        ctx.VerifyNotCallService("media_player.select_source");
+    }
+
+    [Theory]
+    [InlineData("unavailable", "off")]
+    [InlineData("off", "standby")]
+    [InlineData("standby", "off")]
+    public void SwitchTvToGoogleTv_IgnoresNonActiveTransitions(string oldState, string newState)
+    {
+        // Arrange
+        var ctx = AppTestContext.NewWithScheduler();
+        SetupDefaultStates(ctx, oldState);
+        ctx.HaContext.GetState("media_player.woonkamer_samsung_tv_qe65q95tctxxh").Returns(new EntityState
+        {
+            EntityId = "media_player.woonkamer_samsung_tv_qe65q95tctxxh",
+            State = "on"
+        });
+        ctx.InitApp<Gaming>();
+
+        // Act
+        ctx.ChangeStateFor("media_player.playstation_5").FromState(oldState).ToState(newState);
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        // Assert
+        ctx.VerifyNotCallService("media_player.select_source");
+    }
+
+    [Fact]
+    public void SwitchTvToGoogleTv_DoesNothing_WhenAutomationDisabled()
+    {
+        // Arrange
+        var ctx = AppTestContext.NewWithScheduler();
+        SetupDefaultStates(ctx, "playing");
+        ctx.HaContext.GetState("input_boolean.disablelightautomationlivingroom").Returns(new EntityState { EntityId = "input_boolean.disablelightautomationlivingroom", State = "on" });
+        ctx.HaContext.GetState("media_player.woonkamer_samsung_tv_qe65q95tctxxh").Returns(new EntityState
+        {
+            EntityId = "media_player.woonkamer_samsung_tv_qe65q95tctxxh",
+            State = "on"
+        });
+        ctx.InitApp<Gaming>();
+
+        // Act
+        ctx.ChangeStateFor("media_player.playstation_5").FromState("playing").ToState("off");
+        ctx.HaContextMock.ProcessPendingOperations();
+
+        // Assert
+        ctx.VerifyNotCallService("media_player.select_source");
     }
 }
 

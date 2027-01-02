@@ -7,6 +7,9 @@ namespace Automation.apps.Rooms.LivingRoom;
 [NetDaemonApp(Id = nameof(Gaming))]
 public class Gaming : BaseApp
 {
+    /// <summary>The Samsung TV input name for the Google TV Streamer.</summary>
+    public const string GoogleTvSource = "Google";
+
     private bool DisableLightAutomations => Entities.InputBoolean.Disablelightautomationlivingroom.IsOn();
 
     public Gaming(
@@ -22,6 +25,10 @@ public class Gaming : BaseApp
         Entities.MediaPlayer.Playstation5.StateChanges()
             .Where(x => x.Old?.State is "off" or "standby" && x.New?.State is "on" or "playing")
             .Subscribe(_ => GameSetUp());
+
+        Entities.MediaPlayer.Playstation5.StateChanges()
+            .Where(x => x.Old?.State is "on" or "playing" && x.New?.State is "off" or "standby")
+            .Subscribe(_ => SwitchTvToGoogleTv());
     }
 
     private void GameSetUp()
@@ -35,5 +42,18 @@ public class Gaming : BaseApp
             Entities.Light.PlafondWoonkamerLinks.TurnOff();
             TurnOffBedroomLightsUnlessWorking();
         }
+    }
+
+    /// <summary>
+    /// Switches the living room TV back to the Google TV HDMI input when the PS5 turns off while the TV is still on.
+    /// </summary>
+    private void SwitchTvToGoogleTv()
+    {
+        if (DisableLightAutomations) return;
+        if (!Tv.IsTvOnState(Entities.MediaPlayer.LivingRoomTv.State)) return;
+        if (string.Equals(Entities.MediaPlayer.LivingRoomTv.Attributes?.Source, GoogleTvSource, StringComparison.OrdinalIgnoreCase)) return;
+
+        Logger.LogInformation("PS5 turned off, switching living room TV to {Source}", GoogleTvSource);
+        Entities.MediaPlayer.LivingRoomTv.SelectSource(GoogleTvSource);
     }
 }
